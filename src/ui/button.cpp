@@ -26,6 +26,7 @@ Button::Button(std::string text)
     m_label->setVerticallyCentered(true);
     // A button colours its icon and label instead of fading them.
     m_label->setFadesWhenDisabled(false);
+    m_label->setRecessed(true);
 }
 
 Button::~Button() = default;
@@ -75,14 +76,10 @@ void Button::paint(Painter& painter)
             painter, localRect(),
             theme.mediumRadius, material, theme);
 
-        if (hasVisibleFocus()) {
-            const auto roles =
-                softGlassColors(*theme.palette, theme.darkMode);
-
-            painter.strokeRoundedRect(
-                localRect(), theme.mediumRadius,
-                roles.focus, 2);
-        }
+        if (hasVisibleFocus())
+            paintSoftGlassFocus(
+                painter, localRect(),
+                theme.mediumRadius, theme);
 
         return;
     }

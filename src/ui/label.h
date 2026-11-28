@@ -64,6 +64,7 @@ public:
     // OpenType features, such as {"tnum", 1} for figures of one width.
     void setFontFeatures(std::vector<std::pair<std::string, int>> features);
     void setWeight(int weight);
+    void setRecessed(bool recessed);
     // Empty follows the theme's.
     void setFontFamily(std::string family);
     // Unset follows the theme's text colour, as does a recipe naming theme colours.
@@ -152,7 +153,7 @@ protected:
     // The text moved by a logical offset, all of it in the colour when one is given.
     void paintText(Painter& painter, PointF shift, std::optional<Color> color);
     // Whether the glyphs are drawn subpixel (when fontconfig asks for it).
-    virtual bool usesSubpixel() const { return m_subpixel; }
+    virtual bool usesSubpixel() const;
 
 private:
     void invalidate();
@@ -210,6 +211,7 @@ private:
     std::string m_family;
     bool m_fadesWhenDisabled = true;
     bool m_subpixel = true;
+    bool m_recessed = false;
     double m_letterSpacing = 0;
     std::optional<ColorRecipe> m_color;
     bool m_wrap = false;

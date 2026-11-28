@@ -198,7 +198,7 @@ Image resinImage(int width, int height, int radius,
 
             // Specular reflections on the glossy body.
             const double reflectionStrength =
-                pressed ? .20 : hovered ? .76 : .59;
+                pressed ? .20 : hovered ? .63 : .59;
 
             tone = mix(tone, white,
                 saturate(reflection *
@@ -208,8 +208,17 @@ Image resinImage(int width, int height, int radius,
                 saturate(returnLight *
                     (pressed ? .14 : .42)));
 
-            if (hovered)
-                tone = mix(tone, emitter, .09 * pool);
+            // Hover activates the internal light at
+            // a low intensity. Selection uses full emission.
+            if (hovered) {
+                tone = mix(tone, emitter,
+                    .12 + .24 * pool);
+            }
+
+            if (lit) {
+                tone = mix(tone, white,
+                    .12 * pool * pool);
+            }
 
             const double coverage =
                 saturate(inside + .5);
@@ -225,7 +234,7 @@ Image resinImage(int width, int height, int radius,
                 .12 * returnLight;
 
             if (hovered)
-                opacity += .06;
+                opacity += .12;
 
             if (pressed)
                 opacity += .12;
@@ -313,8 +322,7 @@ void paintSoftGlassMaterial(
         return;
     }
 
-    if (theme.reduceTransparency ||
-        kind == SoftGlassMaterial::Disabled) {
+    if (theme.reduceTransparency) {
         p.drawRoundedRect(
             rect, {radius},
             resinFace(kind, roles, theme.darkMode),
@@ -350,11 +358,16 @@ void paintSoftGlassMaterial(
         rect, radius,
         roles.shadow.withAlpha(down ? .48 : .22));
 
+    const bool momentaryPress =
+        kind == SoftGlassMaterial::Pressed;
+
     const auto body = rect.adjusted(
-        seam,
-        down ? seam * 1.5 : seam * .45,
-        -seam,
-        down ? -seam * .55 : -seam * 1.3);
+        momentaryPress ? seam * 1.25 : seam,
+        momentaryPress ? seam * 2.2 :
+            down ? seam * 1.5 : seam * .45,
+        momentaryPress ? -seam * 1.25 : -seam,
+        momentaryPress ? -seam * .25 :
+            down ? -seam * .55 : -seam * 1.3);
 
     if (body.width < 2 || body.height < 2)
         return;
@@ -386,12 +399,58 @@ void paintSoftGlassMaterial(
 
         it = cache.images.emplace(key,
             resinImage(width, height, deviceRadius,
-                       kind, roles, theme.darkMode, palette)).first;
+                       kind == SoftGlassMaterial::Pressed
+                           ? SoftGlassMaterial::Engaged
+                           : kind,
+                       roles, theme.darkMode, palette)).first;
 
         cache.bytes += bytes;
     }
 
+    // A raised optical body casts a contact shadow
+    // into its housing. Recessed bodies cast less.
+    p.save();
+    p.clipRoundedRect(rect, radius);
+
+    p.drawOuterShadow(
+        body,
+        std::max(0., radius - seam),
+        Corners::Circular,
+        down ? .65 : 1.4,
+        roles.shadow.withAlpha(down ? .16 : .55),
+        {0, down ? .2 : 1.2});
+
+    p.restore();
+
     p.drawImage(it->second, body);
+}
+
+void paintSoftGlassFocus(
+    Painter& p, RectF rect,
+    double radius, const Theme& theme)
+{
+    const auto palette =
+        theme.palette.value_or(SoftGlassPalette::Boreal);
+
+    const auto roles =
+        softGlassColors(palette, theme.darkMode);
+
+    const auto glow = emissionLight(palette);
+
+    if (!theme.reduceTransparency) {
+        p.strokeRoundedRect(
+            rect, radius, glow.withAlpha(.08), 7);
+
+        p.strokeRoundedRect(
+            rect, radius, glow.withAlpha(.18), 5);
+
+        p.strokeRoundedRect(
+            rect, radius, glow.withAlpha(.40), 3);
+    }
+
+    p.strokeRoundedRect(
+        rect, radius,
+        theme.darkMode ? glow : roles.focus, 2);
 }
 
 } // namespace nord::ui

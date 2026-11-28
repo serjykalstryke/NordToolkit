@@ -26,4 +26,10 @@ void paintSoftGlassMaterial(
     SoftGlassMaterial material,
     const Theme& theme = Theme::current());
 
+void paintSoftGlassFocus(
+    Painter& painter,
+    RectF rect,
+    double radius,
+    const Theme& theme = Theme::current());
+
 } // namespace nord::ui

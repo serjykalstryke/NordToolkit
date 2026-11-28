@@ -58,6 +58,38 @@ namespace {
 // Every control of the toolkit on one page, for looking at and for pixel
 // regression captures.
 
+class MaterialHousing : public Row
+{
+protected:
+    void paint(Painter& painter) override
+    {
+        const auto& theme = Theme::current();
+
+        const auto roles = softGlassColors(
+            theme.palette.value_or(
+                SoftGlassPalette::Boreal),
+            theme.darkMode);
+
+        const auto rect = localRect();
+
+        paintSoftGlassMaterial(
+            painter, rect, 18,
+            SoftGlassMaterial::Toolbar, theme);
+
+        if (!theme.reduceTransparency) {
+            painter.fillRoundedRect(
+                rect, 18,
+                LinearGradient::vertical(
+                    rect,
+                    roles.pigment.withAlpha(.32),
+                    roles.pigment.withAlpha(.12)));
+        }
+
+        painter.strokeRoundedRect(
+            rect, 18, roles.rim.withAlpha(.35));
+    }
+};
+
 class MaterialSample : public View
 {
 public:
@@ -65,6 +97,14 @@ public:
         SoftGlassMaterial material, bool focused = false)
         : m_material(material), m_focused(focused)
     {
+        m_glyph = addChild<Label>("B");
+        m_glyph->setFontSize(36);
+        m_glyph->setWeight(600);
+        m_glyph->setTextAlignment(
+            Label::TextAlignment::Center);
+        m_glyph->setVerticallyCentered(true);
+        m_glyph->setRecessed(true);
+        m_glyph->setFadesWhenDisabled(false);
     }
 
     SizeF sizeHint() const override
@@ -73,6 +113,25 @@ public:
     }
 
 protected:
+    void layout() override
+    {
+        m_glyph->setGeometry(localRect());
+
+        const auto& theme = Theme::current();
+
+        const auto roles = softGlassColors(
+            theme.palette.value_or(SoftGlassPalette::Boreal),
+            theme.darkMode);
+
+        if (m_material == SoftGlassMaterial::Engaged)
+            m_glyph->setColor(roles.engraved);
+        else if (m_material == SoftGlassMaterial::Disabled) {
+            m_glyph->setColor(theme.disabledText);
+            m_glyph->setRecessed(false);
+        } else
+            m_glyph->setColor(theme.text);
+    }
+
     void paint(Painter& painter) override
     {
         const auto& theme = Theme::current();
@@ -81,19 +140,13 @@ protected:
             painter, localRect(), 16,
             m_material, theme);
 
-        if (m_focused) {
-            const auto roles = softGlassColors(
-                theme.palette.value_or(
-                    SoftGlassPalette::Boreal),
-                theme.darkMode);
-
-            painter.strokeRoundedRect(
-                localRect(), 16,
-                roles.emission, 3);
-        }
+        if (m_focused)
+            paintSoftGlassFocus(
+                painter, localRect(), 16, theme);
     }
 
 private:
+    Label* m_glyph = nullptr;
     SoftGlassMaterial m_material;
     bool m_focused;
 };
@@ -141,7 +194,9 @@ Gallery::Gallery(Window& window)
 
     heading(page, "SoftGlass Material Laboratory");
 
-    Row* materials = row(page);
+    auto* materials = page->addChild<MaterialHousing>();
+    materials->setMargins(Margins::all(16));
+    materials->setSpacing(16);
 
     const auto sample = [&](const char* name,
                             SoftGlassMaterial material,

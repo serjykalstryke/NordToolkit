@@ -157,3 +157,173 @@ TEST(SoftGlassMaterialTest, TransmitsUnderlyingSurface)
         opaqueA.pixel(50, 30),
         opaqueB.pixel(50, 30));
 }
+
+TEST(SoftGlassMaterialTest, IlluminationFollowsState)
+{
+    for (auto palette : {
+        SoftGlassPalette::Boreal,
+        SoftGlassPalette::Arctic,
+        SoftGlassPalette::Tundra
+    }) {
+        const auto theme =
+            softGlassTheme(Theme::light(), palette, true);
+
+        const auto brightness = [](Color c) {
+            return .2126 * c.r +
+                   .7152 * c.g +
+                   .0722 * c.b;
+        };
+
+        const auto resting = render(
+            theme, SoftGlassMaterial::Resin);
+
+        const auto hovered = render(
+            theme, SoftGlassMaterial::Hovered);
+
+        const auto selected = render(
+            theme, SoftGlassMaterial::Engaged);
+
+        EXPECT_GT(
+            brightness(hovered.pixel(50, 30)),
+            brightness(resting.pixel(50, 30)));
+
+        EXPECT_GT(
+            brightness(selected.pixel(50, 30)),
+            brightness(hovered.pixel(50, 30)));
+    }
+}
+
+TEST(SoftGlassMaterialTest, RestingResinHasBaseIllumination)
+{
+    for (auto palette : {
+        SoftGlassPalette::Boreal,
+        SoftGlassPalette::Arctic,
+        SoftGlassPalette::Tundra
+    }) {
+        auto theme =
+            softGlassTheme(Theme::light(), palette, true);
+
+        auto brightness = [](Color c) {
+            return .2126 * c.r +
+                   .7152 * c.g +
+                   .0722 * c.b;
+        };
+
+        auto disabled = render(
+            theme, SoftGlassMaterial::Disabled);
+
+        auto resting = render(
+            theme, SoftGlassMaterial::Resin);
+
+        auto hovered = render(
+            theme, SoftGlassMaterial::Hovered);
+
+        auto engaged = render(
+            theme, SoftGlassMaterial::Engaged);
+
+        EXPECT_LT(brightness(disabled.pixel(50, 30)),
+                  brightness(resting.pixel(50, 30)));
+
+        EXPECT_LT(brightness(resting.pixel(50, 30)),
+                  brightness(hovered.pixel(50, 30)));
+
+        EXPECT_LT(brightness(hovered.pixel(50, 30)),
+                  brightness(engaged.pixel(50, 30)));
+    }
+}
+
+TEST(SoftGlassMaterialTest, DisabledResinRetainsDepth)
+{
+    const auto image = render(
+        boreal(), SoftGlassMaterial::Disabled);
+
+    const auto center = image.pixel(50, 30);
+
+    bool hasOpticalVariation = false;
+
+    for (int y = 15; y < 45; ++y) {
+        for (int x = 25; x < 75; ++x) {
+            if (image.pixel(x, y) != center)
+                hasOpticalVariation = true;
+        }
+    }
+
+    EXPECT_TRUE(hasOpticalVariation);
+
+    // Disabled resin must still transmit its background.
+    auto light = boreal();
+    auto dark = light;
+
+    light.background = Color::rgb(0xFFFFFF);
+    dark.background = Color::rgb(0x000000);
+
+    const auto a = render(
+        light, SoftGlassMaterial::Disabled);
+    const auto b = render(
+        dark, SoftGlassMaterial::Disabled);
+
+    EXPECT_GT(
+        int(a.pixel(50, 30).r) -
+        int(b.pixel(50, 30).r), 25);
+}
+
+#include "ui/button.h"
+#include "ui/test_input.h"
+
+TEST(SoftGlassMaterialTest, NativeButtonLightsWhenPressed)
+{
+    struct ThemeRestore {
+        Theme original = Theme::current();
+        ~ThemeRestore() { Theme::setCurrent(original); }
+    } restore;
+
+    for (auto palette : {
+        SoftGlassPalette::Boreal,
+        SoftGlassPalette::Arctic,
+        SoftGlassPalette::Tundra
+    }) {
+        const auto theme =
+            softGlassTheme(Theme::light(), palette, true);
+
+        Theme::setCurrent(theme);
+
+        Window window;
+        window.setScale(1);
+        window.resize({160, 100});
+        window.setBackgroundColor(theme.background);
+
+        auto root = std::make_unique<View>();
+        auto* button = root->addChild<Button>("");
+        button->setGeometry({20, 20, 100, 50});
+
+        window.setContentView(std::move(root));
+        window.show();
+        window.grab();
+
+        const auto brightness = [](Color c) {
+            return .2126 * c.r +
+                   .7152 * c.g +
+                   .0722 * c.b;
+        };
+
+        TestInput::movePointer(window, {70, 45});
+
+        const auto hovered = window.grab();
+
+        TestInput::press(window, {70, 45});
+
+        const auto pressed = window.grab();
+
+        TestInput::release(window, {70, 45});
+
+        const auto released = window.grab();
+
+        EXPECT_GT(
+            brightness(pressed.pixel(70, 45)),
+            brightness(hovered.pixel(70, 45)) + 30);
+
+        EXPECT_LT(
+            brightness(released.pixel(70, 45)),
+            brightness(pressed.pixel(70, 45)));
+    }
+}

@@ -27,6 +27,7 @@
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
 #include "ui/theme.h"
+#include "ui/softglass_palette.h"
 #include "ui/window.h"
 
 namespace textlayout = skia::textlayout;
@@ -403,8 +404,46 @@ std::string Label::shownText() const
     return m_text;
 }
 
+void Label::setRecessed(bool recessed)
+{
+    if (m_recessed == recessed)
+        return;
+
+    m_recessed = recessed;
+    requestPaint();
+}
+
+bool Label::usesSubpixel() const
+{
+    const auto& theme = Theme::current();
+
+    return m_subpixel &&
+        !(m_recessed && theme.palette &&
+          !theme.reduceTransparency && isEnabled());
+}
+
 void Label::paint(Painter& painter)
 {
+    const auto& theme = Theme::current();
+
+    if (m_recessed && theme.palette &&
+        !theme.reduceTransparency && isEnabled()) {
+
+        const auto roles =
+            softGlassColors(*theme.palette, theme.darkMode);
+
+        const double pixel = 1. / painter.scale();
+
+        // Light catches the lower edge of the engraving.
+        paintText(painter, {0, pixel},
+            roles.rim.withAlpha(.48));
+
+        // The upper edge receives less light.
+        paintText(painter, {0, -pixel},
+            roles.shadow.withAlpha(.42));
+    }
+
+    // Preserve the original, legible glyph.
     paintText(painter, {}, std::nullopt);
 }
 
