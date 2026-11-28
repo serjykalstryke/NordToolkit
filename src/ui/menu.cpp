@@ -152,8 +152,17 @@ public:
         if (m_keyboard && row < 0 && m_menu->m_dropDown)
             return;
         m_keyboard = false;
+        // Over the menu's own margin with a submenu open: the row stays lit and
+        // the hover check decides, as when the pointer leaves the menu. Taking
+        // the submenu down at once here closed it under a pointer crossing the
+        // frame slowly, one pixel at a time, on its way into the submenu.
+        if (row < 0 && m_menu->m_openSubmenu) {
+            setCurrent(submenuRow());
+            m_menu->scheduleSubmenuCheck();
+            return;
+        }
         setCurrent(row);
-        // Another row, or none, takes the submenu down; a row with one opens it.
+        // Another row takes the submenu down; a row with one opens it.
         if (m_menu->m_openSubmenu && row != submenuRow())
             m_menu->closeSubmenu();
         if (row >= 0 && m_menu->m_items[m_rows[size_t(row)].index].submenu)
@@ -335,7 +344,6 @@ protected:
 
     void pointerMove(const PointerEvent& event) override { pointerMoved(mapToWindow(event.position)); }
     void pointerPress(const PointerEvent& event) override { pointerMoved(mapToWindow(event.position)); }
-    void pointerLeave() override { pointerLeft(); }
 
     void pointerRelease(const PointerEvent& event) override
     {
@@ -1234,9 +1242,11 @@ void Menu::checkSubmenuHover()
 {
     if (!m_openSubmenu || m_submenuFromKeyboard)
         return;
-    const Rows* submenuRows = m_openSubmenu->rows();
-    if (submenuRows && submenuRows->pointerInside())
-        return;
+    for (const Menu* open = m_openSubmenu; open; open = open->m_openSubmenu) {
+        const Rows* openRows = open->rows();
+        if (openRows && openRows->pointerInside())
+            return;
+    }
     const Rows* own = rows();
     if (own && own->pointerInside() && own->current() == own->submenuRow())
         return;

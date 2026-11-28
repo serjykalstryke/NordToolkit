@@ -34,10 +34,11 @@ static SkIRect intersection(const SkIRect& a, const SkIRect& b)
 }
 
 // Repaints the target inside the clip; `paint` culls by the region it gets.
-// The GPU clips. The raster backend antialiases edges a clip crosses
-// differently, so it paints unclipped aside and copies the clip in, to
-// match full repaints. The scratch reaches only as far as the clip, from the
-// origin: shaders evaluated at other coordinates differ by a level.
+// The GPU clips. The raster backend antialiases edges a clip of many parts
+// crosses differently, so it paints aside, clipped to the parts' bounds
+// alone, and copies the clip in, to match full repaints. The scratch reaches
+// from the origin: shaders evaluated at other coordinates differ by a level.
+// It is kept from frame to frame.
 template<typename Paint>
 static void repaint(SkCanvas* target, const SkRegion& clip, const Paint& paint)
 {
@@ -52,11 +53,21 @@ static void repaint(SkCanvas* target, const SkRegion& clip, const Paint& paint)
     }
     const SkIRect bounds = clip.getBounds();
     const SkSurfaceProps properties = target->getBaseProps();
-    const sk_sp<SkSurface> scratch = SkSurfaces::Raster(
-        target->imageInfo().makeWH(bounds.right(), bounds.bottom()), &properties);
-    if (!scratch)
-        return;
-    paint(scratch->getCanvas());
+    const SkImageInfo info = target->imageInfo();
+    thread_local sk_sp<SkSurface> scratch;
+    if (!scratch || scratch->width() < bounds.right() || scratch->height() < bounds.bottom()
+        || scratch->imageInfo().colorType() != info.colorType() || scratch->imageInfo().alphaType() != info.alphaType()
+        || scratch->props() != properties) {
+        scratch = SkSurfaces::Raster(info.makeWH(std::max(info.width(), bounds.right()),
+                                                  std::max(info.height(), bounds.bottom())), &properties);
+        if (!scratch)
+            return;
+    }
+    SkCanvas* canvas = scratch->getCanvas();
+    canvas->save();
+    canvas->clipIRect(bounds);
+    paint(canvas);
+    canvas->restore();
     SkPaint copy;
     copy.setBlendMode(SkBlendMode::kSrc);
     target->save();
@@ -385,15 +396,54 @@ void Window::updateLayers(View* view, PointF origin, SkCanvas* target, const SkI
         const SkImageInfo info = target->imageInfo()
                                      .makeWH(room(bounds.width()), room(bounds.height()))
                                      .makeAlphaType(opaque ? kOpaque_SkAlphaType : kPremul_SkAlphaType);
+        const sk_sp<SkSurface> previous = std::move(layer.surface);
         layer.surface = target->makeSurface(info, &properties);
-        layer.repaintAll = true;
         if (!layer.surface)
             return;
+        // Grown past its texture about the same top left, it takes what the
+        // old one holds along.
+        const bool keeps = previous && view->m_keepsLayerOnResize && !layer.repaintAll
+                && previous->recordingContext() == target->recordingContext() && !layer.bounds.isEmpty()
+                && bounds.topLeft() == layer.bounds.topLeft() && scrolls.empty();
+        if (keeps) {
+            SkPaint copy;
+            copy.setBlendMode(SkBlendMode::kSrc);
+            const SkIRect kept = SkIRect::MakeWH(std::min(layer.bounds.width(), bounds.width()),
+                                                 std::min(layer.bounds.height(), bounds.height()));
+            layer.surface->getCanvas()->drawImage(previous->makeImageSnapshot(kept), 0, 0, SkSamplingOptions(),
+                                                  &copy);
+        } else {
+            layer.repaintAll = true;
+        }
     }
     if (bounds != layer.bounds) {
+        // Moved by whole device pixels, with nothing else changed: the
+        // texture still holds the view as painted there.
+        const double movedX = (position.x - layer.position.x) * m_scale;
+        const double movedY = (position.y - layer.position.y) * m_scale;
+        const int dx = int(std::lround(movedX));
+        const int dy = int(std::lround(movedY));
+        const bool whole = std::abs(movedX - dx) < 1e-3 && std::abs(movedY - dy) < 1e-3;
+        if (!layer.repaintAll && whole && (dx || dy) && scrolls.empty()
+            && bounds == layer.bounds.makeOffset(dx, dy)) {
+            // Damage asked for before the move lies where the view was, and
+            // after it where the view is.
+            SkRegion moved = layer.damage;
+            moved.translate(dx, dy);
+            layer.damage.op(moved, SkRegion::kUnion_Op);
+        } else if (!layer.repaintAll && !dx && !dy && view->m_keepsLayerOnResize && !layer.bounds.isEmpty()
+                   && bounds.topLeft() == layer.bounds.topLeft()) {
+            // Resized about its top left: the texture, which still fits,
+            // holds what the old size showed.
+            SkRegion uncovered(bounds);
+            uncovered.op(layer.bounds, SkRegion::kDifference_Op);
+            layer.damage.op(uncovered, SkRegion::kUnion_Op);
+        } else {
+            layer.repaintAll = true;
+        }
         layer.bounds = bounds;
-        layer.repaintAll = true;
     }
+    layer.position = position;
     if (!layer.repaintAll) {
         SkCanvas* canvas = layer.surface->getCanvas();
         for (const Layer::Scroll& scroll : scrolls) {
@@ -430,9 +480,7 @@ void Window::updateLayers(View* view, PointF origin, SkCanvas* target, const SkI
         canvas->save();
         canvas->translate(SkScalar(-bounds.x()), SkScalar(-bounds.y()));
         Painter painter(canvas, m_scale);
-        // The raster backend paints whole aside, as repaint() says.
-        if (canvas->recordingContext())
-            painter.setDamage(&layer.damage);
+        painter.setDamage(&layer.damage);
         painter.translate(origin);
         view->paintContent(painter, &layer.damage);
         canvas->restore();
@@ -545,7 +593,7 @@ void Window::paintContent(SkCanvas* canvas, const SkRegion* region)
     const auto paintInside = [&](SkCanvas* target) {
         target->clear(backgroundColor().argb());
         Painter painter(target, m_scale);
-        if (region && target->recordingContext())
+        if (region)
             painter.setDamage(region);
         m_contentView->paintTree(painter, region);
         if (m_overlay)

@@ -352,9 +352,26 @@ TEST(WindowTest, DialogTakesTheHeightOfItsContent)
     column->addChild<View>()->setLayoutHints({.preferredHeight = 100});
     dialog.setContentView(std::move(column));
     dialog.show();
-    // A 44-pixel header, the content, 16 below it.
-    EXPECT_EQ(dialog.window()->size().height, 44 + 100 + 16);
+    // A 32-pixel title bar with the window controls, 4 under it the content,
+    // 16 below it.
+    EXPECT_EQ(dialog.window()->size().height, 32 + 4 + 100 + 16);
     EXPECT_EQ(dialog.window()->size().width, 320);
+}
+
+TEST(WindowTest, DialogWithoutControlsKeepsTheTallerHeader)
+{
+    Window parent;
+    parent.resize({400, 300});
+    parent.setContentView(std::make_unique<View>());
+    parent.show();
+
+    DialogWindow dialog(&parent, "Details", 320);
+    dialog.setCloseVisible(false);
+    auto column = std::make_unique<Column>();
+    column->addChild<View>()->setLayoutHints({.preferredHeight = 100});
+    dialog.setContentView(std::move(column));
+    dialog.show();
+    EXPECT_EQ(dialog.window()->size().height, 44 + 100 + 16);
 }
 
 TEST(WindowTest, ThemeChangesReachLabels)
@@ -641,4 +658,25 @@ TEST(WindowTest, ResizeFromLayoutLaysTheContentOutAtTheNewSize)
     EXPECT_EQ(window.size().height, 200);
     EXPECT_EQ(content->geometry().width, 300);
     EXPECT_EQ(content->geometry().height, 200);
+}
+
+TEST(WindowTest, PrepareFrameHandlerRunsBeforeTheFrameLaysOut)
+{
+    Window window;
+    auto root = std::make_unique<View>();
+    View* child = root->addChild<View>();
+    window.resize({200, 100});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    int prepared = 0;
+    window.setPrepareFrameHandler([&] {
+        ++prepared;
+        child->setGeometry({10, 10, 50, 20});
+    });
+    child->requestPaint();
+    TestInput::presentFrame(window, 2000000000);
+    EXPECT_EQ(prepared, 1);
+    EXPECT_EQ(child->geometry().width, 50);
 }

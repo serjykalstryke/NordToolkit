@@ -37,11 +37,15 @@ public:
     int height() const;
     // The pixels the handle keeps, for the bytes it costs.
     size_t byteCount() const;
+    // Copies the rect of `bitmap`, which has this one's size, in; a GPU
+    // canvas uploads only that part again. Every copy of the handle shows
+    // it. Any thread.
+    void update(const Bitmap& bitmap, const Rect& rect);
 
 private:
     friend class Canvas2D;
     struct Data;
-    std::shared_ptr<const Data> d;
+    std::shared_ptr<Data> d;
 };
 
 // A picture another process draws into a DMA-BUF, such as a web page's
@@ -221,6 +225,11 @@ public:
     void drawBitmap(const RetainedBitmap& bitmap, const RectF& rect, bool mirrored = false);
     // False when this canvas cannot draw it; nothing is drawn then.
     bool drawDmaBufImage(const DmaBufImage& image, const RectF& rect, bool mirrored = false);
+
+    // Replaces what is already drawn inside the path, and the clip, by it
+    // blurred: a Gaussian of `radius` (the canvas's units, as for shadows),
+    // sampling what lies around the path too. A frosted panel's backdrop.
+    void blurBackdrop(const Path& path, double radius);
 
     // Drawing from here on is a group, composited as one at the matching
     // end with the global alpha, composite mode and shadow of the begin.

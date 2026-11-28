@@ -100,8 +100,14 @@ void View::setGeometry(const RectF& geometry)
 {
     if (geometry == m_geometry)
         return;
-    invalidate();
     const bool resized = geometry.size() != m_geometry.size();
+    // A texture moved whole device pixels is kept (Window::updateLayers), as
+    // is one resized about its top left that asks for its changes itself.
+    const bool kept = !resized || (m_keepsLayerOnResize && geometry.topLeft() == m_geometry.topLeft());
+    if (kept && needsLayer())
+        invalidateComposite();
+    else
+        invalidate();
     m_geometry = geometry;
     if (!resized)
         return;
