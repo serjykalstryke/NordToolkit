@@ -11,6 +11,8 @@
 #include "ui/painter.h"
 #include "ui/cell_layout.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
+#include "ui/softglass_palette.h"
 
 namespace nord::ui {
 
@@ -50,6 +52,19 @@ void CheckBox::layout()
 {
     ToggleControl::layout();
     m_check->setGeometry(indicatorRect());
+
+    const auto& theme = Theme::current();
+
+    if (theme.palette) {
+        const auto roles = softGlassColors(
+            *theme.palette, theme.darkMode);
+
+        m_check->setColor(isEnabled()
+            ? roles.engraved : theme.disabledText);
+    } else {
+        m_check->setColor(ColorId::ToggleMark);
+    }
+
 }
 
 void CheckBox::checkedChanged(bool)
@@ -59,6 +74,23 @@ void CheckBox::checkedChanged(bool)
 
 void CheckBox::paintIndicator(Painter& painter, const RectF& rect)
 {
+    const auto& theme = Theme::current();
+
+    if (theme.palette) {
+        paintSoftGlassMaterial(
+            painter, rect, kRadius,
+            softGlassMaterial(), theme);
+
+        if (hasVisibleFocus())
+            paintSoftGlassFocus(
+                painter, rect.adjusted(-2, -2, 2, 2),
+                kRadius + 2, theme);
+
+        m_check->setOpacity(1);
+        return;
+    }
+
+
     painter.save();
     if (!isEnabled())
         painter.multiplyOpacity(0.45);
@@ -157,6 +189,40 @@ void RadioButton::checkedChanged(bool animated)
 
 void RadioButton::paintIndicator(Painter& painter, const RectF& rect)
 {
+    const auto& theme = Theme::current();
+
+    if (theme.palette) {
+        const auto roles = softGlassColors(
+            *theme.palette, theme.darkMode);
+
+        paintSoftGlassMaterial(
+            painter, rect, rect.width / 2,
+            softGlassMaterial(), theme);
+
+        if (hasVisibleFocus())
+            paintSoftGlassFocus(
+                painter, rect.adjusted(-2, -2, 2, 2),
+                rect.width / 2 + 2, theme);
+
+        if (isChecked()) {
+            const double dot = 8;
+
+            const RectF mark{
+                rect.x + (rect.width - dot) / 2,
+                rect.y + (rect.height - dot) / 2,
+                dot, dot
+            };
+
+            painter.fillEllipse(mark,
+                isEnabled()
+                    ? roles.engraved
+                    : theme.disabledText);
+        }
+
+        return;
+    }
+
+
     painter.save();
     if (!isEnabled())
         painter.multiplyOpacity(0.45);

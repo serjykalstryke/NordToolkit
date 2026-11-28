@@ -236,6 +236,21 @@ Gallery::Gallery(Window& window)
     }
     static_cast<RadioButton*>(radios->children()[0].get())->setChecked(true);
 
+    Row* unavailable = row(page);
+
+    auto* disabledCheck =
+        unavailable->addChild<CheckBox>("Disabled");
+    disabledCheck->setEnabled(false);
+
+    auto* disabledRadio =
+        unavailable->addChild<RadioButton>("Disabled");
+    disabledRadio->setChecked(true);
+    disabledRadio->setEnabled(false);
+
+    auto* disabledSwitch =
+        unavailable->addChild<Switch>("Disabled");
+    disabledSwitch->setEnabled(false);
+
     heading(page, "Values");
     Slider* slider = page->addChild<Slider>();
     slider->setValue(0.4);

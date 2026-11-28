@@ -57,7 +57,8 @@ double saturate(double value)
 Image resinImage(int width, int height, int radius,
                  SoftGlassMaterial kind,
                  const SoftGlassColors& r, bool dark,
-                 SoftGlassPalette palette)
+                 SoftGlassPalette palette,
+                 bool compact)
 {
     Image image(width, height);
 
@@ -92,7 +93,11 @@ Image resinImage(int width, int height, int radius,
     const auto emitter = mix(
         r.emission, emissionLight(palette), .72);
 
-    auto face = resinFace(kind, r, dark);
+    auto face = resinFace(
+        compact && kind == SoftGlassMaterial::Disabled
+            ? SoftGlassMaterial::Resin
+            : kind,
+        r, dark);
 
     if (dark)
         face = mix(face, deep, .30);
@@ -244,9 +249,31 @@ Image resinImage(int width, int height, int radius,
             if (lit)
                 opacity = .72 + .22 * pool + .08 * shoulder;
 
+            // Compact controls need a stronger internal
+            // emitter to remain legible beside their bevels.
+            opacity = saturate(opacity);
+
+            if (compact &&
+                (kind == SoftGlassMaterial::Resin || hovered)) {
+
+                const double strength = hovered ? .44 : .32;
+
+                const double emissionAlpha =
+                    strength * (.75 + .25 * pool);
+
+                const double combinedAlpha =
+                    emissionAlpha +
+                    opacity * (1. - emissionAlpha);
+
+                tone = mix(tone, emitter,
+                    emissionAlpha / combinedAlpha);
+
+                opacity = combinedAlpha;
+            }
+
             tone.a = static_cast<uint8_t>(
                 std::lround(
-                    coverage * saturate(opacity) * 255.));
+                    coverage * opacity * 255.));
 
             *pixels++ = tone.argb();
         }
@@ -256,7 +283,7 @@ Image resinImage(int width, int height, int radius,
 }
 
 using CacheKey = std::tuple<
-    SoftGlassPalette, bool, int, int, int, SoftGlassMaterial>;
+    SoftGlassPalette, bool, int, int, int, SoftGlassMaterial, bool>;
 
 struct MaterialCache {
     std::map<CacheKey, Image> images;
@@ -381,9 +408,11 @@ void paintSoftGlassMaterial(
     const int deviceRadius =
         std::max(1, p.toDevice(radius - seam));
 
+    const bool compact = rect.height <= 24.;
+
     const CacheKey key{
         palette, theme.darkMode,
-        width, height, deviceRadius, kind
+        width, height, deviceRadius, kind, compact
     };
 
     auto it = cache.images.find(key);
@@ -402,7 +431,7 @@ void paintSoftGlassMaterial(
                        kind == SoftGlassMaterial::Pressed
                            ? SoftGlassMaterial::Engaged
                            : kind,
-                       roles, theme.darkMode, palette)).first;
+                       roles, theme.darkMode, palette, compact)).first;
 
         cache.bytes += bytes;
     }

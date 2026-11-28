@@ -327,3 +327,100 @@ TEST(SoftGlassMaterialTest, NativeButtonLightsWhenPressed)
             brightness(pressed.pixel(70, 45)));
     }
 }
+
+#include "ui/check_box.h"
+#include "ui/switch.h"
+
+namespace {
+
+template<typename Control>
+void verifySoftGlassToggle(PointF sample)
+{
+    struct RestoreTheme {
+        Theme original = Theme::current();
+        ~RestoreTheme() { Theme::setCurrent(original); }
+    } restore;
+
+    for (auto palette : {
+        SoftGlassPalette::Boreal,
+        SoftGlassPalette::Arctic,
+        SoftGlassPalette::Tundra
+    }) {
+        const auto theme =
+            softGlassTheme(Theme::light(), palette, true);
+
+        Theme::setCurrent(theme);
+
+        Window window;
+        window.setScale(1);
+        window.resize({160, 100});
+        window.setBackgroundColor(theme.background);
+
+        auto root = std::make_unique<View>();
+
+        auto* control = root->addChild<Control>("");
+        control->setGeometry({20, 20, 80, 40});
+
+        int toggles = 0;
+
+        control->onToggled = [&](bool) {
+            ++toggles;
+        };
+
+        window.setContentView(std::move(root));
+        window.show();
+        window.grab();
+
+        const auto brightness = [&](const Image& image) {
+            const auto c = image.pixel(
+                int(sample.x), int(sample.y));
+
+            return .2126 * c.r +
+                   .7152 * c.g +
+                   .0722 * c.b;
+        };
+
+        TestInput::movePointer(window, sample);
+
+        const auto hovered = window.grab();
+
+        TestInput::press(window, sample);
+
+        const auto pressed = window.grab();
+
+        EXPECT_GT(
+            brightness(pressed),
+            brightness(hovered));
+
+        EXPECT_FALSE(control->isChecked());
+
+        TestInput::release(window, sample);
+
+        EXPECT_TRUE(control->isChecked());
+        EXPECT_EQ(toggles, 1);
+
+        control->setEnabled(false);
+
+        TestInput::click(window, sample);
+
+        EXPECT_TRUE(control->isChecked());
+        EXPECT_EQ(toggles, 1);
+    }
+}
+
+}
+
+TEST(SoftGlassMaterialTest, NativeCheckboxIlluminatesOnPress)
+{
+    verifySoftGlassToggle<CheckBox>({34, 40});
+}
+
+TEST(SoftGlassMaterialTest, NativeRadioIlluminatesOnPress)
+{
+    verifySoftGlassToggle<RadioButton>({34, 40});
+}
+
+TEST(SoftGlassMaterialTest, NativeSwitchIlluminatesOnPress)
+{
+    verifySoftGlassToggle<Switch>({70, 40});
+}

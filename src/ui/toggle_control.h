@@ -12,6 +12,7 @@
 namespace nord::ui {
 
 class Label;
+enum class SoftGlassMaterial;
 
 // A control with an indicator and an optional label beside it that the user
 // turns on and off: the base of Switch, CheckBox and RadioButton.
@@ -49,6 +50,7 @@ protected:
 
     bool isPressed() const { return m_pressed; }
     bool isHovered() const { return m_hovered; }
+    SoftGlassMaterial softGlassMaterial() const;
     RectF indicatorRect() const;
     Margins padding() const;
     // The user's action; a radio button only turns on.

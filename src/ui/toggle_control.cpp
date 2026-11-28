@@ -10,6 +10,7 @@
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
 
 namespace nord::ui {
 
@@ -102,6 +103,23 @@ void ToggleControl::layout()
     m_label->setVisible(!text().empty());
     m_label->setGeometry({left, pad.top, std::max(0.0, geometry().width - left - pad.right),
                           std::max(0.0, geometry().height - pad.top - pad.bottom)});
+}
+
+SoftGlassMaterial ToggleControl::softGlassMaterial() const
+{
+    if (!isEnabled())
+        return SoftGlassMaterial::Disabled;
+
+    if (isPressed())
+        return SoftGlassMaterial::Pressed;
+
+    if (isChecked())
+        return SoftGlassMaterial::Engaged;
+
+    if (isHovered())
+        return SoftGlassMaterial::Hovered;
+
+    return SoftGlassMaterial::Resin;
 }
 
 void ToggleControl::paint(Painter& painter)

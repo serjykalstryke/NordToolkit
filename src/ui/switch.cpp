@@ -9,6 +9,8 @@
 
 #include "ui/animation.h"
 #include "ui/painter.h"
+#include "ui/softglass_material.h"
+#include "ui/softglass_palette.h"
 
 namespace nord::ui {
 
@@ -61,6 +63,55 @@ void Switch::checkedChanged(bool animated)
 
 void Switch::paintIndicator(Painter& painter, const RectF& rect)
 {
+    const auto& theme = Theme::current();
+
+    if (theme.palette) {
+        const auto roles = softGlassColors(
+            *theme.palette, theme.darkMode);
+
+        paintSoftGlassMaterial(
+            painter, rect, rect.height / 2,
+            softGlassMaterial(), theme);
+
+        const double travel =
+            rect.width - kHandle - 2 * kHandleMargin;
+
+        const RectF handle{
+            rect.x + kHandleMargin + travel * m_handle,
+            rect.y + (rect.height - kHandle) / 2,
+            kHandle, kHandle
+        };
+
+        // A contrasting molded actuator remains visible
+        // against both illuminated and unlit tracks.
+        const auto upper = isEnabled()
+            ? roles.rim
+            : mix(roles.rim, roles.surface, .35);
+
+        const auto lower =
+            mix(upper, roles.shadow, .45);
+
+        if (!theme.reduceTransparency)
+            painter.drawShadow(
+                handle, kHandle / 2, .8,
+                roles.shadow.withAlpha(.55), {0, .5});
+
+        painter.fillRoundedRect(
+            handle, kHandle / 2,
+            LinearGradient::vertical(
+                handle, upper, lower));
+
+        painter.strokeRoundedRect(
+            handle, kHandle / 2, roles.border);
+
+        if (hasVisibleFocus())
+            paintSoftGlassFocus(
+                painter, rect, rect.height / 2, theme);
+
+        return;
+    }
+
+
     painter.save();
     if (!isEnabled())
         painter.multiplyOpacity(0.5);
