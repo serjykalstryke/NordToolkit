@@ -123,6 +123,7 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/text_layout.h
     ui/theme.h
     ui/softglass_palette.h
+    ui/softglass_material.h
     ui/nord_appearance.h
     ui/toast.h
     ui/trusted_connection.h
@@ -222,6 +223,7 @@ add_library(nord-toolkit SHARED
     ui/text_lines.cpp
     ui/theme.cpp
     ui/softglass_palette.cpp
+    ui/softglass_material.cpp
     ui/toolkit_colors.cpp
     ui/thumbnail_cache.cpp
     ui/toast.cpp

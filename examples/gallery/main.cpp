@@ -28,6 +28,8 @@
 #include "ui/theme.h"
 #include "ui/nord_appearance.h"
 #include "ui/softglass_palette.h"
+#include "ui/softglass_material.h"
+#include "ui/painter.h"
 #include "ui/window.h"
 #include "ui/window_header.h"
 
@@ -55,6 +57,47 @@ namespace {
 
 // Every control of the toolkit on one page, for looking at and for pixel
 // regression captures.
+
+class MaterialSample : public View
+{
+public:
+    explicit MaterialSample(
+        SoftGlassMaterial material, bool focused = false)
+        : m_material(material), m_focused(focused)
+    {
+    }
+
+    SizeF sizeHint() const override
+    {
+        return {88, 76};
+    }
+
+protected:
+    void paint(Painter& painter) override
+    {
+        const auto& theme = Theme::current();
+
+        paintSoftGlassMaterial(
+            painter, localRect(), 16,
+            m_material, theme);
+
+        if (m_focused) {
+            const auto roles = softGlassColors(
+                theme.palette.value_or(
+                    SoftGlassPalette::Boreal),
+                theme.darkMode);
+
+            painter.strokeRoundedRect(
+                localRect(), 16,
+                roles.emission, 3);
+        }
+    }
+
+private:
+    SoftGlassMaterial m_material;
+    bool m_focused;
+};
+
 class Gallery
 {
 public:
@@ -94,6 +137,29 @@ Gallery::Gallery(Window& window)
     m_page = page;
     page->setMargins(Margins::all(24));
     page->setSpacing(14);
+
+
+    heading(page, "SoftGlass Material Laboratory");
+
+    Row* materials = row(page);
+
+    const auto sample = [&](const char* name,
+                            SoftGlassMaterial material,
+                            bool focused = false) {
+        Column* column = materials->addChild<Column>();
+        column->setSpacing(6);
+        column->addChild<MaterialSample>(material, focused);
+        auto* label = column->addChild<Label>(name);
+        label->setTextAlignment(
+            Label::TextAlignment::Center);
+    };
+
+    sample("Resting", SoftGlassMaterial::Resin);
+    sample("Hover", SoftGlassMaterial::Hovered);
+    sample("Pressed", SoftGlassMaterial::Pressed);
+    sample("Engaged", SoftGlassMaterial::Engaged);
+    sample("Disabled", SoftGlassMaterial::Disabled);
+    sample("Focus", SoftGlassMaterial::Resin, true);
 
     heading(page, "Buttons");
     Row* buttons = row(page);

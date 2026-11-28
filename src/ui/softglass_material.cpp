@@ -1,0 +1,397 @@
+#include "ui/softglass_material.h"
+#include "ui/softglass_palette.h"
+#include "ui/image.h"
+#include "ui/painter.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <tuple>
+
+namespace nord::ui {
+namespace {
+
+Color mix(Color a, Color b, double t) {
+    auto channel = [t](int x, int y) { return static_cast<uint8_t>(std::lround(x + (y - x) * t)); };
+    return {channel(a.r,b.r), channel(a.g,b.g), channel(a.b,b.b), 255};
+}
+Color resinFace(SoftGlassMaterial kind, const SoftGlassColors& roles, bool dark) {
+    switch (kind) {
+    case SoftGlassMaterial::Hovered:
+        return mix(
+            resinFace(SoftGlassMaterial::Resin, roles, dark),
+            roles.rim, .12);
+
+    case SoftGlassMaterial::Engaged: return roles.emission;
+    case SoftGlassMaterial::NavEngaged: return roles.navSelection;
+    case SoftGlassMaterial::Pressed: return mix(roles.surface,roles.well,.46);
+    case SoftGlassMaterial::Inset: return mix(mix(roles.paper,roles.surface,.43),roles.pigment,dark ? .08 : .12);
+    case SoftGlassMaterial::Disabled: return mix(roles.rail,roles.matte,.46);
+    default: return mix(roles.surface,roles.pigment,dark ? .17 : .46);
+    }
+}
+
+// A signed-distance bevel supplies a surface normal at every rounded edge.
+// The rim reflects one upper-left light, and the transmitted tint deepens
+// toward the thick shoulder. Only engaged controls get an internal emitter.
+
+// Optical illumination targets, not replacements for the source pigments.
+Color emissionLight(SoftGlassPalette palette)
+{
+    switch (palette) {
+    case SoftGlassPalette::Boreal:
+        return Color::rgb(0xC6FF78);
+    case SoftGlassPalette::Arctic:
+        return Color::rgb(0x88E9FF);
+    case SoftGlassPalette::Tundra:
+        return Color::rgb(0xFFCA88);
+    }
+    return Color::rgb(0xFFFFFF);
+}
+
+double saturate(double value)
+{
+    return std::clamp(value, 0., 1.);
+}
+
+Image resinImage(int width, int height, int radius,
+                 SoftGlassMaterial kind,
+                 const SoftGlassColors& r, bool dark,
+                 SoftGlassPalette palette)
+{
+    Image image(width, height);
+
+    const double halfW = width * .5;
+    const double halfH = height * .5;
+
+    const double rad = std::clamp<double>(
+        radius, 1., std::min(halfW, halfH));
+
+    const double bevel = std::max(
+        2., std::min(rad * .85, halfH * .65));
+
+    const bool pressed =
+        kind == SoftGlassMaterial::Pressed ||
+        kind == SoftGlassMaterial::Inset;
+
+    const bool lit =
+        kind == SoftGlassMaterial::Engaged ||
+        kind == SoftGlassMaterial::NavEngaged;
+
+    const bool hovered =
+        kind == SoftGlassMaterial::Hovered;
+
+    const auto white = Color::rgb(0xFFFFFF);
+
+    const auto deep = mix(
+        r.shadow, r.pigment, .25);
+
+    const auto opticalRim = mix(
+        r.atmosphere, white, .65);
+
+    const auto emitter = mix(
+        r.emission, emissionLight(palette), .72);
+
+    auto face = resinFace(kind, r, dark);
+
+    if (dark)
+        face = mix(face, deep, .30);
+
+    if (lit)
+        face = mix(face, emitter, .45);
+
+    auto* pixels = image.bits();
+
+    for (int y = 0; y < height; ++y) {
+        const double v = (y + .5) / height;
+        const double py = y + .5 - halfH;
+
+        for (int x = 0; x < width; ++x) {
+            const double u = (x + .5) / width;
+            const double px = x + .5 - halfW;
+
+            // Signed distance from the rounded silhouette.
+            const double qx =
+                std::abs(px) - (halfW - rad);
+
+            const double qy =
+                std::abs(py) - (halfH - rad);
+
+            const double cx = std::max(qx, 0.);
+            const double cy = std::max(qy, 0.);
+            const double length = std::hypot(cx, cy);
+
+            const double inside =
+                rad - length -
+                std::min(0., std::max(qx, qy));
+
+            if (inside <= -.5) {
+                *pixels++ = 0;
+                continue;
+            }
+
+            // Surface normal along the curved shoulder.
+            double nx = length > 0
+                ? cx / length : (qx > qy ? 1. : 0.);
+
+            double ny = length > 0
+                ? cy / length : (qx > qy ? 0. : 1.);
+
+            nx = std::copysign(nx, px);
+            ny = std::copysign(ny, py);
+
+            const double incidence =
+                nx * -.56 + ny * -.83;
+
+            const double shoulder =
+                saturate(1. - inside / bevel);
+
+            const double rim =
+                saturate(1. - std::abs(
+                    inside - 1.) / 1.8);
+
+            // Broad upper-left reflection.
+            const double reflection =
+                std::exp(
+                    -7. * (u - .23) * (u - .23)
+                    -28. * (v - .14) * (v - .14));
+
+            // Narrow, polished lower edge.
+            const double returnLight =
+                std::exp(
+                    -9. * (u - .76) * (u - .76)
+                    -38. * (v - .88) * (v - .88));
+
+            // Internal light transmitted through the material.
+            const double pool =
+                std::exp(
+                    -3.2 * (u - .48) * (u - .48)
+                    -3.8 * (v - .58) * (v - .58));
+
+            Color tone = face;
+
+            tone = mix(tone, deep,
+                saturate(.18 * v + .35 * shoulder));
+
+            if (lit) {
+                tone = mix(tone, emitter,
+                    saturate(.18 + .76 * pool));
+
+                tone = mix(tone, deep,
+                    saturate(.30 * shoulder));
+            }
+
+            // Raised bevel versus recessed bevel.
+            const double direction =
+                incidence * (pressed ? -1. : 1.);
+
+            tone = mix(tone, deep,
+                saturate(-direction) * shoulder * .65);
+
+            tone = mix(tone, opticalRim,
+                saturate(direction) * shoulder * .68);
+
+            // Thick refractive rim.
+            tone = mix(tone, opticalRim,
+                rim * (.22 + .55 *
+                std::max(0., direction)));
+
+            // Specular reflections on the glossy body.
+            const double reflectionStrength =
+                pressed ? .20 : hovered ? .76 : .59;
+
+            tone = mix(tone, white,
+                saturate(reflection *
+                    reflectionStrength));
+
+            tone = mix(tone, opticalRim,
+                saturate(returnLight *
+                    (pressed ? .14 : .42)));
+
+            if (hovered)
+                tone = mix(tone, emitter, .09 * pool);
+
+            const double coverage =
+                saturate(inside + .5);
+
+            // The thinner optical center transmits the
+            // housing. Thick shoulders and polished edges
+            // absorb and reflect substantially more light.
+            double opacity =
+                .36 +
+                .46 * shoulder +
+                .17 * rim +
+                .20 * reflection +
+                .12 * returnLight;
+
+            if (hovered)
+                opacity += .06;
+
+            if (pressed)
+                opacity += .12;
+
+            // Internal illumination increases the apparent
+            // opacity of the material through emitted light.
+            if (lit)
+                opacity = .72 + .22 * pool + .08 * shoulder;
+
+            tone.a = static_cast<uint8_t>(
+                std::lround(
+                    coverage * saturate(opacity) * 255.));
+
+            *pixels++ = tone.argb();
+        }
+    }
+
+    return image;
+}
+
+using CacheKey = std::tuple<
+    SoftGlassPalette, bool, int, int, int, SoftGlassMaterial>;
+
+struct MaterialCache {
+    std::map<CacheKey, Image> images;
+    size_t bytes = 0;
+};
+
+thread_local MaterialCache cache;
+
+} // namespace
+
+void paintSoftGlassMaterial(
+    Painter& p, RectF rect, double radius,
+    SoftGlassMaterial kind, const Theme& theme)
+{
+    if (rect.width < 2 || rect.height < 2)
+        return;
+
+    radius = std::clamp(radius, 0.,
+        std::min(rect.width, rect.height) / 2.);
+
+    const auto palette =
+        theme.palette.value_or(SoftGlassPalette::Boreal);
+
+    const auto roles =
+        softGlassColors(palette, theme.darkMode);
+
+    if (kind == SoftGlassMaterial::Paper) {
+        p.drawRoundedRect(rect, {radius}, roles.paper, 1,
+            mix(roles.well, roles.border, .26));
+        return;
+    }
+
+    if (kind == SoftGlassMaterial::Rail ||
+        kind == SoftGlassMaterial::Toolbar) {
+
+        const bool rail = kind == SoftGlassMaterial::Rail;
+        const auto base = rail ? roles.navigation : roles.surface;
+
+        if (theme.reduceTransparency) {
+            p.drawRoundedRect(rect, {radius}, base, 1, roles.border);
+            return;
+        }
+
+        const auto diffuse =
+            mix(base, roles.rim, rail ? .085 : .30);
+
+        const auto bottom =
+            mix(base, roles.shadow, rail ? .20 : .13);
+
+        LinearGradient gradient{
+            rect.topLeft(), {rect.right(), rect.bottom()},
+            {
+                {0, diffuse.withAlpha(.95)},
+                {.46, base.withAlpha(.96)},
+                {1, bottom.withAlpha(.97)}
+            }
+        };
+
+        p.fillRoundedRect(rect, radius, gradient);
+        p.strokeRoundedRect(rect, radius,
+            mix(base, roles.rim, rail ? .25 : .50));
+
+        return;
+    }
+
+    if (theme.reduceTransparency ||
+        kind == SoftGlassMaterial::Disabled) {
+        p.drawRoundedRect(
+            rect, {radius},
+            resinFace(kind, roles, theme.darkMode),
+            1, roles.border);
+        return;
+    }
+
+    const bool down =
+        kind == SoftGlassMaterial::Inset ||
+        kind == SoftGlassMaterial::Pressed ||
+        kind == SoftGlassMaterial::Engaged ||
+        kind == SoftGlassMaterial::NavEngaged;
+
+
+    const double seam =
+        std::clamp(radius * .20, 1.5, 3.5);
+
+    const auto wellTop =
+        mix(roles.well, roles.shadow, .78);
+
+    const auto wellBottom =
+        mix(roles.well, roles.rim, .26);
+
+    // The receiving well shades the housing without
+    // completely blocking light transmission.
+    p.fillRoundedRect(rect, radius,
+        LinearGradient::vertical(
+            rect,
+            wellTop.withAlpha(down ? .58 : .18),
+            wellBottom.withAlpha(down ? .32 : .10)));
+
+    p.strokeRoundedRect(
+        rect, radius,
+        roles.shadow.withAlpha(down ? .48 : .22));
+
+    const auto body = rect.adjusted(
+        seam,
+        down ? seam * 1.5 : seam * .45,
+        -seam,
+        down ? -seam * .55 : -seam * 1.3);
+
+    if (body.width < 2 || body.height < 2)
+        return;
+
+    const int width =
+        std::clamp(p.toDevice(body.width), 2, 2048);
+
+    const int height =
+        std::clamp(p.toDevice(body.height), 2, 256);
+
+    const int deviceRadius =
+        std::max(1, p.toDevice(radius - seam));
+
+    const CacheKey key{
+        palette, theme.darkMode,
+        width, height, deviceRadius, kind
+    };
+
+    auto it = cache.images.find(key);
+
+    if (it == cache.images.end()) {
+        const size_t bytes = size_t(width) * height * 4;
+
+        if (cache.images.size() >= 96 ||
+            cache.bytes + bytes > 12 * 1024 * 1024) {
+            cache.images.clear();
+            cache.bytes = 0;
+        }
+
+        it = cache.images.emplace(key,
+            resinImage(width, height, deviceRadius,
+                       kind, roles, theme.darkMode, palette)).first;
+
+        cache.bytes += bytes;
+    }
+
+    p.drawImage(it->second, body);
+}
+
+} // namespace nord::ui

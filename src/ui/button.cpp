@@ -11,6 +11,8 @@
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
+#include "ui/softglass_palette.h"
 
 namespace nord::ui {
 
@@ -59,6 +61,32 @@ void Button::paint(Painter& painter)
 {
     const Theme& theme = Theme::current();
     const bool enabled = isEnabled();
+    if (theme.palette) {
+        auto material = SoftGlassMaterial::Resin;
+
+        if (!enabled)
+            material = SoftGlassMaterial::Disabled;
+        else if (m_pressed)
+            material = SoftGlassMaterial::Pressed;
+        else if (m_hovered)
+            material = SoftGlassMaterial::Hovered;
+
+        paintSoftGlassMaterial(
+            painter, localRect(),
+            theme.mediumRadius, material, theme);
+
+        if (hasVisibleFocus()) {
+            const auto roles =
+                softGlassColors(*theme.palette, theme.darkMode);
+
+            painter.strokeRoundedRect(
+                localRect(), theme.mediumRadius,
+                roles.focus, 2);
+        }
+
+        return;
+    }
+
     ColorId background = ColorId::ButtonBackground;
     if (enabled && m_pressed)
         background = ColorId::ButtonBackgroundPressed;

@@ -72,6 +72,7 @@ add_executable(nord-toolkit-tests
     text_layout_test.cpp
     text_metrics_test.cpp
     nord_appearance_test.cpp
+    softglass_material_test.cpp
     window_test.cpp
     window_tab_bar_test.cpp
     window_hints_test.cpp
