@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <string>
+#include <optional>
 
 #include "base/signal.h"
 #include "ui/geometry.h"
@@ -13,9 +14,19 @@ namespace nord::ui {
 
 // The desktop's colours and metrics. Lengths are logical pixels; font sizes are
 // kept in points, as the appearance settings store them.
+enum class SoftGlassPalette {
+    Boreal,
+    Arctic,
+    Tundra
+};
+
 struct Theme
 {
     bool darkMode = false;
+    std::optional<SoftGlassPalette> palette;
+    bool reduceTransparency = false;
+    bool reduceMotion = false;
+
 
     Color background;
     Color secondBackground;

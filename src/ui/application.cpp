@@ -14,7 +14,7 @@
 #include "base/locale.h"
 #include "base/session_language.h"
 #include "gpu/egl_context.h"
-#include "ui/appearance.h"
+#include "ui/nord_appearance.h"
 #include "ui/platform_window.h"
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
@@ -64,8 +64,6 @@ Application::Application(int argc, char** argv, Platform platform)
     // the fonts are read.
     if (platform == Platform::Wayland) {
         m_sessionBus = base::dbus::Connection::session(m_loop);
-        if (m_sessionBus)
-            m_appearance = std::make_unique<AppearanceWatcher>(*m_sessionBus);
         m_connection = wayland::Connection::open(*m_loop);
         if (!m_connection)
             std::exit(1);
@@ -73,11 +71,9 @@ Application::Application(int argc, char** argv, Platform platform)
         m_connection->onOutputsChanged = [this] {
             screensChanged();
         };
-        if (m_appearance)
-            m_appearance->advance();
     }
-    if (m_appearance)
-        m_appearance->waitForSettings();
+    if (platform == Platform::Wayland)
+        Theme::setCurrent(loadNordAppearance());
 
     if (m_sessionBus)
         followSessionLanguage(m_sessionBus);
@@ -92,7 +88,6 @@ Application::~Application()
     // keeps its tasks.
     if (m_ownedLoop)
         m_loop->dropPosted();
-    m_appearance.reset();
     m_languageWatch.reset();
     m_sessionBus = nullptr;
     clearSubpixelCoverage();

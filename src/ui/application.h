@@ -24,7 +24,6 @@ class Connection;
 
 namespace nord::ui {
 
-class AppearanceWatcher;
 class Menu;
 class TextContext;
 class Window;
@@ -166,7 +165,6 @@ private:
     mutable std::thread m_textLoader;
     mutable bool m_fontsChangedWhileLoading = false;
     base::dbus::Connection* m_sessionBus = nullptr;
-    std::unique_ptr<AppearanceWatcher> m_appearance;
     std::unique_ptr<base::SessionLanguage> m_languageWatch;
     base::Subscription m_languageChanged;
     std::vector<Window*> m_windows;

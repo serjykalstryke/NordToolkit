@@ -122,6 +122,8 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/text_field.h
     ui/text_layout.h
     ui/theme.h
+    ui/softglass_palette.h
+    ui/nord_appearance.h
     ui/toast.h
     ui/trusted_connection.h
     ui/toggle_control.h
@@ -147,7 +149,7 @@ add_library(nord-toolkit SHARED
     ui/about_dialog.cpp
     ui/animated_image.cpp
     ui/animation.cpp
-    ui/appearance.cpp
+    ui/nord_appearance.cpp
     ui/application.cpp
     ui/bubble_shape.cpp
     ui/button.cpp
@@ -219,6 +221,7 @@ add_library(nord-toolkit SHARED
     ui/text_context.cpp
     ui/text_lines.cpp
     ui/theme.cpp
+    ui/softglass_palette.cpp
     ui/toolkit_colors.cpp
     ui/thumbnail_cache.cpp
     ui/toast.cpp

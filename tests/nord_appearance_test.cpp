@@ -1,0 +1,128 @@
+#include <gtest/gtest.h>
+
+#include <cstdlib>
+#include <filesystem>
+
+#include "base/settings.h"
+#include "ui/nord_appearance.h"
+#include "ui/softglass_palette.h"
+#include "ui/color_provider.h"
+
+using namespace nord::ui;
+
+class NordAppearanceTest : public testing::Test
+{
+protected:
+    std::filesystem::path directory;
+
+    void SetUp() override
+    {
+        char path[] = "/tmp/nord-appearance-XXXXXX";
+        ASSERT_NE(mkdtemp(path), nullptr);
+        directory = path;
+    }
+
+    void TearDown() override
+    {
+        if (!directory.empty())
+            std::filesystem::remove_all(directory);
+    }
+
+    std::string config() const
+    {
+        return (directory / "appearance.conf").string();
+    }
+};
+
+TEST_F(NordAppearanceTest, DefaultsToBorealLight)
+{
+    const auto theme = loadNordAppearance(config());
+
+    EXPECT_EQ(theme.palette, SoftGlassPalette::Boreal);
+    EXPECT_FALSE(theme.darkMode);
+    EXPECT_FALSE(theme.reduceMotion);
+    EXPECT_FALSE(theme.reduceTransparency);
+}
+
+TEST_F(NordAppearanceTest, ReadsNordPreferences)
+{
+    {
+        nord::base::Settings settings(config());
+        settings.setValue("Palette", "Arctic");
+        settings.setValue("Mode", "Dark");
+        settings.setValue("ReduceMotion", true);
+        settings.setValue("ReduceTransparency", true);
+        ASSERT_TRUE(settings.sync());
+    }
+
+    const auto theme = loadNordAppearance(config());
+
+    EXPECT_EQ(theme.palette, SoftGlassPalette::Arctic);
+    EXPECT_TRUE(theme.darkMode);
+    EXPECT_TRUE(theme.reduceMotion);
+    EXPECT_TRUE(theme.reduceTransparency);
+}
+
+TEST_F(NordAppearanceTest, InvalidPreferencesUseDefaults)
+{
+    {
+        nord::base::Settings settings(config());
+        settings.setValue("Palette", "Unknown");
+        settings.setValue("Mode", "Unknown");
+        ASSERT_TRUE(settings.sync());
+    }
+
+    const auto theme = loadNordAppearance(config());
+
+    EXPECT_EQ(theme.palette, SoftGlassPalette::Boreal);
+    EXPECT_FALSE(theme.darkMode);
+}
+
+TEST_F(NordAppearanceTest, AllPalettesSupportBothModes)
+{
+    for (auto palette : {
+        SoftGlassPalette::Boreal,
+        SoftGlassPalette::Arctic,
+        SoftGlassPalette::Tundra
+    }) {
+        const auto light =
+            softGlassTheme(Theme::light(), palette, false);
+
+        const auto dark =
+            softGlassTheme(Theme::light(), palette, true);
+
+        EXPECT_EQ(light.palette, palette);
+        EXPECT_EQ(dark.palette, palette);
+
+        EXPECT_FALSE(light.darkMode);
+        EXPECT_TRUE(dark.darkMode);
+
+        EXPECT_NE(light.background, dark.background);
+        EXPECT_NE(light.text, dark.text);
+    }
+}
+
+TEST_F(NordAppearanceTest, AlternateModePreservesPalette)
+{
+    const auto original = Theme::current();
+
+    for (auto palette : {
+        SoftGlassPalette::Boreal,
+        SoftGlassPalette::Arctic,
+        SoftGlassPalette::Tundra
+    }) {
+        Theme::setCurrent(
+            softGlassTheme(Theme::light(), palette, false));
+
+        const auto alternate =
+            ColorProvider::forMode(true).theme();
+
+        EXPECT_EQ(alternate.palette, palette);
+        EXPECT_TRUE(alternate.darkMode);
+
+        EXPECT_EQ(alternate.background,
+                  softGlassColors(palette, true).matte);
+    }
+
+    Theme::setCurrent(original);
+}

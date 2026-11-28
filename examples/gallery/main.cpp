@@ -26,6 +26,8 @@
 #include "ui/text_area.h"
 #include "ui/text_field.h"
 #include "ui/theme.h"
+#include "ui/nord_appearance.h"
+#include "ui/softglass_palette.h"
 #include "ui/window.h"
 #include "ui/window_header.h"
 
@@ -246,12 +248,27 @@ int main(int argc, char** argv)
 
     Application application(argc, argv);
     double quitAfter = 0;
-    for (const std::string& argument : application.arguments()) {
+    auto theme = loadNordAppearance();
+    auto palette = theme.palette.value_or(
+        SoftGlassPalette::Boreal);
+    bool dark = theme.darkMode;
+
+    for (const auto& argument : application.arguments()) {
         if (argument.starts_with("--quit-after="))
             quitAfter = std::stod(argument.substr(13));
         else if (argument == "--dark")
-            Theme::setCurrent(Theme::dark());
+            dark = true;
+        else if (argument == "--light")
+            dark = false;
+        else if (argument == "--palette=boreal")
+            palette = SoftGlassPalette::Boreal;
+        else if (argument == "--palette=arctic")
+            palette = SoftGlassPalette::Arctic;
+        else if (argument == "--palette=tundra")
+            palette = SoftGlassPalette::Tundra;
     }
+
+    Theme::setCurrent(softGlassTheme(theme, palette, dark));
 
     Window window;
     window.setTitle("Nord Toolkit Gallery");

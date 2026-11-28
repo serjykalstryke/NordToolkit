@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "ui/toolkit_colors.h"
+#include "ui/softglass_palette.h"
 
 namespace nord::ui {
 
@@ -61,6 +62,10 @@ const ColorProvider& ColorProvider::forMode(bool darkMode)
     if (darkMode == theme.darkMode)
         return current();
     Providers& cached = providers();
+    if (!cached.otherMode && theme.palette) {
+        cached.otherMode = std::make_unique<ColorProvider>(
+            softGlassTheme(theme, *theme.palette, darkMode));
+    }
     if (!cached.otherMode) {
         // The other mode's colours with the appearance's accent.
         const Theme colors = darkMode ? Theme::dark() : Theme::light();
