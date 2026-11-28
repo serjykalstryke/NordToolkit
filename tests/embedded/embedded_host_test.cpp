@@ -33,7 +33,7 @@
 #include "ui/text_field.h"
 #include "ui/view.h"
 
-using namespace cutefish::ui;
+using namespace nord::ui;
 using namespace std::chrono_literals;
 
 namespace {
@@ -164,7 +164,7 @@ private:
 
 static void runLoop(std::chrono::milliseconds duration)
 {
-    cutefish::base::EventLoop& loop = Application::instance()->loop();
+    nord::base::EventLoop& loop = Application::instance()->loop();
     const auto end = std::chrono::steady_clock::now() + duration;
     while (std::chrono::steady_clock::now() < end) {
         pollfd entry{loop.fd(), POLLIN, 0};

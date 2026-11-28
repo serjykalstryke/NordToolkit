@@ -13,7 +13,7 @@
 #include "ui/test_input.h"
 #include "ui/window.h"
 
-using namespace cutefish::ui;
+using namespace nord::ui;
 
 namespace {
 

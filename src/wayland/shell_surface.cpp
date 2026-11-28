@@ -22,7 +22,7 @@
 
 #include "wayland/connection.h"
 
-namespace cutefish::ui::wayland {
+namespace nord::ui::wayland {
 
 struct ShellSurfaceListeners
 {
@@ -805,4 +805,4 @@ void ShellSurface::requestFrame()
     }
 }
 
-} // namespace cutefish::ui::wayland
+} // namespace nord::ui::wayland

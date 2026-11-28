@@ -9,7 +9,7 @@
 #include "base/dbus.h"
 #include "base/locale.h"
 
-namespace cutefish::base {
+namespace nord::base {
 
 static constexpr const char* kService = "org.cutefish.Services";
 static constexpr const char* kPath = "/org/cutefish/Services/Language";
@@ -90,4 +90,4 @@ bool SessionLanguage::apply(const std::map<std::string, std::string>& variables)
     return true;
 }
 
-} // namespace cutefish::base
+} // namespace nord::base

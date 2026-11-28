@@ -8,7 +8,7 @@
 #include "include/core/SkStream.h"
 #include "include/encode/SkPngEncoder.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 Image::Image(int width, int height)
     : m_width(width)
@@ -29,4 +29,4 @@ bool Image::savePng(const std::string& path) const
     return stream.isValid() && SkPngEncoder::Encode(&stream, pixmap, {});
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

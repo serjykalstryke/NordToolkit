@@ -6,7 +6,7 @@
 #include "ui/drag.h"
 #include "ui/event.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class EmbeddedWindow;
 
@@ -62,4 +62,4 @@ public:
     virtual bool startDrag(EmbeddedWindow*, DragSource) { return false; }
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

@@ -16,7 +16,7 @@
 //
 // Placeholders are named, "{name}", so that a translation can move them;
 // format() fills them in, and the plural forms fill in "{n}" themselves.
-namespace cutefish::i18n {
+namespace nord::i18n {
 
 // Binds `domain` to the installed catalogs and makes it the one tr() reads.
 void setDomain(const char* domain);
@@ -44,4 +44,4 @@ constexpr const char* trNoop(const char* text)
 std::string format(std::string_view pattern,
                    std::initializer_list<std::pair<std::string_view, std::string_view>> arguments);
 
-} // namespace cutefish::i18n
+} // namespace nord::i18n

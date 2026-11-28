@@ -9,7 +9,7 @@
 #include <filesystem>
 #include <optional>
 
-namespace cutefish::base {
+namespace nord::base {
 
 CommandLineOption::CommandLineOption(std::string name, std::string description, std::string valueName,
                                      std::string defaultValue)
@@ -241,4 +241,4 @@ void CommandLineParser::showVersion() const
     std::exit(0);
 }
 
-} // namespace cutefish::base
+} // namespace nord::base

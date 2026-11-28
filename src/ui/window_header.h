@@ -8,7 +8,7 @@
 
 #include "ui/view.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class HeaderButton;
 
@@ -72,4 +72,4 @@ private:
     HeaderButton* m_maximize;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

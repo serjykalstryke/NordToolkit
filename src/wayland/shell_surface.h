@@ -27,11 +27,11 @@ struct zxdg_imported_v2;
 struct cutefish_shell_surface_v1;
 struct cutefish_status_item_v1;
 
-namespace cutefish::ui {
+namespace nord::ui {
 class DropOffer;
 }
 
-namespace cutefish::ui::wayland {
+namespace nord::ui::wayland {
 
 class Connection;
 struct ShellSurfaceListeners;
@@ -241,4 +241,4 @@ private:
     bool m_committedOpaque = false;
 };
 
-} // namespace cutefish::ui::wayland
+} // namespace nord::ui::wayland

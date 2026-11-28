@@ -13,7 +13,7 @@
 struct cutefish_menu_v1;
 struct cutefish_menu_item_v1;
 
-namespace cutefish::ui::wayland {
+namespace nord::ui::wayland {
 
 class Connection;
 struct MainMenuListeners;
@@ -78,4 +78,4 @@ private:
     std::shared_ptr<bool> m_self = std::make_shared<bool>(true);
 };
 
-} // namespace cutefish::ui::wayland
+} // namespace nord::ui::wayland

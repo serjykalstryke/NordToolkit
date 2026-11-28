@@ -8,7 +8,7 @@
 
 #include "base/locale.h"
 
-namespace cutefish::i18n {
+namespace nord::i18n {
 
 void setDomain(const char* domain)
 {
@@ -84,4 +84,4 @@ std::string format(std::string_view pattern,
     return result;
 }
 
-} // namespace cutefish::i18n
+} // namespace nord::i18n

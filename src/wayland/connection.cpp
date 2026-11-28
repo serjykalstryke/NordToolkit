@@ -41,7 +41,7 @@
 #include "wayland/text_input.h"
 #include "wayland/shell_surface.h"
 
-namespace cutefish::ui::wayland {
+namespace nord::ui::wayland {
 
 static std::vector<Connection*> s_connections;
 
@@ -1006,4 +1006,4 @@ void Connection::flush()
     wl_display_flush(m_display);
 }
 
-} // namespace cutefish::ui::wayland
+} // namespace nord::ui::wayland

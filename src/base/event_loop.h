@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace cutefish::base {
+namespace nord::base {
 
 class EventLoop;
 
@@ -141,4 +141,4 @@ private:
     std::vector<Task> m_posted;
 };
 
-} // namespace cutefish::base
+} // namespace nord::base

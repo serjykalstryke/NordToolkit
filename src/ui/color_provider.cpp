@@ -9,7 +9,7 @@
 
 #include "ui/toolkit_colors.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // Shows a colour no mixer gave, or one made from itself.
 static constexpr Color kPlaceholder = Color::rgb(0xFF00FF);
@@ -120,4 +120,4 @@ Color ColorProvider::get(uint16_t id) const
     return color;
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

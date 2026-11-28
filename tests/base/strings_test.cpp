@@ -7,8 +7,8 @@
 
 #include "base/strings.h"
 
-using namespace cutefish::base;
-using namespace cutefish::base::strings;
+using namespace nord::base;
+using namespace nord::base::strings;
 
 TEST(StringsTest, Case)
 {

@@ -1,6 +1,6 @@
-# Cutefish Toolkit
+# Nord Toolkit
 
-The UI toolkit of the Cutefish desktop: a Wayland client for
+A C++20 UI toolkit forked from Cutefish Toolkit: a Wayland client for
 cutefish-compositor, drawing with Skia on GLES, with retained views, text
 layout, controls and frame-paced animation.
 
@@ -36,8 +36,8 @@ cmake ..
 make
 ```
 
-`examples/` has a demo window, `cutefish-toolkit-demo`, and
-`cutefish-toolkit-gallery` with every control.
+`examples/` has a demo window, `nord-toolkit-demo`, and
+`nord-toolkit-gallery` with every control.
 
 ## License
 

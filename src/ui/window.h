@@ -20,7 +20,7 @@ class SkCanvas;
 struct SkIRect;
 class SkRegion;
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class DropOffer;
 struct DragSource;
@@ -686,4 +686,4 @@ private:
     int m_nextShortcutId = 1;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

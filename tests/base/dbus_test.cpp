@@ -14,8 +14,8 @@
 #include "base/event_loop.h"
 #include "base/timer.h"
 
-using namespace cutefish::base;
-using namespace cutefish::base::dbus;
+using namespace nord::base;
+using namespace nord::base::dbus;
 using namespace std::chrono_literals;
 
 // Names of this process's own: ctest runs each test in a process of its own,

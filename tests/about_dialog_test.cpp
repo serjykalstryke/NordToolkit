@@ -18,7 +18,7 @@
 #include "ui/window.h"
 #include "ui/window_header.h"
 
-using namespace cutefish::ui;
+using namespace nord::ui;
 
 namespace {
 

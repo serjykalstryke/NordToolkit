@@ -10,7 +10,7 @@
 #include "base/signal.h"
 #include "ui/view.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class ScrollBar;
 
@@ -97,4 +97,4 @@ private:
     BarPolicy m_verticalPolicy = BarPolicy::AsNeeded;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

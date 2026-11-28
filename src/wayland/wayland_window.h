@@ -16,11 +16,11 @@
 class SkSurface;
 struct wl_egl_window;
 
-namespace cutefish::ui::gpu {
+namespace nord::ui::gpu {
 class EglContext;
 }
 
-namespace cutefish::ui::wayland {
+namespace nord::ui::wayland {
 
 class Connection;
 class MainMenuMirror;
@@ -169,4 +169,4 @@ private:
     int m_bufferHeight = 0;
 };
 
-} // namespace cutefish::ui::wayland
+} // namespace nord::ui::wayland

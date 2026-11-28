@@ -24,7 +24,7 @@ namespace skia::textlayout {
 class FontCollection;
 }
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // A font's vertical metrics, in logical pixels.
 struct VerticalMetrics
@@ -147,4 +147,4 @@ private:
     SkPixelGeometry m_pixelGeometry = kUnknown_SkPixelGeometry;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

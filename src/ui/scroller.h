@@ -10,7 +10,7 @@
 #include "ui/frame_client.h"
 #include "ui/geometry.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // Touchpad and wheel scrolling of one view. It follows cutefish-framework's
 // Scroller, so every view in the session scrolls alike: finger
@@ -135,4 +135,4 @@ private:
     bool m_frameRequested = false;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

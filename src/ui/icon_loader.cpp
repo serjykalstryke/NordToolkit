@@ -40,7 +40,7 @@
 #include "ui/image_formats.h"
 #include "ui/theme.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // Enough for every icon a few windows show at two scales.
 static constexpr size_t kCacheLimit = 512;
@@ -1295,4 +1295,4 @@ sk_sp<SkImage> IconLoader::themeIcon(const std::string& name, int size, double s
     return image;
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

@@ -132,7 +132,7 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/window_tab_bar.h
 )
 
-add_library(cutefish-toolkit SHARED
+add_library(nord-toolkit SHARED
     gpu/egl_context.cpp
     gpu/program_cache.cpp
     wayland/connection.cpp
@@ -263,34 +263,34 @@ add_custom_command(OUTPUT ${CUTEFISH_TOOLKIT_EMBEDDED}
             -DFILES=${CUTEFISH_TOOLKIT_ICON_LIST} -P ${PROJECT_SOURCE_DIR}/cmake/EmbedFiles.cmake
     DEPENDS ${CUTEFISH_TOOLKIT_ICONS} ${PROJECT_SOURCE_DIR}/cmake/EmbedFiles.cmake
     VERBATIM)
-target_sources(cutefish-toolkit PRIVATE ${CUTEFISH_TOOLKIT_EMBEDDED})
+target_sources(nord-toolkit PRIVATE ${CUTEFISH_TOOLKIT_EMBEDDED})
 
-add_library(Cutefish::Toolkit ALIAS cutefish-toolkit)
+add_library(Nord::Toolkit ALIAS nord-toolkit)
 
 # Only the toolkit's own symbols: Skia's inline functions and the
 # generated protocol code stay out of the processes that load it, the
 # compositor's included.
-target_link_options(cutefish-toolkit PRIVATE
-    -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/cutefish-toolkit.map)
-set_property(TARGET cutefish-toolkit APPEND PROPERTY
-    LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/cutefish-toolkit.map)
+target_link_options(nord-toolkit PRIVATE
+    -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/nord-toolkit.map)
+set_property(TARGET nord-toolkit APPEND PROPERTY
+    LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/nord-toolkit.map)
 
-set_target_properties(cutefish-toolkit PROPERTIES
+set_target_properties(nord-toolkit PROPERTIES
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR}
     EXPORT_NAME Toolkit
 )
 
-target_include_directories(cutefish-toolkit
+target_include_directories(nord-toolkit
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/cutefish-toolkit>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/nord-toolkit>
     PRIVATE ${CUTEFISH_PROTOCOL_DIR}
 )
 
-target_link_libraries(cutefish-toolkit
+target_link_libraries(nord-toolkit
     PUBLIC
-        cutefish-toolkit-base
+        nord-toolkit-base
     PRIVATE
         skia
         PkgConfig::WaylandClient
@@ -303,22 +303,22 @@ target_link_libraries(cutefish-toolkit
         PkgConfig::Icu
         ${CMAKE_DL_LIBS}
 )
-target_include_directories(cutefish-toolkit PRIVATE ${Jxl_INCLUDE_DIRS})
-target_compile_definitions(cutefish-toolkit PRIVATE
+target_include_directories(nord-toolkit PRIVATE ${Jxl_INCLUDE_DIRS})
+target_compile_definitions(nord-toolkit PRIVATE
     CUTEFISH_JXL_LIBRARY="${CUTEFISH_jxl_SONAME}"
     CUTEFISH_JXL_THREADS_LIBRARY="${CUTEFISH_jxl_threads_SONAME}"
 )
 
-install(TARGETS cutefish-toolkit EXPORT CutefishToolkitTargets
+install(TARGETS nord-toolkit EXPORT NordToolkitTargets
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
 foreach(header ${CUTEFISH_TOOLKIT_PUBLIC_HEADERS})
     get_filename_component(directory ${header} DIRECTORY)
-    install(FILES ${header} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/cutefish-toolkit/${directory})
+    install(FILES ${header} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nord-toolkit/${directory})
 endforeach()
 
-install(EXPORT CutefishToolkitTargets
-    NAMESPACE Cutefish::
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CutefishToolkit
+install(EXPORT NordToolkitTargets
+    NAMESPACE Nord::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NordToolkit
 )

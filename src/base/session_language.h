@@ -9,7 +9,7 @@
 
 #include "base/signal.h"
 
-namespace cutefish::base {
+namespace nord::base {
 
 namespace dbus {
 class Connection;
@@ -40,4 +40,4 @@ private:
     std::unique_ptr<Private> d;
 };
 
-} // namespace cutefish::base
+} // namespace nord::base

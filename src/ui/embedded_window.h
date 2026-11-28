@@ -13,7 +13,7 @@
 #include "ui/path.h"
 #include "ui/window.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class EmbeddedGpu;
 class EmbeddedHost;
@@ -192,4 +192,4 @@ private:
     RectF m_popupGeometry;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

@@ -32,8 +32,8 @@
 #include "wayland/connection.h"
 #include "wayland/shell_surface.h"
 
-using namespace cutefish;
-using namespace cutefish::ui;
+using namespace nord;
+using namespace nord::ui;
 
 namespace {
 

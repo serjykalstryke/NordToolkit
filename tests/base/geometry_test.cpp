@@ -7,7 +7,7 @@
 
 #include "base/geometry.h"
 
-using namespace cutefish::base;
+using namespace nord::base;
 
 TEST(GeometryTest, Rounding)
 {

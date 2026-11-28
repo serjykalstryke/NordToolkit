@@ -16,7 +16,7 @@
 
 #include "ui/embedded_gpu_private.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 EmbeddedGpu::Private::~Private() = default;
 
@@ -218,4 +218,4 @@ GrDirectContext* EmbeddedGpuScope::context() const
     return m_gpu.d->context.get();
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

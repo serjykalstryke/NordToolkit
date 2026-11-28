@@ -7,9 +7,9 @@
 
 class SkUnicode;
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // ICU for everything but soft line breaks, which come from line_breaks.h.
 sk_sp<SkUnicode> makeLineBreakUnicode(sk_sp<SkUnicode> icu);
 
-} // namespace cutefish::ui
+} // namespace nord::ui

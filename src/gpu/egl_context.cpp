@@ -23,7 +23,7 @@
 #include "base/event_loop.h"
 #include "gpu/program_cache.h"
 
-namespace cutefish::ui::gpu {
+namespace nord::ui::gpu {
 
 // How long after the last frame a window counts as idle.
 static constexpr auto kIdleDelay = std::chrono::seconds(5);
@@ -267,4 +267,4 @@ bool EglContext::swapBuffers(EGLSurface surface, const std::vector<Rect>& damage
     return m_swapBuffersWithDamage(m_display, surface, rects.data(), EGLint(damage.size()));
 }
 
-} // namespace cutefish::ui::gpu
+} // namespace nord::ui::gpu

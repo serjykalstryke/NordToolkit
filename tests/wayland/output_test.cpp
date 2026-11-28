@@ -28,8 +28,8 @@
 #include "base/event_loop.h"
 #include "wayland/connection.h"
 
-using namespace cutefish;
-using namespace cutefish::ui;
+using namespace nord;
+using namespace nord::ui;
 
 namespace {
 

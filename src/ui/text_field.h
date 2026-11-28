@@ -12,7 +12,7 @@
 #include "ui/color_mixer.h"
 #include "ui/view.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // A single-line text field. Positions are UTF-8 byte offsets; input
 // methods compose text in it while it has focus, and only then.
@@ -148,4 +148,4 @@ private:
     std::unique_ptr<Private> d;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

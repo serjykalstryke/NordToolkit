@@ -14,7 +14,7 @@
 #include "ui/icon_loader.h"
 #include "ui/painter.h"
 
-namespace cutefish::ui::window_controls {
+namespace nord::ui::window_controls {
 
 static constexpr double kPlate = 14;
 static constexpr double kArtwork = 14;
@@ -69,4 +69,4 @@ Bitmap render(const State& state, double scale, Bitmap::Format format)
     return bitmap;
 }
 
-} // namespace cutefish::ui::window_controls
+} // namespace nord::ui::window_controls

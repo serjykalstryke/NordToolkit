@@ -15,7 +15,7 @@
 #include "wayland/connection.h"
 #include "wayland/wayland_window.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // Tests pretend a compositor that draws glass.
 static bool headlessGlassAvailable = false;
@@ -313,4 +313,4 @@ uint32_t PlatformWindow::notifyDrop()
     return m_window->handleDrop();
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

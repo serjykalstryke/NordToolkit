@@ -8,7 +8,7 @@
 
 #include <unicode/ustring.h>
 
-namespace cutefish::base::strings {
+namespace nord::base::strings {
 
 static constexpr char32_t kReplacement = 0xFFFD;
 // Out of the Unicode range, so that a decoded U+FFFD stays valid.
@@ -498,4 +498,4 @@ std::optional<std::string> fromHex(std::string_view hex)
     return result;
 }
 
-} // namespace cutefish::base::strings
+} // namespace nord::base::strings

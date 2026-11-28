@@ -11,7 +11,7 @@
 
 struct wl_display;
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class Window;
 struct SubsurfacePrivate;
@@ -98,4 +98,4 @@ private:
     std::unique_ptr<SubsurfacePrivate> d;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

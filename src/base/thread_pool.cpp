@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace cutefish::base {
+namespace nord::base {
 
 ThreadPool::ThreadPool(int maxThreads)
     : m_maxThreads(std::max(maxThreads, 1))
@@ -60,4 +60,4 @@ void ThreadPool::threadMain()
     }
 }
 
-} // namespace cutefish::base
+} // namespace nord::base

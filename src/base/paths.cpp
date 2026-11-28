@@ -10,7 +10,7 @@
 
 #include "base/file.h"
 
-namespace cutefish::base::paths {
+namespace nord::base::paths {
 
 std::string home()
 {
@@ -137,4 +137,4 @@ std::string findExecutable(const std::string& program)
     return {};
 }
 
-} // namespace cutefish::base::paths
+} // namespace nord::base::paths

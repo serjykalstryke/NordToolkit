@@ -13,7 +13,7 @@
 #include "ui/color_mixer.h"
 #include "ui/view.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class ColorProvider;
 
@@ -188,4 +188,4 @@ private:
     int m_editing = -1;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

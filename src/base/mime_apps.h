@@ -13,7 +13,7 @@
 // cutefish-framework's MimeApps. Desktop entries come from
 // ApplicationRegistry, so ask once it has loaded. MIME types are named, and
 // an alias stands for its type.
-namespace cutefish::base::mimeapps {
+namespace nord::base::mimeapps {
 
 // The user's files under ~/.config, which every choice is written to.
 std::string userListPath();
@@ -48,4 +48,4 @@ std::string defaultApplication(const std::vector<std::string>& paths, const std:
 std::string defaultTerminal(const std::string& path);
 bool setDefaultTerminal(const std::string& path, const std::string& desktopId);
 
-} // namespace cutefish::base::mimeapps
+} // namespace nord::base::mimeapps

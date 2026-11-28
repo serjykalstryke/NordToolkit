@@ -13,16 +13,16 @@
 #include "base/signal.h"
 #include "ui/geometry.h"
 
-namespace cutefish::base {
+namespace nord::base {
 class EventLoop;
 class SessionLanguage;
 }
 
-namespace cutefish::base::dbus {
+namespace nord::base::dbus {
 class Connection;
 }
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class AppearanceWatcher;
 class Menu;
@@ -174,4 +174,4 @@ private:
     bool m_activeUpdatePending = false;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

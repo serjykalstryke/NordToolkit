@@ -34,7 +34,7 @@
 
 namespace textlayout = skia::textlayout;
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 std::vector<TextLineBox> textLineBoxes(textlayout::Paragraph* paragraph, const SkTypeface* typeface,
                                        double pixelSize, double scale, bool hintedLayout)
@@ -1126,4 +1126,4 @@ RectF inkBoundingRect(textlayout::Paragraph* paragraph, double pixelSize, double
     return {left, top, right - left, bottom - top};
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

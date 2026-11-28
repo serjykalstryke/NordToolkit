@@ -8,7 +8,7 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
-namespace cutefish::ui::thumbnails {
+namespace nord::ui::thumbnails {
 
 // The thumbnail of a file for a box of device pixels, from the freedesktop
 // cache in ~/.cache/thumbnails or made and stored there, as cutefish-framework's
@@ -22,4 +22,4 @@ sk_sp<SkImage> request(const std::string& path, int width, int height);
 // 3986's path characters and brackets.
 std::string fileUri(const std::string& absolutePath);
 
-} // namespace cutefish::ui::thumbnails
+} // namespace nord::ui::thumbnails

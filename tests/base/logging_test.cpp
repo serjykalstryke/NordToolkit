@@ -12,7 +12,7 @@
 #include "base/geometry.h"
 #include "base/logging.h"
 
-using namespace cutefish::base;
+using namespace nord::base;
 
 namespace {
 

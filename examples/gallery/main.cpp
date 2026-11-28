@@ -29,7 +29,7 @@
 #include "ui/window.h"
 #include "ui/window_header.h"
 
-using namespace cutefish::ui;
+using namespace nord::ui;
 
 // A fixed frame time, so captures show animations at one phase.
 static constexpr uint64_t kCaptureFrameNs = 1000000000;
@@ -82,7 +82,7 @@ Gallery::Gallery(Window& window)
     auto root = std::make_unique<Column>();
     m_header = root->addChild<WindowHeader>();
     m_header->setLayoutHints({.fillWidth = true});
-    Label* title = m_header->setContent<Label>("Toolkit Gallery");
+    Label* title = m_header->setContent<Label>("Nord Toolkit Gallery");
     title->setWeight(600);
     title->setTextAlignment(Label::TextAlignment::Center);
     title->setVerticallyCentered(true);
@@ -254,7 +254,7 @@ int main(int argc, char** argv)
     }
 
     Window window;
-    window.setTitle("Toolkit Gallery");
+    window.setTitle("Nord Toolkit Gallery");
     window.resize({760, 720});
     window.addShortcut(ControlModifier, key::letter('q'), [&application] { application.quit(); });
     Gallery gallery(window);

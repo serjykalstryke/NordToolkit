@@ -15,7 +15,7 @@
 #include "base/paths.h"
 #include "base/thread_pool.h"
 
-namespace cutefish::ui::gpu {
+namespace nord::ui::gpu {
 
 static std::string hexDigest(std::string_view data)
 {
@@ -59,4 +59,4 @@ void ProgramCache::store(const SkData& key, const SkData& data, const SkString&)
     });
 }
 
-} // namespace cutefish::ui::gpu
+} // namespace nord::ui::gpu

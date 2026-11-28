@@ -7,7 +7,7 @@
 
 #include "ui/view.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // An icon as an image provider's pixmap: the theme's icon by name
 // (Theme::iconTheme, then hicolor, then /usr/share/pixmaps), or the file at an
@@ -38,4 +38,4 @@ private:
     int m_pixels;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

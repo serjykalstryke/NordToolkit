@@ -19,7 +19,7 @@
 #include "ui/text_field.h"
 #include "ui/view.h"
 
-using namespace cutefish::ui;
+using namespace nord::ui;
 using namespace std::chrono_literals;
 
 namespace {

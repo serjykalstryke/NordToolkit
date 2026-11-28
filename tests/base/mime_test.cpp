@@ -12,7 +12,7 @@
 #include "base/mime_database.h"
 #include "base/paths.h"
 
-using namespace cutefish::base;
+using namespace nord::base;
 namespace fs = std::filesystem;
 
 namespace {

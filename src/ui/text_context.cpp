@@ -28,7 +28,7 @@
 #include "ui/line_break_unicode.h"
 #include "ui/theme.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // Character fallbacks remembered before the cache starts over.
 static constexpr size_t kMaximumFallbacks = 65536;
@@ -751,4 +751,4 @@ void TextContext::readFontconfigDefaults()
     m_subpixelPositioning = true;
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

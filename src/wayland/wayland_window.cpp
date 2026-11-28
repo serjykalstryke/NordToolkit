@@ -26,7 +26,7 @@
 #include "wayland/main_menu.h"
 #include "wayland/text_input.h"
 
-namespace cutefish::ui::wayland {
+namespace nord::ui::wayland {
 
 WaylandWindow::WaylandWindow(Window* window)
     : WaylandWindow(window, Application::instance()->connection(), Application::instance()->gpu())
@@ -655,4 +655,4 @@ void WaylandWindow::textInput(const TextInputEvent& event)
     notifyTextInput(event);
 }
 
-} // namespace cutefish::ui::wayland
+} // namespace nord::ui::wayland

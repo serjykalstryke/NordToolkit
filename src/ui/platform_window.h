@@ -18,7 +18,7 @@
 
 class SkCanvas;
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class Menu;
 class Window;
@@ -199,4 +199,4 @@ protected:
     Window* m_window;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

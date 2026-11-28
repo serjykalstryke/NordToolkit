@@ -40,7 +40,7 @@ set(CUTEFISH_TOOLKIT_BASE_PUBLIC_HEADERS
     weak_ptr.h
 )
 
-add_library(cutefish-toolkit-base SHARED
+add_library(nord-toolkit-base SHARED
     application_bundle.cpp
     application_registry.cpp
     collator.cpp
@@ -74,35 +74,35 @@ add_library(cutefish-toolkit-base SHARED
     uuid.cpp
 )
 
-add_library(Cutefish::ToolkitBase ALIAS cutefish-toolkit-base)
+add_library(Nord::ToolkitBase ALIAS nord-toolkit-base)
 
-set_target_properties(cutefish-toolkit-base PROPERTIES
+set_target_properties(nord-toolkit-base PROPERTIES
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR}
     EXPORT_NAME ToolkitBase
 )
 
-target_include_directories(cutefish-toolkit-base
+target_include_directories(nord-toolkit-base
     PUBLIC
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
-        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/cutefish-toolkit>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/nord-toolkit>
 )
 
-target_compile_definitions(cutefish-toolkit-base PRIVATE
+target_compile_definitions(nord-toolkit-base PRIVATE
     CUTEFISH_LOCALE_DIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
 )
 
-target_link_libraries(cutefish-toolkit-base
+target_link_libraries(nord-toolkit-base
     PRIVATE
         PkgConfig::Icu
         PkgConfig::Systemd
         Threads::Threads
 )
 
-install(TARGETS cutefish-toolkit-base EXPORT CutefishToolkitTargets
+install(TARGETS nord-toolkit-base EXPORT NordToolkitTargets
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
 install(FILES ${CUTEFISH_TOOLKIT_BASE_PUBLIC_HEADERS}
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/cutefish-toolkit/base
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nord-toolkit/base
 )

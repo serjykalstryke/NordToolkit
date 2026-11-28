@@ -13,7 +13,7 @@
 #include <string_view>
 #include <type_traits>
 
-namespace cutefish::base {
+namespace nord::base {
 
 enum class LogLevel { Debug, Info, Warning, Critical, Fatal };
 
@@ -145,16 +145,16 @@ std::string LogStream::streamed(const T& value)
     return streamToString([&value](std::ostream& stream) { stream << value; });
 }
 
-} // namespace cutefish::base
+} // namespace nord::base
 
 // The arguments after << are only evaluated when the level is enabled.
 #define CF_LOG(category, level) \
     if (!(category).isEnabled(level)) { \
     } else \
-        ::cutefish::base::LogStream((category), (level))
+        ::nord::base::LogStream((category), (level))
 
-#define CF_DEBUG(category) CF_LOG(category, ::cutefish::base::LogLevel::Debug)
-#define CF_INFO(category) CF_LOG(category, ::cutefish::base::LogLevel::Info)
-#define CF_WARNING(category) CF_LOG(category, ::cutefish::base::LogLevel::Warning)
-#define CF_CRITICAL(category) CF_LOG(category, ::cutefish::base::LogLevel::Critical)
-#define CF_FATAL(category) CF_LOG(category, ::cutefish::base::LogLevel::Fatal)
+#define CF_DEBUG(category) CF_LOG(category, ::nord::base::LogLevel::Debug)
+#define CF_INFO(category) CF_LOG(category, ::nord::base::LogLevel::Info)
+#define CF_WARNING(category) CF_LOG(category, ::nord::base::LogLevel::Warning)
+#define CF_CRITICAL(category) CF_LOG(category, ::nord::base::LogLevel::Critical)
+#define CF_FATAL(category) CF_LOG(category, ::nord::base::LogLevel::Fatal)

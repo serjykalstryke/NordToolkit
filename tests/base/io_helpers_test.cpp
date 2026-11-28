@@ -18,7 +18,7 @@
 #include "base/timer.h"
 #include "base/url.h"
 
-using namespace cutefish::base;
+using namespace nord::base;
 using namespace std::chrono_literals;
 
 TEST(ByteStreamTest, ReadsAndWritesBothOrders)

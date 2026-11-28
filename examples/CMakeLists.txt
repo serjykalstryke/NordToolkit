@@ -1,11 +1,11 @@
-add_executable(cutefish-toolkit-demo
+add_executable(nord-toolkit-demo
     demo/main.cpp
 )
 
-target_link_libraries(cutefish-toolkit-demo PRIVATE cutefish-toolkit)
+target_link_libraries(nord-toolkit-demo PRIVATE nord-toolkit)
 
-add_executable(cutefish-toolkit-gallery
+add_executable(nord-toolkit-gallery
     gallery/main.cpp
 )
 
-target_link_libraries(cutefish-toolkit-gallery PRIVATE cutefish-toolkit)
+target_link_libraries(nord-toolkit-gallery PRIVATE nord-toolkit)

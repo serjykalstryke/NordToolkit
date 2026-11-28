@@ -17,7 +17,7 @@
 #include "base/file_watcher.h"
 #include "base/paths.h"
 
-using namespace cutefish::base;
+using namespace nord::base;
 using namespace std::chrono_literals;
 
 namespace {

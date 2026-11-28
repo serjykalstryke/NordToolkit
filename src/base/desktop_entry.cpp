@@ -12,7 +12,7 @@
 #include "base/paths.h"
 #include "base/settings.h"
 
-namespace cutefish::base {
+namespace nord::base {
 
 static std::string trimmed(std::string_view text)
 {
@@ -371,4 +371,4 @@ std::optional<DesktopEntry> DesktopEntry::parse(const std::string& id, const std
     return data;
 }
 
-} // namespace cutefish::base
+} // namespace nord::base

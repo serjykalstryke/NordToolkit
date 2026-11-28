@@ -25,7 +25,7 @@
 #include "wayland/connection.h"
 #include "wayland/wayland_window.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 struct SubsurfacePrivate final : wayland::SubsurfaceClient
 {
@@ -437,4 +437,4 @@ bool Subsurface::waitForFrame(int timeoutMs)
     return true;
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

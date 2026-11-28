@@ -7,7 +7,7 @@
 #include "base/transform.h"
 #include "ui/path.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 struct PathAccess
 {
@@ -22,4 +22,4 @@ private:
     static SkPath convert(const Path& path, Map map);
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

@@ -20,7 +20,7 @@
 
 #include "base/event_loop.h"
 
-namespace cutefish::base::dbus {
+namespace nord::base::dbus {
 
 static const Variant::Items s_noItems;
 static const std::string s_noBytes;
@@ -1132,4 +1132,4 @@ int ObjectAccess::setProperty(sd_bus*, const char*, const char*, const char* pro
     return 1;
 }
 
-} // namespace cutefish::base::dbus
+} // namespace nord::base::dbus

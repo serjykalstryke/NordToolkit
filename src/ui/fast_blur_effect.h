@@ -7,7 +7,7 @@
 
 #include "ui/bitmap.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // The FastBlur effect's weights of the source and its five halved levels for
 // a radius, normalised together.
@@ -20,4 +20,4 @@ std::array<double, 6> fastBlurWeights(double radius);
 // the source's size, Argb32Premultiplied.
 Bitmap fastBlur(const Bitmap& source, double logicalWidth, double logicalHeight, double radius, double scale);
 
-} // namespace cutefish::ui
+} // namespace nord::ui

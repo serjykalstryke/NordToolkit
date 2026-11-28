@@ -7,7 +7,7 @@
 
 class SkCanvas;
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // An antialiased rectangle with a radius, drawn as vertex geometry: the
 // corners as ceil(r·π/6) chords (3 to 18), the edges ramped across
@@ -17,4 +17,4 @@ namespace cutefish::ui {
 void drawSmoothRoundedRectangle(SkCanvas* canvas, const RectF& rect, double radius, double scale, Color fill,
                                double borderWidth, Color border, float opacity);
 
-} // namespace cutefish::ui
+} // namespace nord::ui

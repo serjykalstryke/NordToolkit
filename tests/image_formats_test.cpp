@@ -20,7 +20,7 @@
 #include "ui/view.h"
 #include "ui/window.h"
 
-using namespace cutefish::ui;
+using namespace nord::ui;
 
 namespace {
 
@@ -349,7 +349,7 @@ TEST(AnimatedImageTest, PlaysGifFramesOnTheFrameClock)
     Application::instance()->loop().stopTimer(timeout);
     ASSERT_TRUE(loaded);
     EXPECT_EQ(image.frameCount(), 2);
-    EXPECT_EQ(image.size(), cutefish::base::Size(2, 2));
+    EXPECT_EQ(image.size(), nord::base::Size(2, 2));
     EXPECT_EQ(image.loopCount(), -1);
     EXPECT_EQ(image.currentFrame(), 0);
     // 50 ms frames (delay 5): a frame clock of 16.7 ms moves on every third.

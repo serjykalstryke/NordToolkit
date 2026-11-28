@@ -5,11 +5,11 @@
 
 #include <systemd/sd-bus.h>
 
-namespace cutefish::base::dbus {
+namespace nord::base::dbus {
 class Connection;
 }
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // Keeps the theme in step with the user's appearance settings, which
 // cutefish-services keeps: dark mode, accent colour, font and icon theme.
@@ -43,4 +43,4 @@ private:
     sd_bus_message* m_firstReply = nullptr;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

@@ -15,7 +15,7 @@
 
 class SkRegion;
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class Bitmap;
 class DropOffer;
@@ -356,4 +356,4 @@ private:
     uint64_t m_measurementStamp = 0;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

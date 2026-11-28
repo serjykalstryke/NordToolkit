@@ -19,7 +19,7 @@
 #include "wayland/connection.h"
 #include "wayland/shell_surface.h"
 
-namespace cutefish::ui::wayland {
+namespace nord::ui::wayland {
 
 static ShellSurface* shellFor(wl_surface* surface)
 {
@@ -459,4 +459,4 @@ void DataDevice::requestSelection(std::function<void(std::string)> callback)
     });
 }
 
-} // namespace cutefish::ui::wayland
+} // namespace nord::ui::wayland

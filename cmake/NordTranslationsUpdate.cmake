@@ -1,5 +1,5 @@
 # Writes po/<DOMAIN>.pot from the strings of SOURCES and DESKTOP_FILES and
-# merges it into every po/<language>.po; see CutefishTranslations.cmake.
+# merges it into every po/<language>.po; see NordTranslations.cmake.
 string(REPLACE "|" ";" SOURCES "${SOURCES}")
 string(REPLACE "|" ";" DESKTOP_FILES "${DESKTOP_FILES}")
 

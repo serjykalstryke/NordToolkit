@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace cutefish::base::url {
+namespace nord::base::url {
 
 // "%41" and the like decoded; a malformed escape stays as it is.
 std::string percentDecoded(std::string_view text);
@@ -27,4 +27,4 @@ std::string fromLocalFile(std::string_view path);
 // empty lines and "#" comments left out.
 std::vector<std::string> parseUriList(std::string_view text);
 
-} // namespace cutefish::base::url
+} // namespace nord::base::url

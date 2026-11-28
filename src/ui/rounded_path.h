@@ -6,7 +6,7 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkRect.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // A rounded rect whose corners are circular arcs, or the continuous corners
 // the compositor gives window silhouettes: a cubic superellipse meeting the
@@ -15,4 +15,4 @@ namespace cutefish::ui {
 // rounded_shape.h.
 SkPath roundedRectPath(const SkRect& rect, double radius, bool continuous);
 
-} // namespace cutefish::ui
+} // namespace nord::ui

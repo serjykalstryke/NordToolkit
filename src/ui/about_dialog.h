@@ -7,7 +7,7 @@
 #include <memory>
 #include <string>
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class Window;
 
@@ -53,4 +53,4 @@ private:
     std::unique_ptr<Window> m_window;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

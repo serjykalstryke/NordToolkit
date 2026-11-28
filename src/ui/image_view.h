@@ -13,7 +13,7 @@
 #include "ui/painter.h"
 #include "ui/view.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 struct MaskedLayerItem;
 
@@ -132,4 +132,4 @@ private:
     std::unique_ptr<Composed> m_composed;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

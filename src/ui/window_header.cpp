@@ -12,7 +12,7 @@
 #include "ui/window.h"
 #include "ui/window_controls.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 static constexpr double kButton = window_controls::kButton;
 // The controls sit in the 32-pixel slot the apps centre their margins on.
@@ -194,4 +194,4 @@ void WindowHeader::pointerPress(const PointerEvent& event)
     window->startMove();
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

@@ -15,7 +15,7 @@
 #include "base/file.h"
 #include "base/paths.h"
 
-namespace cutefish::base {
+namespace nord::base {
 
 namespace fs = std::filesystem;
 
@@ -559,4 +559,4 @@ std::shared_ptr<const DesktopEntry> ApplicationRegistry::resolveWindow(const std
     return best;
 }
 
-} // namespace cutefish::base
+} // namespace nord::base

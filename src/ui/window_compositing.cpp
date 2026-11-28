@@ -20,7 +20,7 @@
 #include "ui/view.h"
 #include "ui/window.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // Frames whose damage is kept for buffer age; older buffers repaint whole.
 static constexpr size_t kDamageHistory = 4;
@@ -662,4 +662,4 @@ std::vector<Rect> Window::paintFrame(SkCanvas* canvas, int bufferAge)
     return rects;
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

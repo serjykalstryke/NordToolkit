@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(cutefish-toolkit
+project(nord-toolkit
     VERSION 1.0
-    DESCRIPTION "Cutefish UI toolkit"
+    DESCRIPTION "Nord UI toolkit"
     LANGUAGES C CXX
 )
 
@@ -49,7 +49,7 @@ pkg_get_variable(WAYLAND_PROTOCOLS_DATADIR wayland-protocols pkgdatadir)
 pkg_get_variable(WAYLAND_SCANNER wayland-scanner wayland_scanner)
 
 include(cmake/Skia.cmake)
-include(cmake/CutefishTranslations.cmake)
+include(cmake/NordTranslations.cmake)
 
 add_subdirectory(src)
 add_subdirectory(examples)
@@ -58,20 +58,20 @@ if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
-cutefish_add_translations(cutefish-toolkit SOURCES src/base src/ui)
+nord_add_translations(nord-toolkit SOURCES src/base src/ui)
 
-configure_package_config_file(cmake/CutefishToolkitConfig.cmake.in
-    ${CMAKE_CURRENT_BINARY_DIR}/CutefishToolkitConfig.cmake
-    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CutefishToolkit
+configure_package_config_file(cmake/NordToolkitConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/NordToolkitConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NordToolkit
 )
-write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/CutefishToolkitConfigVersion.cmake
+write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/NordToolkitConfigVersion.cmake
     COMPATIBILITY SameMajorVersion
 )
 install(FILES
-    ${CMAKE_CURRENT_BINARY_DIR}/CutefishToolkitConfig.cmake
-    ${CMAKE_CURRENT_BINARY_DIR}/CutefishToolkitConfigVersion.cmake
-    cmake/CutefishTranslations.cmake
-    cmake/CutefishTranslationsUpdate.cmake
-    cmake/CutefishTranslationsCheck.cmake
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CutefishToolkit
+    ${CMAKE_CURRENT_BINARY_DIR}/NordToolkitConfig.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/NordToolkitConfigVersion.cmake
+    cmake/NordTranslations.cmake
+    cmake/NordTranslationsUpdate.cmake
+    cmake/NordTranslationsCheck.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NordToolkit
 )

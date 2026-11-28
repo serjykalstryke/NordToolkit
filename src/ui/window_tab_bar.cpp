@@ -18,7 +18,7 @@
 #include "ui/theme.h"
 #include "ui/window.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // The tab bar's timings and sizes.
 static constexpr int kSlideMs = 150;
@@ -1047,4 +1047,4 @@ void WindowTabBar::paint(Painter&)
 {
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

@@ -21,7 +21,7 @@
 #include "ui/test_input.h"
 #include "ui/window.h"
 
-using namespace cutefish::ui;
+using namespace nord::ui;
 using test::Box;
 
 // Mirrors cutefish-framework's scrolling tests, so both toolkits keep one feel.

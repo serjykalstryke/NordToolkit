@@ -9,7 +9,7 @@
 
 #include "ui/geometry.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 enum Modifier : uint32_t {
     NoModifier = 0,
@@ -182,4 +182,4 @@ enum class CursorShape {
     Blank,
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

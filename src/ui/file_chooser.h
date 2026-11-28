@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class Window;
 
@@ -100,4 +100,4 @@ private:
     std::shared_ptr<char> m_alive = std::make_shared<char>();
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

@@ -5,7 +5,7 @@
 
 #include <cstddef>
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // Files built into the library, such as the glyph icons under data/icons.
 struct EmbeddedFile
@@ -17,4 +17,4 @@ struct EmbeddedFile
 
 const EmbeddedFile* findEmbeddedFile(const char* name);
 
-} // namespace cutefish::ui
+} // namespace nord::ui

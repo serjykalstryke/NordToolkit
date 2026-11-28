@@ -16,8 +16,8 @@
 #include "ui/test_input.h"
 #include "ui/window.h"
 
-using namespace cutefish;
-using namespace cutefish::ui;
+using namespace nord;
+using namespace nord::ui;
 using namespace std::chrono_literals;
 
 namespace {

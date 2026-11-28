@@ -2,7 +2,7 @@ find_package(GTest REQUIRED)
 include(GoogleTest)
 
 # Linked against the base library alone, which proves it needs no display.
-add_executable(cutefish-toolkit-base-tests
+add_executable(nord-toolkit-base-tests
     base/application_bundle_test.cpp
     base/collator_test.cpp
     base/dbus_test.cpp
@@ -30,11 +30,11 @@ add_executable(cutefish-toolkit-base-tests
     base/user_directory_test.cpp
 )
 
-target_link_libraries(cutefish-toolkit-base-tests PRIVATE cutefish-toolkit-base GTest::gtest_main)
+target_link_libraries(nord-toolkit-base-tests PRIVATE nord-toolkit-base GTest::gtest_main)
 
-gtest_discover_tests(cutefish-toolkit-base-tests)
+gtest_discover_tests(nord-toolkit-base-tests)
 
-add_executable(cutefish-toolkit-tests
+add_executable(nord-toolkit-tests
     main.cpp
     about_dialog_test.cpp
     animation_test.cpp
@@ -81,17 +81,17 @@ add_executable(cutefish-toolkit-tests
 
 # The image tests write their files with the codecs' own encoders.
 pkg_check_modules(ImageTestEncoders REQUIRED IMPORTED_TARGET libjpeg libpng libwebp libtiff-4 libjxl libheif)
-target_link_libraries(cutefish-toolkit-tests PRIVATE cutefish-toolkit GTest::gtest PkgConfig::ImageTestEncoders)
-target_compile_definitions(cutefish-toolkit-tests
+target_link_libraries(nord-toolkit-tests PRIVATE nord-toolkit GTest::gtest PkgConfig::ImageTestEncoders)
+target_compile_definitions(nord-toolkit-tests
     PRIVATE CUTEFISH_TOOLKIT_PROTOCOL_DIR="${PROJECT_SOURCE_DIR}/protocols"
     CUTEFISH_TOOLKIT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
-gtest_discover_tests(cutefish-toolkit-tests)
+gtest_discover_tests(nord-toolkit-tests)
 # Read after the discovered tests, which it needs to exist.
 set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES ${CMAKE_CURRENT_SOURCE_DIR}/serial_tests.cmake)
 
 # One Application per process: the embedded platform gets its own binary.
-add_executable(cutefish-toolkit-embedded-tests
+add_executable(nord-toolkit-embedded-tests
     embedded/main.cpp
     embedded/embedded_window_test.cpp
     embedded/embedded_controls_test.cpp
@@ -99,10 +99,10 @@ add_executable(cutefish-toolkit-embedded-tests
     embedded/embedded_host_test.cpp
 )
 
-target_link_libraries(cutefish-toolkit-embedded-tests PRIVATE cutefish-toolkit GTest::gtest PkgConfig::Xkbcommon
+target_link_libraries(nord-toolkit-embedded-tests PRIVATE nord-toolkit GTest::gtest PkgConfig::Xkbcommon
     PkgConfig::Egl PkgConfig::GlesV2)
 
-gtest_discover_tests(cutefish-toolkit-embedded-tests)
+gtest_discover_tests(nord-toolkit-embedded-tests)
 
 # A connection against a minimal compositor in the test, on libwayland-server.
 pkg_check_modules(WaylandServer REQUIRED IMPORTED_TARGET wayland-server)
@@ -140,7 +140,7 @@ foreach(name cutefish-window-hints-v1 cutefish-window-placement-v1 cutefish-stat
     list(APPEND TEST_PROTOCOL_SOURCES ${code} ${header})
 endforeach()
 
-add_executable(cutefish-toolkit-wayland-tests
+add_executable(nord-toolkit-wayland-tests
     wayland/connection_test.cpp
     wayland/data_device_test.cpp
     wayland/main_menu_test.cpp
@@ -151,8 +151,8 @@ add_executable(cutefish-toolkit-wayland-tests
     wayland/window_hints_test.cpp
     ${TEST_PROTOCOL_SOURCES}
 )
-target_include_directories(cutefish-toolkit-wayland-tests PRIVATE ${TEST_PROTOCOL_DIR})
-target_link_libraries(cutefish-toolkit-wayland-tests PRIVATE cutefish-toolkit GTest::gtest_main
+target_include_directories(nord-toolkit-wayland-tests PRIVATE ${TEST_PROTOCOL_DIR})
+target_link_libraries(nord-toolkit-wayland-tests PRIVATE nord-toolkit GTest::gtest_main
     PkgConfig::WaylandServer PkgConfig::WaylandClient PkgConfig::Xkbcommon Threads::Threads)
 
-gtest_discover_tests(cutefish-toolkit-wayland-tests)
+gtest_discover_tests(nord-toolkit-wayland-tests)

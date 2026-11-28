@@ -12,7 +12,7 @@
 #include "ui/bitmap.h"
 #include "ui/fast_blur_effect.h"
 
-using namespace cutefish::ui;
+using namespace nord::ui;
 
 // The references are the FastBlur effect's own output on a 106 x 40 item, its
 // source black text, a bar and a dot, rendered on the GPU at each scale and

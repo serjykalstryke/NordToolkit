@@ -22,7 +22,7 @@
 #include "ui/view.h"
 #include "ui/window.h"
 
-using namespace cutefish::ui;
+using namespace nord::ui;
 
 static constexpr double kTitleBarHeight = 44;
 static constexpr double kCloseButtonSize = 28;
@@ -87,7 +87,7 @@ public:
         setMargins({inset, 0, inset, 0});
         // Keeps the title centred against the close button.
         addChild<View>()->setLayoutHints({.preferredWidth = kCloseButtonSize});
-        m_title = addChild<Label>("Toolkit Demo");
+        m_title = addChild<Label>("Nord Toolkit Demo");
         m_title->setWeight(600);
         m_title->setTextAlignment(Label::TextAlignment::Center);
         m_title->setLayoutHints({.fillWidth = true});
@@ -205,7 +205,7 @@ public:
         content->setSpacing(12);
         content->setLayoutHints({.fillWidth = true, .fillHeight = true});
 
-        auto* heading = content->addChild<Label>("cutefish-toolkit");
+        auto* heading = content->addChild<Label>("nord-toolkit");
         heading->setFontSize(24);
         heading->setWeight(600);
 
@@ -306,7 +306,7 @@ int main(int argc, char** argv)
 
     Window window;
     window.addShortcut(ControlModifier, key::letter('q'), [&application] { application.quit(); });
-    window.setTitle("Toolkit Demo");
+    window.setTitle("Nord Toolkit Demo");
     window.setMinimumSize({480, 360});
     window.resize({720, 640});
 

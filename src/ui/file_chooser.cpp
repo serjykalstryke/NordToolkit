@@ -16,7 +16,7 @@
 #include "ui/translation.h"
 #include "ui/window.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 static const char* const kPortalService = "org.freedesktop.portal.Desktop";
 static const char* const kPortalPath = "/org/freedesktop/portal/desktop";
@@ -340,4 +340,4 @@ void FileChooser::call(Request* current, const std::string& parentWindow)
     });
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

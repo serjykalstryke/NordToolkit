@@ -18,11 +18,11 @@ int main(int argc, char** argv)
         if (strcmp(argv[i], "--verify-layout") == 0)
             verifiesLayout = true;
     }
-    cutefish::ui::Application application(argc, argv,
-                                          cutefish::ui::Application::Platform::Headless);
-    cutefish::ui::TestInput::setVerifiesLayout(verifiesLayout);
+    nord::ui::Application application(argc, argv,
+                                          nord::ui::Application::Platform::Headless);
+    nord::ui::TestInput::setVerifiesLayout(verifiesLayout);
     const int result = RUN_ALL_TESTS();
     if (verifiesLayout)
-        printf("%d views laid out differently in full\n", cutefish::ui::TestInput::layoutMismatches());
+        printf("%d views laid out differently in full\n", nord::ui::TestInput::layoutMismatches());
     return result;
 }

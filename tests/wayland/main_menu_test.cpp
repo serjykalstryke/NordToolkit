@@ -28,8 +28,8 @@
 #include "wayland/connection.h"
 #include "wayland/main_menu.h"
 
-using namespace cutefish;
-using namespace cutefish::ui;
+using namespace nord;
+using namespace nord::ui;
 
 namespace {
 

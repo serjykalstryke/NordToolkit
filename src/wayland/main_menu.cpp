@@ -9,7 +9,7 @@
 #include "ui/event.h"
 #include "wayland/connection.h"
 
-namespace cutefish::ui::wayland {
+namespace nord::ui::wayland {
 
 static uint32_t protocolRole(MenuRole role)
 {
@@ -239,4 +239,4 @@ void MainMenuMirror::activated(void* data, cutefish_menu_item_v1*, uint32_t seri
     }
 }
 
-} // namespace cutefish::ui::wayland
+} // namespace nord::ui::wayland

@@ -7,7 +7,7 @@
 
 #include "ui/geometry.h"
 
-using namespace cutefish::ui;
+using namespace nord::ui;
 
 static void expectNear(Color actual, Color expected)
 {

@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace cutefish::base {
+namespace nord::base {
 
 // A day of the proleptic Gregorian calendar.
 struct CalendarDate
@@ -230,4 +230,4 @@ private:
     bool m_groupDigits = true;
 };
 
-} // namespace cutefish::base
+} // namespace nord::base

@@ -21,7 +21,7 @@
 #include "ui/window.h"
 #include "ui/window_header.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // As wide as it is; as tall as its contents, which makes it taller than wide.
 static constexpr double kWidth = 280;
@@ -220,4 +220,4 @@ void AboutDialog::close()
         onClosed();
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

@@ -12,7 +12,7 @@
 #include "ui/platform_window.h"
 #include "ui/window.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // The end of a resize comes before the configure carrying its last size.
 static constexpr auto kSaveDelay = std::chrono::milliseconds(300);
@@ -110,4 +110,4 @@ void Window::saveMaximized()
         settings.remove(key);
 }
 
-} // namespace cutefish::ui
+} // namespace nord::ui

@@ -19,7 +19,7 @@
 #include "ui/window.h"
 #include "ui/window_header.h"
 
-using namespace cutefish::ui;
+using namespace nord::ui;
 
 TEST(WindowTest, HeaderDoubleClickTogglesMaximized)
 {
@@ -404,7 +404,7 @@ TEST(WindowTest, ThemeChangeIsAnnounced)
     const Theme original = Theme::current();
     int announced = 0;
     bool darkWhenAnnounced = false;
-    cutefish::base::Subscription subscription = Theme::changed().connect([&] {
+    nord::base::Subscription subscription = Theme::changed().connect([&] {
         ++announced;
         darkWhenAnnounced = Theme::current().darkMode;
     });

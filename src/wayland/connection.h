@@ -50,15 +50,15 @@ struct zwp_primary_selection_device_manager_v1;
 struct zxdg_output_manager_v1;
 struct zxdg_output_v1;
 
-namespace cutefish::base {
+namespace nord::base {
 class EventLoop;
 }
 
-namespace cutefish::ui {
+namespace nord::ui {
 class Menu;
 }
 
-namespace cutefish::ui::wayland {
+namespace nord::ui::wayland {
 
 class DataDevice;
 class MainMenuMirror;
@@ -281,4 +281,4 @@ private:
     int m_hook = 0;
 };
 
-} // namespace cutefish::ui::wayland
+} // namespace nord::ui::wayland

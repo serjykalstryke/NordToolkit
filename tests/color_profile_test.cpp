@@ -25,7 +25,7 @@
 #include "ui/painter.h"
 #include "ui/window.h"
 
-using namespace cutefish;
+using namespace nord;
 using ui::Bitmap;
 
 namespace fs = std::filesystem;

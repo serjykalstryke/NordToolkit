@@ -7,7 +7,7 @@
 
 #include "base/i18n.h"
 
-using namespace cutefish;
+using namespace nord;
 
 TEST(I18nTest, Format)
 {

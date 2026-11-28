@@ -9,7 +9,7 @@
 
 #include "ui/view.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // A horizontal slider: a thin track filled in the accent colour up to
 // a round white handle with a soft shadow. A stepped slider marks its steps
@@ -83,4 +83,4 @@ private:
     std::function<std::string(double)> m_valueToolTip;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

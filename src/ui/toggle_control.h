@@ -9,7 +9,7 @@
 
 #include "ui/view.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 class Label;
 
@@ -77,4 +77,4 @@ private:
     bool m_hovered = false;
 };
 
-} // namespace cutefish::ui
+} // namespace nord::ui

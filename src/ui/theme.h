@@ -9,7 +9,7 @@
 #include "base/signal.h"
 #include "ui/geometry.h"
 
-namespace cutefish::ui {
+namespace nord::ui {
 
 // The desktop's colours and metrics. Lengths are logical pixels; font sizes are
 // kept in points, as the appearance settings store them.
@@ -71,4 +71,4 @@ inline constexpr Color orange = Color::rgb(0xFEA042);
 inline constexpr Color grey = Color::rgb(0x4F596B);
 } // namespace accent
 
-} // namespace cutefish::ui
+} // namespace nord::ui

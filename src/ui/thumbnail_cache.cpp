@@ -27,7 +27,7 @@
 #include "base/paths.h"
 #include "ui/image_decoder.h"
 
-namespace cutefish::ui::thumbnails {
+namespace nord::ui::thumbnails {
 
 namespace {
 
@@ -451,4 +451,4 @@ sk_sp<SkImage> request(const std::string& path, int width, int height)
     return image;
 }
 
-} // namespace cutefish::ui::thumbnails
+} // namespace nord::ui::thumbnails
