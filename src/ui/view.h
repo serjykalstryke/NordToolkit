@@ -290,6 +290,7 @@ protected:
 private:
     friend class BlurredCopy;
     friend class HeaderBackdrop;
+    friend class FloatingPanel;
     friend class TestInput;
     friend class Window;
 

@@ -173,8 +173,19 @@ void Window::addDamage(const View* view, SkIRect rect, bool painted)
                 placed = mapThroughTransform(ancestor, placed, position);
             inside = ancestor == watch.subtree;
         }
-        if (inside && SkIRect::Intersects(placed, watch.rect))
+        if (inside && SkIRect::Intersects(placed, watch.rect)) {
             ++watch.changes;
+
+            if (watch.expandDamage) {
+                const auto windowBounds = SkIRect::MakeWH(
+                    int(std::lround(m_size.width * m_scale)),
+                    int(std::lround(m_size.height * m_scale)));
+
+                m_frameDamage->pending.op(
+                    intersection(watch.rect, windowBounds),
+                    SkRegion::kUnion_Op);
+            }
+        }
     }
 
     for (const auto& [ancestor, position] : ancestors) {
@@ -299,7 +310,9 @@ void Window::damageWhole()
         ++watch.changes;
 }
 
-uint64_t Window::watchDamage(const View* watcher, const View* subtree, const SkIRect& rect)
+uint64_t Window::watchDamage(
+    const View* watcher, const View* subtree,
+    const SkIRect& rect, bool expandDamage)
 {
     for (FrameDamage::Watch& watch : m_frameDamage->watches) {
         if (watch.watcher != watcher)
@@ -309,9 +322,10 @@ uint64_t Window::watchDamage(const View* watcher, const View* subtree, const SkI
             ++watch.changes;
         }
         watch.rect = rect;
+        watch.expandDamage = expandDamage;
         return watch.changes;
     }
-    m_frameDamage->watches.push_back({watcher, subtree, rect});
+    m_frameDamage->watches.push_back({watcher, subtree, rect, 0, expandDamage});
     return 0;
 }
 

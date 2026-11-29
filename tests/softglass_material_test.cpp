@@ -1595,3 +1595,90 @@ TEST(SoftGlassMaterialTest, FloatingCanvasPointerRouting)
     EXPECT_EQ(contentClicks, 1);
     EXPECT_EQ(toolClicks, 1);
 }
+
+
+namespace {
+
+class FloatingBackdropColor : public View
+{
+public:
+    explicit FloatingBackdropColor(Color color)
+        : m_color(color)
+    {}
+
+protected:
+    void paint(Painter& painter) override
+    {
+        painter.fillRect(localRect(), m_color);
+    }
+
+private:
+    Color m_color;
+};
+
+}
+
+TEST(SoftGlassMaterialTest, FloatingGlassBackdrop)
+{
+    struct RestoreTheme {
+        Theme original = Theme::current();
+
+        ~RestoreTheme()
+        {
+            Theme::setCurrent(original);
+        }
+    } restore;
+
+    auto theme = softGlassTheme(
+        Theme::dark(),
+        SoftGlassPalette::Boreal,
+        true);
+
+    const auto render = [&](Color color) {
+        Window window;
+
+        auto root = std::make_unique<FloatingCanvas>();
+
+        auto* background =
+            root->content()->addChild<FloatingBackdropColor>(
+                color);
+
+        background->setLayoutHints({
+            .fillWidth = true,
+            .fillHeight = true
+        });
+
+        auto* panel =
+            root->addPanel(FloatingAnchor::TopCenter);
+
+        panel->addChild<View>()->setLayoutHints({
+            .preferredWidth = 120.,
+            .preferredHeight = 32.
+        });
+
+        window.resize({400, 300});
+        window.setContentView(std::move(root));
+        window.show();
+
+        const auto image = window.grab();
+        const auto bounds = panel->geometry();
+
+        return image.pixel(
+            int(bounds.x + bounds.width / 2.),
+            int(bounds.y + bounds.height / 2.));
+    };
+
+    Theme::setCurrent(theme);
+
+    const auto light = Color::rgb(0xFFFFFF);
+    const auto dark = Color::rgb(0x000000);
+
+    EXPECT_GT(
+        int(render(light).r) - int(render(dark).r),
+        20);
+
+    theme.reduceTransparency = true;
+    Theme::setCurrent(theme);
+
+    EXPECT_EQ(render(light), render(dark));
+}

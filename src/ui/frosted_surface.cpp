@@ -187,10 +187,15 @@ void FrostedSurface::setBackdropAvailable(
 
 void FrostedSurface::paint(Painter& painter)
 {
+    paintSurface(painter, m_backdropAvailable);
+}
+
+void FrostedSurface::paintSurface(
+    Painter& painter, bool backdrop)
+{
     paintFrostedSurface(
         painter, localRect(), m_radius,
-        m_role, m_density,
-        m_backdropAvailable);
+        m_role, m_density, backdrop);
 }
 
 } // namespace nord::ui

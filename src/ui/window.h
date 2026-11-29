@@ -444,6 +444,7 @@ private:
     friend class EmbeddedWindow;
     friend class FrameClient;
     friend class HeaderBackdrop;
+    friend class FloatingPanel;
     friend class PlatformWindow;
     friend class StatusItem;
     friend class Subsurface;
@@ -562,7 +563,9 @@ private:
     // How often damage from the subtree reached the rect, untransformed in
     // window device pixels, or the whole window repainted, since the watcher
     // first asked; the rect is the one later damage is checked against.
-    uint64_t watchDamage(const View* watcher, const View* subtree, const SkIRect& rect);
+    uint64_t watchDamage(
+        const View* watcher, const View* subtree,
+        const SkIRect& rect, bool expandDamage = false);
     void unwatchDamage(const View* watcher);
     // How text draws into this window's canvas, before it is painted.
     void applyTextTarget() const;

@@ -56,6 +56,7 @@ struct FrameDamage
         const View* subtree;
         SkIRect rect;
         uint64_t changes = 0;
+        bool expandDamage = false;
     };
     std::vector<Watch> watches;
 };

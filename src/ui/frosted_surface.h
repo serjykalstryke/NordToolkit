@@ -35,6 +35,7 @@ public:
 
 protected:
     void paint(Painter& painter) override;
+    void paintSurface(Painter& painter, bool backdrop);
 
 private:
     FrostedRole m_role;

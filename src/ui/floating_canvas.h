@@ -17,6 +17,7 @@ class FloatingPanel : public FrostedSurface
 {
 public:
     explicit FloatingPanel(FloatingAnchor anchor);
+    ~FloatingPanel() override;
 
     FloatingAnchor anchor() const
     {
@@ -36,6 +37,10 @@ protected:
     void paint(Painter& painter) override;
 
 private:
+    bool paintBackdrop(Painter& painter);
+    void stopWatching();
+
+    Window* m_watchedWindow = nullptr;
     FloatingAnchor m_anchor;
 };
 
