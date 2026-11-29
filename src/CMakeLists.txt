@@ -100,6 +100,8 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/label.h
     ui/layout.h
     ui/list_view.h
+    ui/sidebar.h
+    ui/split_view.h
     ui/menu.h
     ui/painter.h
     ui/path.h
@@ -187,6 +189,8 @@ add_library(nord-toolkit SHARED
     ui/line_breaks.cpp
     ui/layout.cpp
     ui/list_view.cpp
+    ui/sidebar.cpp
+    ui/split_view.cpp
     ui/menu.cpp
     ui/multi_effect_blur.cpp
     ui/painter.cpp

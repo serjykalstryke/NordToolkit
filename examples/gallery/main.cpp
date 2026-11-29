@@ -35,6 +35,9 @@
 #include "ui/painter.h"
 #include "ui/window.h"
 #include "ui/window_controls.h"
+#include "ui/header_button.h"
+#include "ui/sidebar.h"
+#include "ui/split_view.h"
 
 using namespace nord::ui;
 
@@ -282,7 +285,8 @@ private:
     std::unique_ptr<ConfirmDialog> m_confirm;
     std::unique_ptr<DialogWindow> m_details;
     std::unique_ptr<View> m_root;
-    Row* m_header = nullptr;
+    Sidebar* m_header = nullptr;
+    SplitView* m_split = nullptr;
     Column* m_page = nullptr;
 };
 
@@ -292,22 +296,44 @@ Gallery::Gallery(Window& window)
     : m_window(window)
     , m_motion(&window)
 {
-    auto root = std::make_unique<Row>();
+    auto root = std::make_unique<SplitView>();
+
+    m_split = root.get();
 
     m_window.setTopDragHeight(42);
 
-    m_header = root->addChild<Row>();
+    m_header =
+        root->leadingPane()->addChild<Sidebar>();
 
     m_header->setLayoutHints({
-        .alignment = Alignment::Start
+        .fillWidth = true,
+        .fillHeight = true
     });
 
-    m_header->setMargins({12, 12, 4, 4});
+    m_header->setMargins({12, 50, 12, 12});
 
-    m_header->addChild<WindowControls>();
+    auto* controls = root->topLeadingControls();
 
-    ScrollView* scroll = root->addChild<ScrollView>();
-    scroll->setLayoutHints({.fillWidth = true, .fillHeight = true});
+    controls->addChild<WindowControls>();
+
+    auto* collapse =
+        controls->addChild<HeaderButton>("", 26);
+
+    collapse->setGlyph("chevron-left", 16);
+    collapse->setMovesWindow(false);
+    collapse->setToolTip("Hide sidebar");
+
+    m_header->addDestination("Controls", "folder");
+    m_header->addDestination("About toolkit", "info");
+
+    ScrollView* scroll =
+        root->contentPane()->addChild<ScrollView>();
+
+    scroll->setLayoutHints({
+        .fillWidth = true,
+        .fillHeight = true
+    });
+
     Column* page = scroll->setContent<Column>();
     m_page = page;
     page->setMargins(Margins::all(24));
@@ -527,16 +553,75 @@ Gallery::Gallery(Window& window)
                              "folder", "folder-documents", "user-trash"})
         themeIcons->addChild<ThemeIcon>(name, 32);
 
+    auto* about = root->contentPane()->addChild<Column>();
+
+    about->setLayoutHints({
+        .fillWidth = true,
+        .fillHeight = true
+    });
+
+    about->setMargins(Margins::all(24));
+    about->setSpacing(14);
+
+    heading(about, "Nord Toolkit");
+
+    auto* description = about->addChild<Label>(
+        "A native application toolkit built around "
+        "the Nord SoftGlass design language.");
+
+    description->setWrap(true);
+    description->setLayoutHints({.fillWidth = true});
+
+    collapse->onClicked = [
+        split = root.get(),
+        collapse, page, about
+    ] {
+        const bool collapsed = !split->isCollapsed();
+
+        split->setCollapsed(collapsed);
+
+        collapse->setGlyph(
+            collapsed ? "chevron-right"
+                      : "chevron-left",
+            16);
+
+        collapse->setToolTip(
+            collapsed ? "Show sidebar"
+                      : "Hide sidebar");
+
+        // Keep the gallery's first content clear of
+        // the fixed window controls when collapsed.
+        const Margins padding{
+            24., collapsed ? 50. : 24., 24., 24.
+        };
+
+        page->setMargins(padding);
+        about->setMargins(padding);
+    };
+
+    m_header->onCurrentChanged = [scroll, about](int index) {
+        scroll->setVisible(index == 0);
+        about->setVisible(index == 1);
+    };
+
+    m_header->setCurrentIndex(0);
+
     m_root = std::move(root);
 }
 
 double Gallery::contentHeight(double width) const
 {
+    const double leading =
+        m_split->leadingWidthFor(width);
+
+    const double content = std::max(
+        0., width - leading -
+            (m_split->isCollapsed()
+                ? 0. : SplitView::dividerWidth));
+
     return std::max(
-        m_header->preferredSize().height,
-        m_page->heightForWidth(
-            std::max(0., width -
-                m_header->preferredSize().width)));
+        m_header->heightForWidth(leading),
+        m_page->heightForWidth(content));
 }
 
 // Renders the gallery headless, light and dark, at the scales the desktop

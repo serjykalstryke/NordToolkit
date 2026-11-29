@@ -818,3 +818,246 @@ TEST(SoftGlassMaterialTest, DewdropScrollbarIllumination)
         }
     }
 }
+
+#include "ui/sidebar.h"
+#include "ui/keys.h"
+
+TEST(SoftGlassMaterialTest, SidebarSelection)
+{
+    Sidebar sidebar;
+
+    auto* first = sidebar.addDestination("Documents");
+    auto* second = sidebar.addDestination("Projects");
+    auto* disabled = sidebar.addDestination("Archive");
+
+    disabled->setEnabled(false);
+
+    int changes = 0;
+
+    sidebar.onCurrentChanged = [&](int) {
+        ++changes;
+    };
+
+    sidebar.setCurrentIndex(0);
+
+    EXPECT_TRUE(first->isSelected());
+    EXPECT_FALSE(second->isSelected());
+    EXPECT_EQ(changes, 1);
+
+    sidebar.setCurrentIndex(1);
+
+    EXPECT_FALSE(first->isSelected());
+    EXPECT_TRUE(second->isSelected());
+    EXPECT_EQ(changes, 2);
+
+    sidebar.setCurrentIndex(2);
+
+    EXPECT_EQ(sidebar.currentIndex(), 1);
+    EXPECT_FALSE(disabled->isSelected());
+
+    sidebar.setCurrentIndex(1);
+    EXPECT_EQ(changes, 2);
+
+    sidebar.setCurrentIndex(-1);
+
+    EXPECT_FALSE(second->isSelected());
+    EXPECT_EQ(changes, 3);
+}
+
+TEST(SoftGlassMaterialTest, SidebarNativeInteraction)
+{
+    Window window;
+
+    auto root = std::make_unique<View>();
+
+    auto* sidebar = root->addChild<Sidebar>();
+    sidebar->setGeometry({10, 10, 180, 240});
+
+    auto* first = sidebar->addDestination("Documents");
+    auto* second = sidebar->addDestination("Projects");
+    auto* third = sidebar->addDestination("Archive");
+
+    third->setEnabled(false);
+    sidebar->setCurrentIndex(0);
+
+    window.resize({400, 300});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    TestInput::click(
+        window, second->mapToWindow({50, 18}));
+
+    EXPECT_EQ(sidebar->currentIndex(), 1);
+    EXPECT_TRUE(second->isSelected());
+    EXPECT_FALSE(first->isSelected());
+
+    TestInput::click(
+        window, third->mapToWindow({50, 18}));
+
+    EXPECT_EQ(sidebar->currentIndex(), 1);
+
+    TestInput::setKeyboardFocus(window, true);
+    first->setFocus(FocusReason::Keyboard);
+
+    TestInput::typeKey(window, key::Return);
+
+    EXPECT_EQ(sidebar->currentIndex(), 0);
+    EXPECT_TRUE(first->isSelected());
+}
+
+#include "ui/split_view.h"
+
+TEST(SoftGlassMaterialTest, SplitViewResizeAndCollapse)
+{
+    Window window;
+
+    auto root = std::make_unique<SplitView>();
+    auto* split = root.get();
+
+    window.resize({800, 500});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    EXPECT_DOUBLE_EQ(
+        split->leadingPane()->geometry().width,
+        180.);
+
+    TestInput::press(window, {184, 250});
+    TestInput::movePointer(window, {244, 250});
+    TestInput::release(window, {244, 250});
+
+    window.grab();
+
+    EXPECT_DOUBLE_EQ(split->leadingWidth(), 240.);
+    EXPECT_DOUBLE_EQ(
+        split->leadingPane()->geometry().width,
+        240.);
+
+    split->setCollapsed(true);
+    window.grab();
+
+    EXPECT_TRUE(split->isCollapsed());
+    EXPECT_FALSE(split->leadingPane()->isVisible());
+
+    EXPECT_DOUBLE_EQ(
+        split->leadingPane()->geometry().width,
+        0.);
+
+    EXPECT_DOUBLE_EQ(
+        split->contentPane()->geometry().width,
+        800.);
+
+    split->setCollapsed(false);
+    window.grab();
+
+    EXPECT_DOUBLE_EQ(
+        split->leadingPane()->geometry().width,
+        240.);
+
+    split->setLeadingWidth(1000.);
+    window.grab();
+
+    EXPECT_DOUBLE_EQ(split->leadingWidth(), 400.);
+
+    split->setLeadingWidth(0.);
+    window.grab();
+
+    EXPECT_DOUBLE_EQ(split->leadingWidth(), 144.);
+}
+
+TEST(SoftGlassMaterialTest, SplitViewPreservesContentSpace)
+{
+    Window window;
+
+    auto root = std::make_unique<SplitView>();
+    auto* split = root.get();
+
+    split->setLeadingWidth(300.);
+
+    window.resize({500, 400});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    EXPECT_DOUBLE_EQ(
+        split->contentPane()->geometry().width,
+        240.);
+
+    EXPECT_DOUBLE_EQ(split->leadingWidth(), 300.);
+
+    window.resize({800, 400});
+    window.grab();
+
+    EXPECT_DOUBLE_EQ(
+        split->leadingPane()->geometry().width,
+        300.);
+}
+
+TEST(SoftGlassMaterialTest, SidebarCompactPreservesSelection)
+{
+    Sidebar sidebar;
+
+    auto* first =
+        sidebar.addDestination("Documents", "folder");
+
+    auto* second =
+        sidebar.addDestination("About", "info");
+
+    sidebar.setCurrentIndex(1);
+
+    sidebar.setCompact(true);
+
+    EXPECT_TRUE(sidebar.isCompact());
+    EXPECT_FALSE(first->isSelected());
+    EXPECT_TRUE(second->isSelected());
+
+    sidebar.setCompact(false);
+
+    EXPECT_FALSE(sidebar.isCompact());
+    EXPECT_EQ(sidebar.currentIndex(), 1);
+    EXPECT_TRUE(second->isSelected());
+}
+
+#include "ui/window_controls.h"
+
+
+TEST(SoftGlassMaterialTest, SplitViewFixedWindowControls)
+{
+    Window window;
+
+    auto root = std::make_unique<SplitView>();
+    auto* split = root.get();
+
+    auto* controls =
+        split->topLeadingControls()
+             ->addChild<WindowControls>();
+
+    window.resize({800, 500});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    const auto position =
+        controls->mapToWindow({0, 0});
+
+    EXPECT_DOUBLE_EQ(position.x, 12.);
+    EXPECT_DOUBLE_EQ(position.y, 12.);
+
+    split->setCollapsed(true);
+    window.grab();
+
+    EXPECT_TRUE(controls->isVisible());
+
+    EXPECT_EQ(
+        controls->mapToWindow({0, 0}),
+        position);
+
+    split->setCollapsed(false);
+    window.grab();
+
+    EXPECT_EQ(
+        controls->mapToWindow({0, 0}),
+        position);
+}
