@@ -11,6 +11,7 @@
 #include "ui/keys.h"
 #include "ui/painter.h"
 #include "ui/popup_glass.h"
+#include "ui/softglass_material.h"
 #include "ui/theme.h"
 #include "ui/view.h"
 #include "ui/window.h"
@@ -38,14 +39,30 @@ protected:
 
     void paint(Painter& painter) override
     {
-        // An embedded host draws the glass, tint included.
-        if (Application::instance()->platform() == Application::Platform::Embedded && EmbeddedWindow::host())
+        const auto& theme = Theme::current();
+
+        const bool embedded =
+            Application::instance()->platform() ==
+                Application::Platform::Embedded &&
+            EmbeddedWindow::host();
+
+        const bool glass = embedded
+            ? !theme.reduceTransparency
+            : m_glass.update(*window());
+
+        if (theme.palette) {
+            paintSoftGlassDewdrop(
+                painter, localRect(),
+                theme.windowRadius, .20, theme,
+                glass ? DewdropSurface::Backdrop
+                      : DewdropSurface::Popup);
             return;
-        if (m_glass.update(*window()))
-            return;
-        // Without the compositor's blur: opaque, in the window radius.
-        const Theme& theme = Theme::current();
-        painter.fillRoundedRect(localRect(), theme.windowRadius, theme.secondBackground);
+        }
+
+        if (!glass)
+            painter.fillRoundedRect(
+                localRect(), theme.windowRadius,
+                theme.secondBackground);
     }
 
     bool keyPress(const KeyEvent& event) override

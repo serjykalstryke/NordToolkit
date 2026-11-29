@@ -4,6 +4,7 @@
 #include "ui/popup_glass.h"
 
 #include "ui/theme.h"
+#include "ui/softglass_palette.h"
 
 namespace nord::ui {
 
@@ -30,13 +31,42 @@ GlassMaterial popupGlass(bool darkMode)
 
 bool PopupGlass::update(Window& window)
 {
-    if (!window.backgroundGlassAvailable())
+    const auto& theme = Theme::current();
+
+    if (!window.backgroundGlassAvailable() ||
+        theme.reduceTransparency) {
+        if (m_material) {
+            window.setBackgroundGlass(std::nullopt);
+            m_material.reset();
+        }
         return false;
-    const bool darkMode = Theme::current().darkMode;
-    if (m_darkMode != darkMode) {
-        m_darkMode = darkMode;
-        window.setBackgroundGlass(popupGlass(darkMode));
     }
+
+    auto glass = popupGlass(theme.darkMode);
+
+    if (theme.palette) {
+        const auto roles = softGlassColors(
+            *theme.palette, theme.darkMode);
+
+        glass.blurSigma = 20.;
+        glass.bevel = 8.;
+        glass.depth = 10.;
+        glass.displacement = 3.;
+        glass.chroma = .01;
+        glass.saturation = .85;
+
+        glass.tintRed = roles.surface.r / 255.;
+        glass.tintGreen = roles.surface.g / 255.;
+        glass.tintBlue = roles.surface.b / 255.;
+        glass.tintAlpha = .20;
+    }
+
+    if (m_material != glass) {
+        m_material = glass;
+        window.setBackgroundGlass(glass);
+        window.setTranslucentSubpixelText(false);
+    }
+
     return true;
 }
 

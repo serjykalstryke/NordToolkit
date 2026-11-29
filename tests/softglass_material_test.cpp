@@ -1784,3 +1784,129 @@ TEST(SoftGlassMaterialTest, CollapsedPanelCaretAvoidance)
 
     EXPECT_EQ(panel->geometry(), original);
 }
+
+
+TEST(SoftGlassMaterialTest, FloatingPanelCollision)
+{
+    Window window;
+
+    auto root = std::make_unique<FloatingCanvas>();
+    auto* canvas = root.get();
+
+    auto* first =
+        canvas->addPanel(FloatingAnchor::TopCenter);
+
+    auto* second =
+        canvas->addPanel(FloatingAnchor::TopCenter);
+
+    for (auto* panel : {first, second}) {
+        panel->addChild<View>()->setLayoutHints({
+            .preferredWidth = 140.,
+            .preferredHeight = 36.
+        });
+    }
+
+    window.resize({400, 300});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    ASSERT_TRUE(first->isVisible());
+    ASSERT_TRUE(second->isVisible());
+
+    const auto a = first->geometry();
+    const auto b = second->geometry();
+
+    EXPECT_TRUE(
+        a.right() <= b.x ||
+        b.right() <= a.x ||
+        a.bottom() <= b.y ||
+        b.bottom() <= a.y);
+
+    EXPECT_EQ(
+        canvas->content()->geometry(),
+        canvas->localRect());
+}
+
+
+TEST(SoftGlassMaterialTest, FloatingPanelProtectedRegion)
+{
+    Window window;
+
+    auto root = std::make_unique<FloatingCanvas>();
+    auto* canvas = root.get();
+
+    auto* panel =
+        canvas->addPanel(FloatingAnchor::TopCenter);
+
+    panel->addChild<View>()->setLayoutHints({
+        .preferredWidth = 140.,
+        .preferredHeight = 36.
+    });
+
+    window.resize({400, 300});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    const auto preferred = panel->geometry();
+
+    canvas->setProtectedRect(preferred);
+    window.grab();
+
+    ASSERT_TRUE(panel->isVisible());
+
+    const auto moved = panel->geometry();
+
+    EXPECT_NE(preferred, moved);
+
+    EXPECT_TRUE(
+        preferred.right() <= moved.x ||
+        moved.right() <= preferred.x ||
+        preferred.bottom() <= moved.y ||
+        moved.bottom() <= preferred.y);
+
+    canvas->setProtectedRect(std::nullopt);
+    window.grab();
+
+    EXPECT_EQ(panel->geometry(), preferred);
+}
+
+
+TEST(SoftGlassMaterialTest, FloatingPanelSpaceRecovery)
+{
+    Window window;
+
+    auto root = std::make_unique<FloatingCanvas>();
+
+    auto* panel =
+        root->addPanel(FloatingAnchor::TopCenter);
+
+    panel->addChild<View>()->setLayoutHints({
+        .preferredWidth = 200.,
+        .preferredHeight = 36.
+    });
+
+    window.resize({160, 120});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    EXPECT_FALSE(panel->isVisible());
+    EXPECT_TRUE(panel->isSuppressed());
+    EXPECT_TRUE(panel->requestedVisible());
+
+    window.resize({400, 300});
+    window.grab();
+
+    EXPECT_TRUE(panel->isVisible());
+    EXPECT_FALSE(panel->isSuppressed());
+
+    panel->setRequestedVisible(false);
+
+    window.resize({500, 400});
+    window.grab();
+
+    EXPECT_FALSE(panel->isVisible());
+    EXPECT_FALSE(panel->isSuppressed());
+}

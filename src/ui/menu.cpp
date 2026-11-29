@@ -18,6 +18,7 @@
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/popup_glass.h"
+#include "ui/frosted_surface.h"
 #include "ui/scroll_view.h"
 #include "ui/theme.h"
 #include "ui/softglass_material.h"
@@ -315,6 +316,8 @@ protected:
             y += kRowHeight;
         }
 
+        updateColors();
+
         if (m_centreRow >= 0 && m_scrollView) {
             const RectF& rect = m_rows[size_t(m_centreRow)].rect;
             m_centreRow = -1;
@@ -355,6 +358,41 @@ protected:
                     paintSoftGlassDewdrop(
                         painter, rect, rect.height / 2,
                         illumination, theme);
+                }
+
+                continue;
+            }
+
+            if (theme.palette) {
+                const auto& item =
+                    m_menu->m_items[row.index];
+
+                const bool active = item.enabled &&
+                    (int(i) == m_current ||
+                     (m_menu->m_openSubmenu &&
+                      item.submenu.get() ==
+                          m_menu->m_openSubmenu));
+
+                const auto material =
+                    !item.enabled
+                        ? SoftGlassMaterial::Disabled
+                    : item.checked
+                        ? SoftGlassMaterial::Engaged
+                    : active
+                        ? SoftGlassMaterial::Hovered
+                        : SoftGlassMaterial::Resin;
+
+                const auto rect =
+                    row.rect.adjusted(1., 1., -1., -1.);
+
+                paintSoftGlassMaterial(
+                    painter, rect, 8.,
+                    material, theme,
+                    SoftGlassProfile::Compact);
+
+                if (active && item.checked) {
+                    paintSoftGlassFocus(
+                        painter, rect, 8., theme);
                 }
 
                 continue;
@@ -692,6 +730,44 @@ private:
                 continue;
             }
 
+            if (theme.palette) {
+                const auto roles = softGlassColors(
+                    *theme.palette, theme.darkMode);
+
+                const bool checked =
+                    m_menu->m_items[row.index].checked;
+
+                const Color ink =
+                    !enabled ? theme.disabledText :
+                    checked ? roles.engraved :
+                    theme.darkMode ? roles.navText :
+                    roles.engraved;
+
+                row.label->setRecessed(true);
+                row.label->setColor(ink);
+
+                if (row.check)
+                    row.check->setColor(ink);
+
+                if (row.glyph)
+                    row.glyph->setColor(ink);
+
+                if (row.shortcut) {
+                    row.shortcut->setRecessed(true);
+                    row.shortcut->setColor(ink);
+                }
+
+                if (row.arrow)
+                    row.arrow->setColor(ink);
+
+                continue;
+            }
+
+            row.label->setRecessed(false);
+
+            if (row.shortcut)
+                row.shortcut->setRecessed(false);
+
             const std::optional<ColorRecipe> text = !enabled ? std::optional<ColorRecipe>(ColorId::MenuDisabledText)
                                                     : active ? std::optional<ColorRecipe>(ColorId::HighlightedText)
                                                              : std::nullopt;
@@ -813,38 +889,46 @@ protected:
     void paint(Painter& painter) override
     {
         const Theme& theme = Theme::current();
-        if (theme.palette &&
-            m_menu->m_dropDown && !isShaped()) {
 
-            const bool embedded =
-                Application::instance()->platform() ==
-                    Application::Platform::Embedded &&
-                EmbeddedWindow::host();
+        const bool embedded =
+            Application::instance()->platform() ==
+                Application::Platform::Embedded &&
+            EmbeddedWindow::host();
 
-            const bool glass =
-                !theme.reduceTransparency &&
-                (embedded || m_glass.update(*window()));
+        const bool glass = embedded
+            ? !theme.reduceTransparency
+            : m_glass.update(*window());
 
-            paintSoftGlassDewdrop(
-                painter, localRect(),
-                theme.windowRadius, .20, theme,
-                glass ? DewdropSurface::Backdrop
-                      : DewdropSurface::Popup);
-
+        if (theme.palette && !isShaped()) {
+            if (m_menu->m_dropDown) {
+                paintSoftGlassDewdrop(
+                    painter, localRect(),
+                    theme.windowRadius, .20, theme,
+                    glass ? DewdropSurface::Backdrop
+                          : DewdropSurface::Popup);
+            } else {
+                paintFrostedSurface(
+                    painter, localRect(),
+                    theme.windowRadius,
+                    FrostedRole::Floating,
+                    .78, glass, theme);
+            }
             return;
         }
 
-        // A bubble paints its colour only without glass; an
-        // embedded host draws the glass, tint included, into blurRect().
-        if (Application::instance()->platform() == Application::Platform::Embedded && EmbeddedWindow::host())
+        if (glass)
             return;
-        if (m_glass.update(*window()))
-            return;
-        // Without the compositor's blur: opaque, in the window radius.
+
+        const Color fill = theme.palette
+            ? softGlassColors(
+                *theme.palette, theme.darkMode).surface
+            : theme.secondBackground;
+
         if (isShaped())
-            painter.fillPath(shape().path(), theme.secondBackground);
+            painter.fillPath(shape().path(), fill);
         else
-            painter.fillRoundedRect(localRect(), theme.windowRadius, theme.secondBackground);
+            painter.fillRoundedRect(
+                localRect(), theme.windowRadius, fill);
     }
 
     void pointerMove(const PointerEvent& event) override { m_rows->pointerMoved(mapToWindow(event.position)); }

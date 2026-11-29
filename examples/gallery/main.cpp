@@ -12,6 +12,7 @@
 #include "ui/animation.h"
 #include "ui/application.h"
 #include "ui/button.h"
+#include "ui/menu.h"
 #include "ui/check_box.h"
 #include "ui/combo_box.h"
 #include "ui/dialog_window.h"
@@ -638,6 +639,71 @@ Gallery::Gallery(Window& window)
             content->addChild<Label>(line);
         m_details->setContentView(std::move(content));
         m_details->show();
+    };
+
+
+    // Contextual menu demonstration.
+    heading(page, "Contextual menus");
+
+    auto* menuRow = row(page);
+
+    auto* menuButton =
+        menuRow->addChild<Button>("Open menu");
+
+    auto* menuResult =
+        menuRow->addChild<Label>("Choose an action");
+
+    auto contextMenu = std::make_shared<Menu>();
+
+    const auto openItem = contextMenu->addItem(
+        "Open document",
+        [menuResult] {
+            menuResult->setText("Open selected");
+        },
+        "Ctrl+O");
+
+    contextMenu->setItemGlyph(openItem, "folder");
+
+    contextMenu->addItem(
+        "Save document",
+        [menuResult] {
+            menuResult->setText("Save selected");
+        },
+        "Ctrl+S");
+
+    contextMenu->addSeparator();
+
+    const auto checkedItem =
+        contextMenu->addItem(
+            "Word wrap",
+            [menuResult] {
+                menuResult->setText("Word wrap selected");
+            });
+
+    contextMenu->setItemChecked(checkedItem, true);
+
+    auto* submenu =
+        contextMenu->addSubmenu("Export as");
+
+    submenu->addItem(
+        "Plain text",
+        [menuResult] {
+            menuResult->setText("Plain text selected");
+        });
+
+    submenu->addItem(
+        "Rich text",
+        [menuResult] {
+            menuResult->setText("Rich text selected");
+        });
+
+    const auto disabledItem =
+        contextMenu->addItem("Unavailable", [] {});
+
+    contextMenu->setItemEnabled(disabledItem, false);
+
+    menuButton->onClicked = [menuButton, contextMenu] {
+        contextMenu->popupFor(menuButton);
     };
 
     heading(page, "Layers");

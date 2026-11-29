@@ -18,6 +18,7 @@
 #include "ui/test_input.h"
 #include "ui/text_field.h"
 #include "ui/theme.h"
+#include "ui/softglass_palette.h"
 #include "ui/window.h"
 
 using namespace nord::ui;
@@ -539,4 +540,114 @@ TEST(MenuTest, TextFieldOffersItsEditingMenu)
     TestInput::release(window, {30, 15}, MouseButton::Right);
     // The field keeps its selection while the menu is up.
     EXPECT_EQ(field->selectedText(), "hello");
+}
+
+
+TEST(MenuTest, SoftGlassPopupAppearance)
+{
+    struct Restore {
+        Theme original = Theme::current();
+
+        ~Restore()
+        {
+            Theme::setCurrent(original);
+            TestInput::setGlassAvailable(false);
+        }
+    } restore;
+
+    TestInput::setGlassAvailable(true);
+
+    auto theme = softGlassTheme(
+        Theme::dark(),
+        SoftGlassPalette::Boreal,
+        true);
+
+    Theme::setCurrent(theme);
+
+    Fixture f;
+
+    f.menu.popup(&f.window, {20, 20});
+
+    auto* popup = f.menu.window();
+
+    ASSERT_NE(popup, nullptr);
+
+    popup->grab();
+
+    const auto boreal =
+        TestInput::backgroundGlass(*popup);
+
+    ASSERT_TRUE(boreal.has_value());
+
+    EXPECT_EQ(boreal->blurSigma, 20.);
+    EXPECT_EQ(boreal->displacement, 3.);
+
+    Theme::setCurrent(
+        softGlassTheme(
+            Theme::dark(),
+            SoftGlassPalette::Tundra,
+            true));
+
+    popup->grab();
+
+    const auto tundra =
+        TestInput::backgroundGlass(*popup);
+
+    ASSERT_TRUE(tundra.has_value());
+
+    EXPECT_NE(*boreal, *tundra);
+
+    theme.reduceTransparency = true;
+    Theme::setCurrent(theme);
+
+    const auto image = popup->grab();
+
+    EXPECT_FALSE(
+        TestInput::backgroundGlass(*popup)
+            .has_value());
+
+    EXPECT_EQ(
+        image.pixel(image.width() / 2, 3).a,
+        255);
+}
+
+
+TEST(MenuTest, SoftGlassKeyboardNavigation)
+{
+    struct RestoreTheme {
+        Theme original = Theme::current();
+
+        ~RestoreTheme()
+        {
+            Theme::setCurrent(original);
+        }
+    } restore;
+
+    Theme::setCurrent(
+        softGlassTheme(
+            Theme::dark(),
+            SoftGlassPalette::Boreal,
+            true));
+
+    Fixture f;
+
+    f.menu.popup(&f.window, {20, 20});
+
+    auto* popup = f.menu.window();
+
+    ASSERT_NE(popup, nullptr);
+
+    popup->grab();
+
+    TestInput::setKeyboardFocus(*popup, true);
+
+    TestInput::typeKey(*popup, key::Down);
+    TestInput::typeKey(*popup, key::Down);
+    TestInput::typeKey(*popup, key::Return);
+
+    EXPECT_EQ(
+        f.chosen,
+        (std::vector<std::string>{"Quit"}));
+
+    EXPECT_FALSE(f.menu.isOpen());
 }

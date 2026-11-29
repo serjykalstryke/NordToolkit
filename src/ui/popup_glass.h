@@ -27,7 +27,7 @@ public:
     static void prepare(Window& window);
 
 private:
-    std::optional<bool> m_darkMode;
+    std::optional<GlassMaterial> m_material;
 };
 
 } // namespace nord::ui
