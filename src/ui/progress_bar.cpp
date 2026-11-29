@@ -14,7 +14,8 @@
 #include "ui/animation.h"
 #include "ui/icon_loader.h"
 #include "ui/painter.h"
-#include "ui/softglass_material.h"
+#include "ui/control_renderer.h"
+#include "ui/color_provider.h"
 #include "ui/theme.h"
 #include "ui/window.h"
 
@@ -59,43 +60,26 @@ void ProgressBar::setIndeterminate(bool indeterminate)
 
 SizeF ProgressBar::sizeHint() const
 {
-    return {200, Theme::current().palette ? 16. : 6.};
+    return {
+        200,
+        controlRenderersFor(
+            Theme::current()).progressBarHeight
+    };
 }
 
 void ProgressBar::paint(Painter& painter)
 {
-    const Theme& theme = Theme::current();
-    const RectF bounds = localRect();
-    const double radius = std::min(bounds.width, bounds.height) / 2;
+    const auto& colors = ColorProvider::current();
 
-    if (theme.palette) {
-        if (m_indeterminate) {
-            // Unknown completion: a traveling light,
-            // not a fabricated completion percentage.
-            paintSoftGlassValueTrack(
-                painter, bounds, 1. / 3., .75,
-                isEnabled(), theme,
-                theme.reduceMotion ? 1. / 3.
-                                   : m_phase * 2. / 3.);
-        } else {
-            paintSoftGlassValueTrack(
-                painter, bounds, m_value, m_value,
-                isEnabled(), theme);
-        }
+    const ProgressRenderState state{
+        .value = m_value,
+        .phase = m_phase,
+        .enabled = isEnabled(),
+        .indeterminate = m_indeterminate
+    };
 
-        return;
-    }
-
-    painter.fillRoundedRect(bounds, radius, theme.alternateBackground);
-    if (m_indeterminate) {
-        const double width = std::max(bounds.height, bounds.width / 3);
-        painter.fillRoundedRect({(bounds.width - width) * m_phase, 0, width, bounds.height}, radius,
-                                theme.highlight);
-    } else if (m_value > 0) {
-        // Never shorter than a dot, so a little progress still shows.
-        const double width = std::max(bounds.height, bounds.width * m_value);
-        painter.fillRoundedRect({0, 0, width, bounds.height}, radius, theme.highlight);
-    }
+    controlRenderersFor(colors.theme()).paintProgressBar(
+        painter, localRect(), state, colors);
 }
 
 BusyIndicator::BusyIndicator() = default;

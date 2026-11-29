@@ -12,8 +12,7 @@
 
 #include "ui/keys.h"
 #include "ui/painter.h"
-#include "ui/softglass_material.h"
-#include "ui/softglass_palette.h"
+#include "ui/control_renderer.h"
 #include "ui/smooth_rectangle.h"
 #include "ui/window.h"
 
@@ -133,9 +132,9 @@ RectF Slider::handleRect() const
 {
     const RectF bounds = localRect();
     const double travel = std::max(0.0, bounds.width - kHandle);
-    const double height = Theme::current().palette
-        ? std::min(30., bounds.height)
-        : kHandle;
+    const double height =
+        controlRenderersFor(Theme::current())
+            .sliderHandleHeight(bounds.height);
 
     return {
         travel * visualPosition(),
@@ -146,158 +145,20 @@ RectF Slider::handleRect() const
 
 void Slider::paint(Painter& painter)
 {
-    const RectF bounds = localRect();
-    const RectF handle = handleRect();
-    const double centreY = bounds.height / 2;
+    const auto& colors = ColorProvider::current();
 
-    const auto& theme = Theme::current();
-
-    if (theme.palette) {
-        const auto roles = softGlassColors(
-            *theme.palette, theme.darkMode);
-
-        const double value = visualPosition();
-        const double trackHeight = 10.;
-        const double travel =
-            std::max(0., bounds.width - kHandle);
-
-        const RectF track{
-            kHandle / 2 - trackHeight / 2,
-            centreY - trackHeight / 2,
-            travel + trackHeight,
-            trackHeight
-        };
-
-        paintSoftGlassValueTrack(
-            painter, track, value, value,
-            isEnabled(), theme);
-
-        if (m_stepped && m_step > 0 && m_to != m_from) {
-            const int intervals = int(std::ceil(
-                std::abs(m_to - m_from) / m_step));
-
-            if (intervals > 0 &&
-                intervals <= int(travel / 6)) {
-
-                for (int i = 0; i <= intervals; ++i) {
-                    const double x =
-                        kHandle / 2 +
-                        travel * double(i) / intervals;
-
-                    painter.drawRoundedRect(
-                        {x - .5, centreY + 12, 1, 3},
-                        {.5}, roles.secondary);
-                }
-            }
-        }
-
-        // Availability at zero, maximum light at full value.
-        paintSoftGlassValueHandle(
-            painter, handle, 7,
-            .15 + .85 * value,
-            isEnabled(), theme);
-
-        // Recessed grip marks.
-        const double cx = handle.x + handle.width / 2;
-
-        for (double offset : {-3., 0., 3.}) {
-            painter.drawLine(
-                {cx + offset, centreY - 5},
-                {cx + offset, centreY + 5},
-                roles.engraved.withAlpha(.75),
-                1);
-        }
-
-        if (hasVisibleFocus())
-            paintSoftGlassFocus(
-                painter, handle, 7, theme);
-
-        return;
-    }
-
-    // The track runs between the handle's centres at both ends, its round
-    // caps reaching a little past them.
-    const double start = kHandle / 2 - kTrack / 2;
-    const double length = std::max(0.0, bounds.width - kHandle) + kTrack;
-
-    painter.save();
-    if (!isEnabled())
-        painter.multiplyOpacity(0.4);
-    // Rounded rectangles, snapped as the rounded-rectangle shader draws them.
-    painter.drawRoundedRect({start, centreY - kTrack / 2, length, kTrack}, {kTrack / 2}, color(ColorId::SliderTrack));
-    if (visualPosition() > 0) {
-        const double filled = std::max(0.0, bounds.width - kHandle) * visualPosition() + kTrack;
-        painter.drawRoundedRect({start, centreY - kTrack / 2, filled, kTrack}, {kTrack / 2},
-                                color(ColorId::SliderTrackFilled));
-    }
-    if (m_stepped && m_step > 0 && m_to != m_from) {
-        const int intervals = int(std::ceil(std::abs(m_to - m_from) / m_step));
-        const double travel = std::max(0.0, bounds.width - kHandle);
-        // Marks only while they stay apart.
-        if (intervals > 0 && intervals <= int(travel / 6)) {
-            const Color mark = color(ColorId::SliderTickMark);
-            for (int i = 0; i <= intervals; ++i) {
-                const double x = kHandle / 2 + travel * std::min(1.0, double(i) / intervals);
-                painter.drawRoundedRect({x - 0.5, centreY + 12, 1, 3}, {0.5}, mark);
-            }
-        }
-    }
-    painter.restore();
-
-    painter.save();
-    if (!isEnabled())
-        painter.multiplyOpacity(0.55);
-    const double scale = painter.scale();
-    if (isEnabled()) {
-        // DropShadow radius 10 in device pixels, deviation (radius + 1) / 3.3333.
-        const double sigma = (kShadowRadius * scale + 1) / 3.3333 / scale;
-        painter.drawShadow(handle, kHandle / 2, sigma,
-                           color(m_pressed ? ColorId::SliderHandleShadowPressed : ColorId::SliderHandleShadow),
-                           {0, kShadowOffset});
-    }
-    // A plain antialiased rectangle, its border not pixel aligned.
-    const Color fill = color(m_pressed ? ColorId::SliderHandlePressed : ColorId::SliderHandle);
-    const Color border = color(ColorId::SliderHandleBorder);
-    if (!isEnabled()) {
-        painter.drawSmoothRectangle(handle, kHandle / 2, fill, 0.5, border);
-        painter.restore();
-        return;
-    }
-    // Enabled, it is a layer under a drop shadow: the layer texture is
-    // copied into the effect's source, padded across by the blur radius
-    // (device pixels counted as logical ones), and that drawn where the
-    // handle lies. Each copy filters the edge again.
-    SkCanvas* canvas = painter.canvas();
-    const auto surface = [canvas](int width, int height) {
-        const SkImageInfo info = SkImageInfo::MakeN32Premul(width, height);
-        sk_sp<SkSurface> made = canvas->makeSurface(info);
-        if (!made)
-            made = SkSurfaces::Raster(info);
-        if (made)
-            made->getCanvas()->clear(SK_ColorTRANSPARENT);
-        return made;
+    const SliderRenderState state{
+        .value = visualPosition(),
+        .enabled = isEnabled(),
+        .pressed = m_pressed,
+        .focused = hasVisibleFocus(),
+        .intervals = m_stepped && m_step > 0 && m_to != m_from
+            ? int(std::ceil(std::abs(m_to - m_from) / m_step))
+            : 0
     };
-    const double padding = kShadowRadius * scale;
-    const int texture = int(std::lround(std::ceil(kHandle) * scale));
-    const int padded = int(std::lround(std::ceil(kHandle + 2 * padding) * scale));
-    const sk_sp<SkSurface> layer = surface(texture, texture);
-    const sk_sp<SkSurface> source = surface(padded, texture);
-    if (layer && source) {
-        drawSmoothRoundedRectangle(layer->getCanvas(), {0, 0, kHandle, kHandle}, kHandle / 2, scale, fill, 0.5,
-                                  border, 1);
-        source->getCanvas()->drawImageRect(layer->makeImageSnapshot(),
-                                           SkRect::MakeXYWH(SkScalar(padding * scale), 0, SkScalar(kHandle * scale),
-                                                            SkScalar(kHandle * scale)),
-                                           SkSamplingOptions(SkFilterMode::kLinear), nullptr);
-        const PointF origin = painter.offset() + handle.topLeft();
-        SkPaint paint;
-        paint.setAlphaf(float(painter.opacity()));
-        canvas->drawImageRect(source->makeImageSnapshot(),
-                              SkRect::MakeXYWH(SkScalar((origin.x - padding) * scale), SkScalar(origin.y * scale),
-                                               SkScalar((kHandle + 2 * padding) * scale), SkScalar(kHandle * scale)),
-                              SkSamplingOptions(SkFilterMode::kLinear), &paint);
-    }
-    painter.restore();
+
+    controlRenderersFor(colors.theme()).paintSlider(
+        painter, localRect(), handleRect(), state, colors);
 }
 
 void Slider::moveTo(double value)

@@ -3,7 +3,15 @@
 
 #include "ui/control_renderer.h"
 
+#include <algorithm>
+#include <cmath>
+#include <numbers>
 #include <array>
+
+#include "include/core/SkCanvas.h"
+#include "include/core/SkSurface.h"
+#include "ui/path.h"
+#include "ui/smooth_rectangle.h"
 #include <optional>
 
 #include "ui/color_provider.h"
@@ -301,13 +309,399 @@ CheckMarkStyle softGlassCheckMark(
     };
 }
 
+constexpr double sliderTrack = 4;
+constexpr double sliderHandle = 22;
+constexpr double sliderShadowRadius = 10;
+constexpr double sliderShadowOffset = 4;
+
+void paintCutefishSlider(
+    Painter& painter, const RectF& bounds,
+    const RectF& handle,
+    const SliderRenderState& state,
+    const ColorProvider& colors)
+{
+    const double centreY = bounds.height / 2;
+
+    // The track runs between the handle's centres at both ends, its round
+    // caps reaching a little past them.
+    const double start = sliderHandle / 2 - sliderTrack / 2;
+    const double length = std::max(0.0, bounds.width - sliderHandle) + sliderTrack;
+
+    painter.save();
+    if (!state.enabled)
+        painter.multiplyOpacity(0.4);
+    // Rounded rectangles, snapped as the rounded-rectangle shader draws them.
+    painter.drawRoundedRect({start, centreY - sliderTrack / 2, length, sliderTrack}, {sliderTrack / 2}, colors.get(ColorId::SliderTrack));
+    if (state.value > 0) {
+        const double filled = std::max(0.0, bounds.width - sliderHandle) * state.value + sliderTrack;
+        painter.drawRoundedRect({start, centreY - sliderTrack / 2, filled, sliderTrack}, {sliderTrack / 2},
+                                colors.get(ColorId::SliderTrackFilled));
+    }
+    if (state.intervals > 0) {
+        const int intervals = state.intervals;
+        const double travel = std::max(0.0, bounds.width - sliderHandle);
+        // Marks only while they stay apart.
+        if (intervals > 0 && intervals <= int(travel / 6)) {
+            const Color mark = colors.get(ColorId::SliderTickMark);
+            for (int i = 0; i <= intervals; ++i) {
+                const double x = sliderHandle / 2 + travel * std::min(1.0, double(i) / intervals);
+                painter.drawRoundedRect({x - 0.5, centreY + 12, 1, 3}, {0.5}, mark);
+            }
+        }
+    }
+    painter.restore();
+
+    painter.save();
+    if (!state.enabled)
+        painter.multiplyOpacity(0.55);
+    const double scale = painter.scale();
+    if (state.enabled) {
+        // DropShadow radius 10 in device pixels, deviation (radius + 1) / 3.3333.
+        const double sigma = (sliderShadowRadius * scale + 1) / 3.3333 / scale;
+        painter.drawShadow(handle, sliderHandle / 2, sigma,
+                           colors.get(state.pressed ? ColorId::SliderHandleShadowPressed : ColorId::SliderHandleShadow),
+                           {0, sliderShadowOffset});
+    }
+    // A plain antialiased rectangle, its border not pixel aligned.
+    const Color fill = colors.get(state.pressed ? ColorId::SliderHandlePressed : ColorId::SliderHandle);
+    const Color border = colors.get(ColorId::SliderHandleBorder);
+    if (!state.enabled) {
+        painter.drawSmoothRectangle(handle, sliderHandle / 2, fill, 0.5, border);
+        painter.restore();
+        return;
+    }
+    // Enabled, it is a layer under a drop shadow: the layer texture is
+    // copied into the effect's source, padded across by the blur radius
+    // (device pixels counted as logical ones), and that drawn where the
+    // handle lies. Each copy filters the edge again.
+    SkCanvas* canvas = painter.canvas();
+    const auto surface = [canvas](int width, int height) {
+        const SkImageInfo info = SkImageInfo::MakeN32Premul(width, height);
+        sk_sp<SkSurface> made = canvas->makeSurface(info);
+        if (!made)
+            made = SkSurfaces::Raster(info);
+        if (made)
+            made->getCanvas()->clear(SK_ColorTRANSPARENT);
+        return made;
+    };
+    const double padding = sliderShadowRadius * scale;
+    const int texture = int(std::lround(std::ceil(sliderHandle) * scale));
+    const int padded = int(std::lround(std::ceil(sliderHandle + 2 * padding) * scale));
+    const sk_sp<SkSurface> layer = surface(texture, texture);
+    const sk_sp<SkSurface> source = surface(padded, texture);
+    if (layer && source) {
+        drawSmoothRoundedRectangle(layer->getCanvas(), {0, 0, sliderHandle, sliderHandle}, sliderHandle / 2, scale, fill, 0.5,
+                                  border, 1);
+        source->getCanvas()->drawImageRect(layer->makeImageSnapshot(),
+                                           SkRect::MakeXYWH(SkScalar(padding * scale), 0, SkScalar(sliderHandle * scale),
+                                                            SkScalar(sliderHandle * scale)),
+                                           SkSamplingOptions(SkFilterMode::kLinear), nullptr);
+        const PointF origin = painter.offset() + handle.topLeft();
+        SkPaint paint;
+        paint.setAlphaf(float(painter.opacity()));
+        canvas->drawImageRect(source->makeImageSnapshot(),
+                              SkRect::MakeXYWH(SkScalar((origin.x - padding) * scale), SkScalar(origin.y * scale),
+                                               SkScalar((sliderHandle + 2 * padding) * scale), SkScalar(sliderHandle * scale)),
+                              SkSamplingOptions(SkFilterMode::kLinear), &paint);
+    }
+    painter.restore();
+}
+
+void paintSoftGlassSlider(
+    Painter& painter, const RectF& bounds,
+    const RectF& handle,
+    const SliderRenderState& state,
+    const ColorProvider& colors)
+{
+    const double centreY = bounds.height / 2;
+    const auto& theme = colors.theme();
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    const double value = state.value;
+    const double trackHeight = 10.;
+    const double travel =
+        std::max(0., bounds.width - sliderHandle);
+
+    const RectF track{
+        sliderHandle / 2 - trackHeight / 2,
+        centreY - trackHeight / 2,
+        travel + trackHeight,
+        trackHeight
+    };
+
+    paintSoftGlassValueTrack(
+        painter, track, value, value,
+        state.enabled, theme);
+
+    if (state.intervals > 0) {
+        const int intervals = state.intervals;
+
+        if (intervals > 0 &&
+            intervals <= int(travel / 6)) {
+
+            for (int i = 0; i <= intervals; ++i) {
+                const double x =
+                    sliderHandle / 2 +
+                    travel * double(i) / intervals;
+
+                painter.drawRoundedRect(
+                    {x - .5, centreY + 12, 1, 3},
+                    {.5}, roles.secondary);
+            }
+        }
+    }
+
+    // Availability at zero, maximum light at full value.
+    paintSoftGlassValueHandle(
+        painter, handle, 7,
+        .15 + .85 * value,
+        state.enabled, theme);
+
+    // Recessed grip marks.
+    const double cx = handle.x + handle.width / 2;
+
+    for (double offset : {-3., 0., 3.}) {
+        painter.drawLine(
+            {cx + offset, centreY - 5},
+            {cx + offset, centreY + 5},
+            roles.engraved.withAlpha(.75),
+            1);
+    }
+
+    if (state.focused)
+        paintSoftGlassFocus(
+            painter, handle, 7, theme);
+}
+
+void paintCutefishProgressBar(
+    Painter& painter, const RectF& bounds,
+    const ProgressRenderState& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+    const double radius = std::min(bounds.width, bounds.height) / 2;
+
+    painter.fillRoundedRect(bounds, radius, theme.alternateBackground);
+    if (state.indeterminate) {
+        const double width = std::max(bounds.height, bounds.width / 3);
+        painter.fillRoundedRect({(bounds.width - width) * state.phase, 0, width, bounds.height}, radius,
+                                theme.highlight);
+    } else if (state.value > 0) {
+        // Never shorter than a dot, so a little progress still shows.
+        const double width = std::max(bounds.height, bounds.width * state.value);
+        painter.fillRoundedRect({0, 0, width, bounds.height}, radius, theme.highlight);
+    }
+}
+
+void paintSoftGlassProgressBar(
+    Painter& painter, const RectF& bounds,
+    const ProgressRenderState& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    if (state.indeterminate) {
+        // Unknown completion: a traveling light,
+        // not a fabricated completion percentage.
+        paintSoftGlassValueTrack(
+            painter, bounds, 1. / 3., .75,
+            state.enabled, theme,
+            theme.reduceMotion ? 1. / 3.
+                               : state.phase * 2. / 3.);
+    } else {
+        paintSoftGlassValueTrack(
+            painter, bounds, state.value, state.value,
+            state.enabled, theme);
+    }
+}
+
+void paintRotary(
+    Painter& painter, const RectF& bounds,
+    const RotaryRenderState& state,
+    const ColorProvider& colors,
+    bool softGlass)
+{
+    const auto& theme = colors.theme();
+
+    const auto roles = softGlassColors(
+        theme.palette.value_or(SoftGlassPalette::Boreal),
+        theme.darkMode);
+
+    const double side =
+        std::min(bounds.width, bounds.height);
+
+    if (side < 24.)
+        return;
+
+    const PointF center{
+        bounds.x + bounds.width / 2,
+        bounds.y + bounds.height / 2
+    };
+
+    const double radius = side / 2;
+
+    const RectF housing{
+        center.x - radius,
+        center.y - radius,
+        side, side
+    };
+
+    if (softGlass) {
+        paintSoftGlassMaterial(
+            painter, housing, radius,
+            SoftGlassMaterial::Inset, theme);
+    } else {
+        painter.fillRoundedRect(
+            housing, radius,
+            theme.alternateBackground);
+    }
+
+    const auto ring = housing.adjusted(5, 5, -5, -5);
+
+    // 264-degree physical travel, beginning at bottom left.
+    constexpr double startAngle = -138.;
+    constexpr double sweep = -264.;
+
+    Path track;
+    track.arcTo(ring, startAngle, sweep);
+
+    painter.strokePath(
+        track,
+        softGlass ? roles.border
+                  : theme.text.withAlpha(.20),
+        3.);
+
+    if (state.value > 0.) {
+        Path filled;
+
+        filled.arcTo(
+            ring, startAngle, sweep * state.value);
+
+        if (!softGlass) {
+            painter.strokePath(
+                filled,
+                state.enabled ? theme.highlight
+                            : theme.disabledText,
+                3.);
+        } else if (state.enabled) {
+            const auto light =
+                softGlassValueLight(state.value, theme);
+
+            if (!theme.reduceTransparency)
+                painter.strokePath(
+                    filled,
+                    light.withAlpha(.15 * state.value),
+                    6.);
+
+            painter.strokePath(filled, light, 3.);
+        } else {
+            painter.strokePath(
+                filled, roles.secondary, 3.);
+        }
+    }
+
+    const auto dial =
+        housing.adjusted(11, 11, -11, -11);
+
+    if (softGlass) {
+        paintSoftGlassValueHandle(
+            painter, dial, dial.width / 2,
+            .8 * state.value, state.enabled, theme);
+    } else {
+        painter.fillRoundedRect(
+            dial, dial.width / 2,
+            theme.secondBackground);
+
+        painter.strokeRoundedRect(
+            dial, dial.width / 2,
+            theme.text.withAlpha(.12));
+    }
+
+    const double angle =
+        (startAngle + sweep * state.value) *
+        std::numbers::pi / 180.;
+
+    const double inner = dial.width * .28;
+    const double outer = dial.width * .40;
+
+    const PointF from{
+        center.x + inner * std::cos(angle),
+        center.y - inner * std::sin(angle)
+    };
+
+    const PointF to{
+        center.x + outer * std::cos(angle),
+        center.y - outer * std::sin(angle)
+    };
+
+    Path marker;
+    marker.moveTo(from);
+    marker.lineTo(to);
+
+    painter.strokePath(
+        marker,
+        softGlass ? roles.engraved
+                  : (state.enabled ? theme.text
+                                 : theme.disabledText),
+        3.);
+
+    if (softGlass && state.enabled && state.value > 0.)
+        painter.strokePath(
+            marker,
+            softGlassValueLight(state.value, theme), 1.5);
+
+    if (state.focused) {
+        if (softGlass) {
+            paintSoftGlassFocus(
+                painter, housing, radius, theme);
+        } else {
+            painter.strokeRoundedRect(
+                housing, radius,
+                theme.highlight.withAlpha(.65));
+        }
+    }
+}
+
+void paintCutefishRotaryKnob(
+    Painter& painter, const RectF& bounds,
+    const RotaryRenderState& state,
+    const ColorProvider& colors)
+{
+    paintRotary(painter, bounds, state, colors, false);
+}
+
+void paintSoftGlassRotaryKnob(
+    Painter& painter, const RectF& bounds,
+    const RotaryRenderState& state,
+    const ColorProvider& colors)
+{
+    paintRotary(painter, bounds, state, colors, true);
+}
+
+double cutefishSliderHandleHeight(double)
+{
+    return 22.;
+}
+
+double softGlassSliderHandleHeight(double boundsHeight)
+{
+    return std::min(30., boundsHeight);
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
     paintCutefishCheckBox,
     paintCutefishRadioButton,
     paintCutefishSwitch,
-    cutefishCheckMark
+    cutefishCheckMark,
+    paintCutefishSlider,
+    paintCutefishProgressBar,
+    paintCutefishRotaryKnob,
+    cutefishSliderHandleHeight,
+    6.
 };
 
 const ControlRenderers softGlassRenderers{
@@ -316,7 +710,12 @@ const ControlRenderers softGlassRenderers{
     paintSoftGlassCheckBox,
     paintSoftGlassRadioButton,
     paintSoftGlassSwitch,
-    softGlassCheckMark
+    softGlassCheckMark,
+    paintSoftGlassSlider,
+    paintSoftGlassProgressBar,
+    paintSoftGlassRotaryKnob,
+    softGlassSliderHandleHeight,
+    16.
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -338,7 +737,16 @@ bool registerControlRenderers(
         !renderers.paintCheckBox &&
         !renderers.paintRadioButton &&
         !renderers.paintSwitch &&
-        !renderers.checkMarkStyle)
+        !renderers.checkMarkStyle &&
+        !renderers.paintSlider &&
+        !renderers.paintProgressBar &&
+        !renderers.paintRotaryKnob &&
+        !renderers.sliderHandleHeight &&
+        renderers.progressBarHeight == 0.)
+        return false;
+
+    if (!std::isfinite(renderers.progressBarHeight) ||
+        renderers.progressBarHeight < 0.)
         return false;
 
     const auto& fallback =
@@ -363,6 +771,21 @@ bool registerControlRenderers(
 
     if (!renderers.checkMarkStyle)
         renderers.checkMarkStyle = fallback.checkMarkStyle;
+
+    if (!renderers.paintSlider)
+        renderers.paintSlider = fallback.paintSlider;
+
+    if (!renderers.paintProgressBar)
+        renderers.paintProgressBar = fallback.paintProgressBar;
+
+    if (!renderers.paintRotaryKnob)
+        renderers.paintRotaryKnob = fallback.paintRotaryKnob;
+
+    if (!renderers.sliderHandleHeight)
+        renderers.sliderHandleHeight = fallback.sliderHandleHeight;
+
+    if (renderers.progressBarHeight == 0.)
+        renderers.progressBarHeight = fallback.progressBarHeight;
 
     registeredRenderers[index] = renderers;
     return true;

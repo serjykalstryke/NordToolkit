@@ -60,6 +60,44 @@ using CheckMarkStyleFunction = CheckMarkStyle (*)(
     bool enabled,
     const ColorProvider&);
 
+struct SliderRenderState
+{
+    double value;
+    bool enabled;
+    bool pressed;
+    bool focused;
+    int intervals;
+};
+
+struct ProgressRenderState
+{
+    double value;
+    double phase;
+    bool enabled;
+    bool indeterminate;
+};
+
+struct RotaryRenderState
+{
+    double value;
+    bool enabled;
+    bool focused;
+};
+
+using SliderPaintFunction = void (*)(
+    Painter&, const RectF&, const RectF&,
+    const SliderRenderState&, const ColorProvider&);
+
+using ProgressPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const ProgressRenderState&, const ColorProvider&);
+
+using RotaryPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const RotaryRenderState&, const ColorProvider&);
+
+using SliderHandleHeightFunction = double (*)(double);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -69,6 +107,11 @@ struct ControlRenderers
     TogglePaintFunction paintRadioButton = nullptr;
     SwitchPaintFunction paintSwitch = nullptr;
     CheckMarkStyleFunction checkMarkStyle = nullptr;
+    SliderPaintFunction paintSlider = nullptr;
+    ProgressPaintFunction paintProgressBar = nullptr;
+    RotaryPaintFunction paintRotaryKnob = nullptr;
+    SliderHandleHeightFunction sliderHandleHeight = nullptr;
+    double progressBarHeight = 0.;
 };
 
 // Register an independent renderer collection for a theme.

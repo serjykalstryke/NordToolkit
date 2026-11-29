@@ -11,6 +11,9 @@
 #include "ui/button.h"
 #include "ui/check_box.h"
 #include "ui/switch.h"
+#include "ui/slider.h"
+#include "ui/progress_bar.h"
+#include "ui/rotary_knob.h"
 #include "ui/layout.h"
 #include "ui/painter.h"
 #include "ui/window.h"
@@ -485,4 +488,101 @@ TEST_F(NordAppearanceTest, PartialToggleRendererRegistration)
     EXPECT_GT(checkCalls, 0);
     EXPECT_GT(radioCalls, 0);
     EXPECT_GT(switchCalls, 0);
+}
+
+
+TEST_F(NordAppearanceTest, ExternalValueRenderers)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    static int sliderCalls = 0;
+    static int progressCalls = 0;
+    static int rotaryCalls = 0;
+
+    sliderCalls = progressCalls = rotaryCalls = 0;
+
+    ControlRenderers external{};
+
+    external.paintSlider =
+        +[](Painter&, const RectF&, const RectF&,
+            const SliderRenderState& state,
+            const ColorProvider&) {
+            ++sliderCalls;
+            EXPECT_DOUBLE_EQ(state.value, .25);
+        };
+
+    external.paintProgressBar =
+        +[](Painter&, const RectF&,
+            const ProgressRenderState& state,
+            const ColorProvider&) {
+            ++progressCalls;
+            EXPECT_DOUBLE_EQ(state.value, .6);
+        };
+
+    external.paintRotaryKnob =
+        +[](Painter&, const RectF&,
+            const RotaryRenderState& state,
+            const ColorProvider&) {
+            ++rotaryCalls;
+            EXPECT_DOUBLE_EQ(state.value, .8);
+        };
+
+    external.progressBarHeight = 12.;
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    const auto& resolved = controlRenderersFor(theme);
+
+    EXPECT_EQ(resolved.paintButton, original.paintButton);
+    EXPECT_EQ(resolved.paintSwitch, original.paintSwitch);
+    EXPECT_EQ(
+        resolved.sliderHandleHeight,
+        original.sliderHandleHeight);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    Window window;
+    window.resize({320., 280.});
+
+    auto controls = std::make_unique<Column>();
+
+    auto* slider = controls->addChild<Slider>();
+    slider->setRange(0., 1.);
+    slider->setValue(.25);
+
+    auto* progress = controls->addChild<ProgressBar>();
+    progress->setValue(.6);
+
+    EXPECT_DOUBLE_EQ(progress->sizeHint().height, 12.);
+
+    controls->addChild<RotaryKnob>()->setValue(.8);
+
+    window.setContentView(std::move(controls));
+    window.show();
+
+    const auto image = window.grab();
+
+    EXPECT_GT(image.width(), 0);
+    EXPECT_GT(sliderCalls, 0);
+    EXPECT_GT(progressCalls, 0);
+    EXPECT_GT(rotaryCalls, 0);
 }
