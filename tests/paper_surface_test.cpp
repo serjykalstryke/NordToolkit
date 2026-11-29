@@ -143,3 +143,33 @@ TEST(PaperSurfaceTest, SimplifiedAppearance)
         image.pixel(80, 60),
         image.pixel(140, 100));
 }
+
+
+TEST(PaperSurfaceTest, CutefishInheritsThemeSurface)
+{
+    for (bool dark : {false, true}) {
+        auto theme = dark ? Theme::dark() : Theme::light();
+        theme.reduceTransparency = true;
+
+        const auto image = renderPaper({}, theme);
+
+        EXPECT_EQ(
+            image.pixel(110, 80),
+            theme.secondBackground);
+    }
+}
+
+TEST(PaperSurfaceTest, CutefishPreservesExplicitPaperColor)
+{
+    auto theme = Theme::light();
+    theme.reduceTransparency = true;
+
+    PaperStyle style;
+    style.color = Color::rgb(0xF8EEDD);
+
+    const auto image = renderPaper(style, theme);
+
+    EXPECT_EQ(
+        image.pixel(110, 80),
+        *style.color);
+}

@@ -39,6 +39,7 @@ void RotaryKnob::moveTo(double value)
 void RotaryKnob::paint(Painter& painter)
 {
     const auto& theme = Theme::current();
+    const bool softGlass = theme.palette.has_value();
 
     const auto roles = softGlassColors(
         theme.palette.value_or(SoftGlassPalette::Boreal),
@@ -64,9 +65,15 @@ void RotaryKnob::paint(Painter& painter)
         side, side
     };
 
-    paintSoftGlassMaterial(
-        painter, housing, radius,
-        SoftGlassMaterial::Inset, theme);
+    if (softGlass) {
+        paintSoftGlassMaterial(
+            painter, housing, radius,
+            SoftGlassMaterial::Inset, theme);
+    } else {
+        painter.fillRoundedRect(
+            housing, radius,
+            theme.alternateBackground);
+    }
 
     const auto ring = housing.adjusted(5, 5, -5, -5);
 
@@ -77,7 +84,11 @@ void RotaryKnob::paint(Painter& painter)
     Path track;
     track.arcTo(ring, startAngle, sweep);
 
-    painter.strokePath(track, roles.border, 3.);
+    painter.strokePath(
+        track,
+        softGlass ? roles.border
+                  : theme.text.withAlpha(.20),
+        3.);
 
     if (m_value > 0.) {
         Path filled;
@@ -85,7 +96,13 @@ void RotaryKnob::paint(Painter& painter)
         filled.arcTo(
             ring, startAngle, sweep * m_value);
 
-        if (isEnabled()) {
+        if (!softGlass) {
+            painter.strokePath(
+                filled,
+                isEnabled() ? theme.highlight
+                            : theme.disabledText,
+                3.);
+        } else if (isEnabled()) {
             const auto light =
                 softGlassValueLight(m_value, theme);
 
@@ -105,9 +122,19 @@ void RotaryKnob::paint(Painter& painter)
     const auto dial =
         housing.adjusted(11, 11, -11, -11);
 
-    paintSoftGlassValueHandle(
-        painter, dial, dial.width / 2,
-        .8 * m_value, isEnabled(), theme);
+    if (softGlass) {
+        paintSoftGlassValueHandle(
+            painter, dial, dial.width / 2,
+            .8 * m_value, isEnabled(), theme);
+    } else {
+        painter.fillRoundedRect(
+            dial, dial.width / 2,
+            theme.secondBackground);
+
+        painter.strokeRoundedRect(
+            dial, dial.width / 2,
+            theme.text.withAlpha(.12));
+    }
 
     const double angle =
         (startAngle + sweep * m_value) *
@@ -130,16 +157,28 @@ void RotaryKnob::paint(Painter& painter)
     marker.moveTo(from);
     marker.lineTo(to);
 
-    painter.strokePath(marker, roles.engraved, 3.);
+    painter.strokePath(
+        marker,
+        softGlass ? roles.engraved
+                  : (isEnabled() ? theme.text
+                                 : theme.disabledText),
+        3.);
 
-    if (isEnabled() && m_value > 0.)
+    if (softGlass && isEnabled() && m_value > 0.)
         painter.strokePath(
             marker,
             softGlassValueLight(m_value, theme), 1.5);
 
-    if (hasVisibleFocus())
-        paintSoftGlassFocus(
-            painter, housing, radius, theme);
+    if (hasVisibleFocus()) {
+        if (softGlass) {
+            paintSoftGlassFocus(
+                painter, housing, radius, theme);
+        } else {
+            painter.strokeRoundedRect(
+                housing, radius,
+                theme.highlight.withAlpha(.65));
+        }
+    }
 }
 
 void RotaryKnob::pointerPress(const PointerEvent& event)

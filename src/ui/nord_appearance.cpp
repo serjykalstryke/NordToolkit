@@ -43,8 +43,15 @@ Theme loadNordAppearance(const std::string& path)
     const bool dark =
         settings.stringValue("Mode", "Light") == "Dark";
 
-    auto theme = softGlassTheme(
-        Theme::light(), palette, dark);
+    auto theme = dark ? Theme::dark() : Theme::light();
+
+    if (name == "Cutefish") {
+        // Retain the original Cutefish renderer and system typeface.
+        theme.palette.reset();
+        theme.fontFamily.clear();
+    } else {
+        theme = softGlassTheme(theme, palette, dark);
+    }
 
     theme.fontFamily =
         settings.stringValue("FontFamily", theme.fontFamily);

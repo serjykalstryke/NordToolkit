@@ -150,12 +150,15 @@ void paintPaperSurface(
     if (rect.width < 2. || rect.height < 2.)
         return;
 
-    const auto roles = softGlassColors(
-        theme.palette.value_or(
-            SoftGlassPalette::Boreal),
-        theme.darkMode);
+    const auto paper = theme.palette
+        ? softGlassColors(*theme.palette, theme.darkMode).paper
+        : theme.secondBackground;
 
-    Color base = style.color.value_or(roles.paper);
+    const auto border = theme.palette
+        ? softGlassColors(*theme.palette, theme.darkMode).border
+        : theme.text.withAlpha(.20);
+
+    Color base = style.color.value_or(paper);
 
     base.a = 255;
 
@@ -172,7 +175,7 @@ void paintPaperSurface(
 
         if (style.edge) {
             p.strokeRoundedRect(
-                rect, radius, roles.border);
+                rect, radius, border);
         }
 
         return;

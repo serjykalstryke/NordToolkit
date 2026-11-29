@@ -456,35 +456,37 @@ Gallery::Gallery(Window& window)
     page->setSpacing(14);
 
 
-    heading(page, "SoftGlass Material Laboratory");
+    if (Theme::current().palette) {
+        heading(page, "SoftGlass Material Laboratory");
 
-    auto* materials = page->addChild<MaterialHousing>();
-    materials->setMargins(Margins::all(16));
-    materials->setSpacing(16);
+        auto* materials = page->addChild<MaterialHousing>();
+        materials->setMargins(Margins::all(16));
+        materials->setSpacing(16);
 
-    const auto sample = [&](const char* name,
-                            SoftGlassMaterial material,
-                            bool focused = false) {
-        Column* column = materials->addChild<Column>();
-        column->setSpacing(6);
-        auto* tile =
-            column->addChild<MaterialSample>(
-                material, focused);
+        const auto sample = [&](const char* name,
+                                SoftGlassMaterial material,
+                                bool focused = false) {
+            Column* column = materials->addChild<Column>();
+            column->setSpacing(6);
+            auto* tile =
+                column->addChild<MaterialSample>(
+                    material, focused);
 
-        tile->setLayoutHints({.fillWidth = true});
+            tile->setLayoutHints({.fillWidth = true});
 
-        auto* label = column->addChild<Label>(name);
-        label->setLayoutHints({.fillWidth = true});
-        label->setTextAlignment(
-            Label::TextAlignment::Center);
-    };
+            auto* label = column->addChild<Label>(name);
+            label->setLayoutHints({.fillWidth = true});
+            label->setTextAlignment(
+                Label::TextAlignment::Center);
+        };
 
-    sample("Resting", SoftGlassMaterial::Resin);
-    sample("Hover", SoftGlassMaterial::Hovered);
-    sample("Pressed", SoftGlassMaterial::Pressed);
-    sample("Engaged", SoftGlassMaterial::Engaged);
-    sample("Disabled", SoftGlassMaterial::Disabled);
-    sample("Focus", SoftGlassMaterial::Resin, true);
+        sample("Resting", SoftGlassMaterial::Resin);
+        sample("Hover", SoftGlassMaterial::Hovered);
+        sample("Pressed", SoftGlassMaterial::Pressed);
+        sample("Engaged", SoftGlassMaterial::Engaged);
+        sample("Disabled", SoftGlassMaterial::Disabled);
+        sample("Focus", SoftGlassMaterial::Resin, true);
+    }
 
     heading(page, "Buttons");
     Row* buttons = row(page);
@@ -957,8 +959,7 @@ int main(int argc, char** argv)
     Application application(argc, argv);
     double quitAfter = 0;
     auto theme = loadNordAppearance();
-    auto palette = theme.palette.value_or(
-        SoftGlassPalette::Boreal);
+    auto palette = theme.palette;
     bool dark = theme.darkMode;
 
     for (const auto& argument : application.arguments()) {
@@ -968,6 +969,8 @@ int main(int argc, char** argv)
             dark = true;
         else if (argument == "--light")
             dark = false;
+        else if (argument == "--palette=cutefish")
+            palette.reset();
         else if (argument == "--palette=boreal")
             palette = SoftGlassPalette::Boreal;
         else if (argument == "--palette=arctic")
@@ -976,7 +979,30 @@ int main(int argc, char** argv)
             palette = SoftGlassPalette::Tundra;
     }
 
-    Theme::setCurrent(softGlassTheme(theme, palette, dark));
+    if (palette) {
+        if (!theme.palette && theme.fontFamily.empty())
+            theme.fontFamily = Theme::light().fontFamily;
+
+        Theme::setCurrent(softGlassTheme(theme, *palette, dark));
+    } else {
+        const auto colors = dark ? Theme::dark() : Theme::light();
+
+        if (theme.palette &&
+            theme.fontFamily == Theme::light().fontFamily)
+            theme.fontFamily.clear();
+
+        theme.palette.reset();
+        theme.highlight = colors.highlight;
+        theme.highlightedText = colors.highlightedText;
+        theme.darkMode = dark;
+        theme.background = colors.background;
+        theme.secondBackground = colors.secondBackground;
+        theme.alternateBackground = colors.alternateBackground;
+        theme.text = colors.text;
+        theme.disabledText = colors.disabledText;
+
+        Theme::setCurrent(theme);
+    }
 
     Window window;
     window.setTitle("Nord Toolkit Gallery");

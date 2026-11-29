@@ -151,3 +151,44 @@ TEST_F(NordAppearanceTest, TypographyOverridesAreRespected)
     EXPECT_EQ(theme.fontFamily, "Liberation Sans");
     EXPECT_DOUBLE_EQ(theme.fontPointSize, 14.);
 }
+
+
+TEST_F(NordAppearanceTest, CutefishUsesOriginalRenderer)
+{
+    for (const bool dark : {false, true}) {
+        {
+            nord::base::Settings settings(config());
+            settings.setValue("Palette", "Cutefish");
+            settings.setValue("Mode", dark ? "Dark" : "Light");
+            ASSERT_TRUE(settings.sync());
+        }
+
+        const auto theme = loadNordAppearance(config());
+        const auto original = dark ? Theme::dark() : Theme::light();
+
+        EXPECT_FALSE(theme.palette.has_value());
+        EXPECT_EQ(theme.darkMode, dark);
+        EXPECT_EQ(theme.background, original.background);
+        EXPECT_EQ(theme.secondBackground, original.secondBackground);
+        EXPECT_EQ(theme.alternateBackground, original.alternateBackground);
+        EXPECT_EQ(theme.text, original.text);
+        EXPECT_EQ(theme.highlight, original.highlight);
+        EXPECT_TRUE(theme.fontFamily.empty());
+        EXPECT_EQ(theme.iconTheme, "Cutefish");
+    }
+}
+
+TEST_F(NordAppearanceTest, CutefishRespectsFontOverride)
+{
+    {
+        nord::base::Settings settings(config());
+        settings.setValue("Palette", "Cutefish");
+        settings.setValue("FontFamily", "Liberation Sans");
+        ASSERT_TRUE(settings.sync());
+    }
+
+    const auto theme = loadNordAppearance(config());
+
+    EXPECT_FALSE(theme.palette.has_value());
+    EXPECT_EQ(theme.fontFamily, "Liberation Sans");
+}

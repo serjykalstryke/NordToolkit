@@ -206,8 +206,14 @@ void DialogButton::layout()
     m_label->setRecessed(
         theme.palette.has_value());
 
-    if (!theme.palette)
+    if (!theme.palette) {
+        m_label->setColor(
+            m_primary
+                ? std::optional<ColorRecipe>(
+                    ColorId::DialogButtonProminentText)
+                : std::nullopt);
         return;
+    }
 
     const auto roles = softGlassColors(
         *theme.palette, theme.darkMode);
