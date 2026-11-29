@@ -192,3 +192,71 @@ TEST_F(NordAppearanceTest, CutefishRespectsFontOverride)
     EXPECT_FALSE(theme.palette.has_value());
     EXPECT_EQ(theme.fontFamily, "Liberation Sans");
 }
+
+
+TEST_F(NordAppearanceTest, BuiltinThemeRegistry)
+{
+    EXPECT_EQ(builtinThemes().size(), 4u);
+
+    for (const auto& definition : builtinThemes()) {
+        EXPECT_EQ(
+            findBuiltinTheme(definition.name),
+            definition.id);
+
+        EXPECT_EQ(
+            findBuiltinTheme(definition.key),
+            definition.id);
+
+        for (bool dark : {false, true}) {
+            const auto theme =
+                makeBuiltinTheme(definition.id, dark);
+
+            EXPECT_EQ(builtinThemeId(theme), definition.id);
+            EXPECT_EQ(theme.palette, definition.palette);
+            EXPECT_EQ(theme.darkMode, dark);
+        }
+    }
+
+    EXPECT_FALSE(findBuiltinTheme("Unknown").has_value());
+}
+
+TEST_F(NordAppearanceTest, ThemeSwitchPreservesPreferences)
+{
+    auto theme = makeBuiltinTheme(
+        BuiltinThemeId::Boreal, false);
+
+    theme.fontFamily = "Liberation Sans";
+    theme.fontPointSize = 14.;
+    theme.reduceMotion = true;
+    theme.reduceTransparency = true;
+
+    for (const auto& definition : builtinThemes()) {
+        theme = applyBuiltinTheme(
+            theme, definition.id, true);
+
+        EXPECT_EQ(builtinThemeId(theme), definition.id);
+        EXPECT_EQ(theme.fontFamily, "Liberation Sans");
+        EXPECT_DOUBLE_EQ(theme.fontPointSize, 14.);
+        EXPECT_TRUE(theme.reduceMotion);
+        EXPECT_TRUE(theme.reduceTransparency);
+        EXPECT_TRUE(theme.darkMode);
+    }
+}
+
+TEST_F(NordAppearanceTest, ThemeSwitchUsesDefaultTypefaces)
+{
+    auto theme = makeBuiltinTheme(
+        BuiltinThemeId::Cutefish, false);
+
+    EXPECT_TRUE(theme.fontFamily.empty());
+
+    theme = applyBuiltinTheme(
+        theme, BuiltinThemeId::Boreal, false);
+
+    EXPECT_EQ(theme.fontFamily, "Lora");
+
+    theme = applyBuiltinTheme(
+        theme, BuiltinThemeId::Cutefish, true);
+
+    EXPECT_TRUE(theme.fontFamily.empty());
+}

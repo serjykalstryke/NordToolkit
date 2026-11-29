@@ -4,6 +4,8 @@
 #pragma once
 
 #include <cstdint>
+#include <array>
+#include <string_view>
 #include <string>
 #include <optional>
 
@@ -18,6 +20,21 @@ enum class SoftGlassPalette {
     Boreal,
     Arctic,
     Tundra
+};
+
+enum class BuiltinThemeId {
+    Cutefish,
+    Boreal,
+    Arctic,
+    Tundra
+};
+
+struct BuiltinThemeDefinition
+{
+    BuiltinThemeId id;
+    std::string_view name;
+    std::string_view key;
+    std::optional<SoftGlassPalette> palette;
 };
 
 struct Theme
@@ -86,6 +103,19 @@ struct Theme
 private:
     static void refreshEffectiveTheme();
 };
+
+// Built-in theme registration and selection.
+const std::array<BuiltinThemeDefinition, 4>& builtinThemes();
+
+std::optional<BuiltinThemeId>
+findBuiltinTheme(std::string_view name);
+
+BuiltinThemeId builtinThemeId(const Theme& theme);
+
+Theme makeBuiltinTheme(BuiltinThemeId id, bool dark);
+
+Theme applyBuiltinTheme(
+    Theme base, BuiltinThemeId id, bool dark);
 
 namespace accent {
 inline constexpr Color blue = Color::rgb(0x3385FF);

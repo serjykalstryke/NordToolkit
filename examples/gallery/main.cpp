@@ -965,7 +965,7 @@ int main(int argc, char** argv)
             : Application::Platform::Headless);
     double quitAfter = 0;
     auto theme = loadNordAppearance();
-    auto palette = theme.palette;
+    auto selectedTheme = builtinThemeId(theme);
     bool dark = theme.darkMode;
 
     for (const auto& argument : application.arguments()) {
@@ -975,40 +975,15 @@ int main(int argc, char** argv)
             dark = true;
         else if (argument == "--light")
             dark = false;
-        else if (argument == "--palette=cutefish")
-            palette.reset();
-        else if (argument == "--palette=boreal")
-            palette = SoftGlassPalette::Boreal;
-        else if (argument == "--palette=arctic")
-            palette = SoftGlassPalette::Arctic;
-        else if (argument == "--palette=tundra")
-            palette = SoftGlassPalette::Tundra;
+        else if (argument.starts_with("--palette=")) {
+            if (const auto id =
+                findBuiltinTheme(argument.substr(10)))
+                selectedTheme = *id;
+        }
     }
 
-    if (palette) {
-        if (!theme.palette && theme.fontFamily.empty())
-            theme.fontFamily = Theme::light().fontFamily;
-
-        Theme::setCurrent(softGlassTheme(theme, *palette, dark));
-    } else {
-        const auto colors = dark ? Theme::dark() : Theme::light();
-
-        if (theme.palette &&
-            theme.fontFamily == Theme::light().fontFamily)
-            theme.fontFamily.clear();
-
-        theme.palette.reset();
-        theme.highlight = colors.highlight;
-        theme.highlightedText = colors.highlightedText;
-        theme.darkMode = dark;
-        theme.background = colors.background;
-        theme.secondBackground = colors.secondBackground;
-        theme.alternateBackground = colors.alternateBackground;
-        theme.text = colors.text;
-        theme.disabledText = colors.disabledText;
-
-        Theme::setCurrent(theme);
-    }
+    Theme::setCurrent(
+        applyBuiltinTheme(theme, selectedTheme, dark));
 
     if (!captureDirectory.empty())
         return capture(captureDirectory);

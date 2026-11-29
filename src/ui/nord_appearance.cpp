@@ -31,27 +31,16 @@ Theme loadNordAppearance(const std::string& path)
 {
     const base::Settings settings(path);
 
-    const auto name = settings.stringValue("Palette", "Boreal");
+    const auto name =
+        settings.stringValue("Palette", "Boreal");
 
-    auto palette = SoftGlassPalette::Boreal;
-
-    if (name == "Arctic")
-        palette = SoftGlassPalette::Arctic;
-    else if (name == "Tundra")
-        palette = SoftGlassPalette::Tundra;
+    const auto id = findBuiltinTheme(name).value_or(
+        BuiltinThemeId::Boreal);
 
     const bool dark =
         settings.stringValue("Mode", "Light") == "Dark";
 
-    auto theme = dark ? Theme::dark() : Theme::light();
-
-    if (name == "Cutefish") {
-        // Retain the original Cutefish renderer and system typeface.
-        theme.palette.reset();
-        theme.fontFamily.clear();
-    } else {
-        theme = softGlassTheme(theme, palette, dark);
-    }
+    auto theme = makeBuiltinTheme(id, dark);
 
     theme.fontFamily =
         settings.stringValue("FontFamily", theme.fontFamily);
