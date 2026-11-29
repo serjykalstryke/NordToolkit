@@ -824,6 +824,151 @@ void paintSoftGlassInputSelection(
         canvas, bounds, scale, pigment, colors.theme());
 }
 
+void paintCutefishSegmented(
+    Painter& painter, const RectF& bounds,
+    const SegmentedRenderState& state,
+    std::span<const SegmentRenderItem> items,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    const auto corners = theme.continuousCorners
+        ? Corners::Continuous
+        : Corners::Circular;
+
+    constexpr double inset = 2.;
+
+    const Color plate =
+        colors.get(ColorId::SegmentedControlPlate);
+
+    const double tabRadius = theme.smallRadius + 2;
+
+    if (!state.tabs) {
+        painter.drawRoundedRect(
+            bounds, {bounds.height / 2},
+            state.trackColor.value_or(
+                colors.get(ColorId::SegmentedControlTrack)));
+    } else {
+        painter.drawRoundedRect(
+            bounds, {tabRadius, 0, corners},
+            colors.get(ColorId::SegmentedTabBackground));
+    }
+
+    const auto selected = std::find_if(
+        items.begin(), items.end(),
+        [](const SegmentRenderItem& item) {
+            return item.selected;
+        });
+
+    if (selected == items.end())
+        return;
+
+    const RectF item = selected->bounds;
+
+    if (!state.tabs) {
+        const RectF highlight =
+            item.adjusted(inset, inset, -inset, -inset);
+
+        painter.drawShadow(
+            highlight, highlight.height / 2, 1.2,
+            colors.get(ColorId::SegmentedControlPlateShadow),
+            {0, 1});
+
+        painter.drawSmoothRectangle(
+            highlight, highlight.height / 2, plate);
+    } else {
+        const Color shadow =
+            colors.get(ColorId::SegmentedTabPlateShadow);
+
+        if (shadow.a > 0)
+            painter.drawShadow(
+                item.adjusted(inset, inset, -inset, -inset),
+                theme.smallRadius, .9, shadow);
+
+        painter.drawRoundedRect(
+            item.adjusted(inset, inset, -inset, -inset),
+            {tabRadius, inset, corners}, plate);
+    }
+}
+
+void paintSoftGlassSegmented(
+    Painter& painter, const RectF& bounds,
+    const SegmentedRenderState& state,
+    std::span<const SegmentRenderItem> items,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+    const double radius = theme.mediumRadius;
+
+    paintSoftGlassMaterial(
+        painter, bounds, radius,
+        SoftGlassMaterial::Toolbar, theme);
+
+    if (state.trackColor)
+        painter.fillRoundedRect(
+            bounds, radius, *state.trackColor);
+
+    for (const auto& item : items) {
+        const auto rect =
+            item.bounds.adjusted(2, 2, -2, -2);
+
+        auto material = SoftGlassMaterial::Resin;
+
+        if (!state.enabled)
+            material = SoftGlassMaterial::Disabled;
+        else if (item.pressed)
+            material = SoftGlassMaterial::Pressed;
+        else if (item.selected)
+            material = SoftGlassMaterial::Engaged;
+        else if (item.hovered)
+            material = SoftGlassMaterial::Hovered;
+
+        paintSoftGlassMaterial(
+            painter, rect, radius, material, theme,
+            SoftGlassProfile::Compact);
+
+        if (!state.enabled && item.selected)
+            painter.strokeRoundedRect(
+                rect, radius,
+                theme.disabledText.withAlpha(.65));
+
+        if (state.enabled && item.focused)
+            paintSoftGlassFocus(
+                painter, rect, radius, theme);
+    }
+}
+
+SegmentLabelStyle cutefishSegmentLabel(
+    const SegmentLabelState& state,
+    const ColorProvider&)
+{
+    if (!state.enabled)
+        return {ColorId::DisabledText, false};
+
+    if (state.pressed && state.pressShown)
+        return {ColorId::SegmentedControlTextPressed, false};
+
+    return {std::nullopt, false};
+}
+
+SegmentLabelStyle softGlassSegmentLabel(
+    const SegmentLabelState& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    if (!state.enabled)
+        return {theme.disabledText, true};
+
+    if (state.pressed || state.selected)
+        return {roles.engraved, true};
+
+    return {std::nullopt, true};
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -838,7 +983,9 @@ const ControlRenderers cutefishRenderers{
     6.,
     paintCutefishInput,
     cutefishInputTextStyle,
-    paintCutefishSelection
+    paintCutefishSelection,
+    paintCutefishSegmented,
+    cutefishSegmentLabel
 };
 
 const ControlRenderers softGlassRenderers{
@@ -855,7 +1002,9 @@ const ControlRenderers softGlassRenderers{
     16.,
     paintSoftGlassInput,
     softGlassInputTextStyle,
-    paintSoftGlassInputSelection
+    paintSoftGlassInputSelection,
+    paintSoftGlassSegmented,
+    softGlassSegmentLabel
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -885,7 +1034,9 @@ bool registerControlRenderers(
         renderers.progressBarHeight == 0. &&
         !renderers.paintInput &&
         !renderers.inputTextStyle &&
-        !renderers.paintSelection)
+        !renderers.paintSelection &&
+        !renderers.paintSegmented &&
+        !renderers.segmentLabelStyle)
         return false;
 
     if (!std::isfinite(renderers.progressBarHeight) ||
@@ -938,6 +1089,12 @@ bool registerControlRenderers(
 
     if (!renderers.paintSelection)
         renderers.paintSelection = fallback.paintSelection;
+
+    if (!renderers.paintSegmented)
+        renderers.paintSegmented = fallback.paintSegmented;
+
+    if (!renderers.segmentLabelStyle)
+        renderers.segmentLabelStyle = fallback.segmentLabelStyle;
 
     registeredRenderers[index] = renderers;
     return true;

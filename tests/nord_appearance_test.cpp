@@ -17,6 +17,7 @@
 #include "ui/text_field.h"
 #include "ui/search_field.h"
 #include "ui/combo_box.h"
+#include "ui/segmented_control.h"
 #include "ui/layout.h"
 #include "ui/painter.h"
 #include "ui/window.h"
@@ -678,4 +679,103 @@ TEST_F(NordAppearanceTest, ExternalInputRenderers)
     EXPECT_GT(textCalls, 0);
     EXPECT_GT(searchCalls, 0);
     EXPECT_GT(comboCalls, 0);
+}
+
+
+TEST_F(NordAppearanceTest, ExternalSegmentedRenderers)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    static int segmentedCalls = 0;
+    static int tabCalls = 0;
+    static int labelCalls = 0;
+
+    segmentedCalls = tabCalls = labelCalls = 0;
+
+    ControlRenderers external{};
+
+    external.paintSegmented =
+        +[](Painter& painter, const RectF& bounds,
+            const SegmentedRenderState& state,
+            std::span<const SegmentRenderItem> items,
+            const ColorProvider&) {
+
+            if (state.tabs)
+                ++tabCalls;
+            else
+                ++segmentedCalls;
+
+            ASSERT_EQ(items.size(), 2u);
+            EXPECT_FALSE(items[0].selected);
+            EXPECT_TRUE(items[1].selected);
+
+            painter.fillRoundedRect(
+                bounds, 4., Color::rgb(0x7755AA));
+        };
+
+    external.segmentLabelStyle =
+        +[](const SegmentLabelState& state,
+            const ColorProvider&) -> SegmentLabelStyle {
+
+            ++labelCalls;
+
+            return {
+                state.selected
+                    ? Color::rgb(0xFFFFFF)
+                    : Color::rgb(0xBBBBBB),
+                false
+            };
+        };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintInput,
+        original.paintInput);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    Window window;
+    window.resize({320., 240.});
+
+    auto controls = std::make_unique<Column>();
+
+    auto* segments = controls->addChild<SegmentedControl>(
+        std::vector<std::string>{"First", "Second"});
+
+    segments->setCurrentIndex(1);
+
+    auto* tabs = controls->addChild<TabBar>(
+        std::vector<std::string>{"First", "Second"});
+
+    tabs->setCurrentIndex(1);
+
+    window.setContentView(std::move(controls));
+    window.show();
+
+    const auto image = window.grab();
+
+    EXPECT_GT(image.width(), 0);
+    EXPECT_GT(segmentedCalls, 0);
+    EXPECT_GT(tabCalls, 0);
+    EXPECT_GT(labelCalls, 0);
 }

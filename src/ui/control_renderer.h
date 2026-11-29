@@ -5,6 +5,9 @@
 #include "ui/geometry.h"
 
 #include <optional>
+#include <span>
+
+#include "ui/color_mixer.h"
 
 class SkCanvas;
 struct SkRect;
@@ -140,6 +143,46 @@ using SelectionPaintFunction = void (*)(
     SkCanvas&, const SkRect&, double,
     Color, const ColorProvider&);
 
+struct SegmentRenderItem
+{
+    RectF bounds;
+    bool selected;
+    bool hovered;
+    bool pressed;
+    bool focused;
+};
+
+struct SegmentedRenderState
+{
+    bool enabled;
+    bool tabs;
+    std::optional<Color> trackColor;
+};
+
+struct SegmentLabelState
+{
+    bool enabled;
+    bool selected;
+    bool pressed;
+    bool pressShown;
+};
+
+struct SegmentLabelStyle
+{
+    std::optional<ColorRecipe> color;
+    bool recessed;
+};
+
+using SegmentedPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const SegmentedRenderState&,
+    std::span<const SegmentRenderItem>,
+    const ColorProvider&);
+
+using SegmentLabelStyleFunction = SegmentLabelStyle (*)(
+    const SegmentLabelState&,
+    const ColorProvider&);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -157,6 +200,8 @@ struct ControlRenderers
     InputPaintFunction paintInput = nullptr;
     InputTextStyleFunction inputTextStyle = nullptr;
     SelectionPaintFunction paintSelection = nullptr;
+    SegmentedPaintFunction paintSegmented = nullptr;
+    SegmentLabelStyleFunction segmentLabelStyle = nullptr;
 };
 
 // Register an independent renderer collection for a theme.

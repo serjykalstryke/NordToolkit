@@ -14,8 +14,7 @@
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
-#include "ui/softglass_material.h"
-#include "ui/softglass_palette.h"
+#include "ui/control_renderer.h"
 
 namespace nord::ui {
 
@@ -24,7 +23,6 @@ namespace nord::ui {
 static constexpr double kSegmentedHeight = 32;
 static constexpr double kTabHeight = 38;
 static constexpr double kSegmentedPadding = 2;
-static constexpr double kPlateInset = 2;
 static constexpr std::chrono::milliseconds kPressDelay{50};
 
 class SegmentedControl::Segment : public View
@@ -38,7 +36,6 @@ public:
         m_label->setFadesWhenDisabled(false);
         m_label->setTextAlignment(Label::TextAlignment::Center);
         m_label->setVerticallyCentered(true);
-        m_label->setRecessed(true);
         setTracksHover(true);
     }
 
@@ -195,90 +192,36 @@ void SegmentedControl::layout()
     for (size_t i = 0; i < m_segments.size(); ++i)
         m_segments[i]->setGeometry(itemRect(i));
 
-    if (Theme::current().palette)
-        updateColors();
+    updateColors();
 }
 
 void SegmentedControl::paint(Painter& painter)
 {
-    const Theme& theme = Theme::current();
-    const RectF bounds = localRect();
+    const auto& colors = ColorProvider::current();
 
-    if (theme.palette) {
-        const double radius = theme.mediumRadius;
+    const SegmentedRenderState state{
+        .enabled = isEnabled(),
+        .tabs = m_style == Style::Tabs,
+        .trackColor = m_trackColor
+            ? std::optional<Color>(m_trackColor->resolve())
+            : std::nullopt
+    };
 
-        paintSoftGlassMaterial(
-            painter, bounds, radius,
-            SoftGlassMaterial::Toolbar, theme);
+    std::vector<SegmentRenderItem> items;
+    items.reserve(m_segments.size());
 
-        if (m_trackColor)
-            painter.fillRoundedRect(
-                bounds, radius, m_trackColor->resolve());
-
-        for (size_t i = 0; i < m_segments.size(); ++i) {
-            const auto rect = itemRect(i).adjusted(
-                2, 2, -2, -2);
-
-            const bool selected = int(i) == m_current;
-
-            auto material = SoftGlassMaterial::Resin;
-
-            if (!isEnabled())
-                material = SoftGlassMaterial::Disabled;
-            else if (int(i) == m_pressed)
-                material = SoftGlassMaterial::Pressed;
-            else if (selected)
-                material = SoftGlassMaterial::Engaged;
-            else if (m_segments[i]->isHovered())
-                material = SoftGlassMaterial::Hovered;
-
-            paintSoftGlassMaterial(
-                painter, rect, radius, material, theme,
-                SoftGlassProfile::Compact);
-
-            // Retain the selected-state indication
-            // without illuminating disabled resin.
-            if (!isEnabled() && selected)
-                painter.strokeRoundedRect(
-                    rect, radius,
-                    theme.disabledText.withAlpha(.65));
-
-            if (isEnabled() &&
-                m_segments[i]->hasVisibleFocus())
-                paintSoftGlassFocus(
-                    painter, rect, radius, theme);
-        }
-
-        return;
+    for (size_t i = 0; i < m_segments.size(); ++i) {
+        items.push_back({
+            .bounds = itemRect(i),
+            .selected = int(i) == m_current,
+            .hovered = m_segments[i]->isHovered(),
+            .pressed = int(i) == m_pressed,
+            .focused = m_segments[i]->hasVisibleFocus()
+        });
     }
 
-    const Color plate = color(ColorId::SegmentedControlPlate);
-    const double tabRadius = theme.smallRadius + 2;
-    if (m_style == Style::Segmented) {
-        painter.drawRoundedRect(bounds, {bounds.height / 2},
-                                m_trackColor ? m_trackColor->resolve() : color(ColorId::SegmentedControlTrack));
-    } else {
-        painter.drawRoundedRect(bounds, {tabRadius, 0, themeCorners()}, color(ColorId::SegmentedTabBackground));
-    }
-    if (m_current < 0 || m_current >= int(m_segments.size()))
-        return;
-
-    const RectF item = itemRect(size_t(m_current));
-    if (m_style == Style::Segmented) {
-        // A plain rectangle with a drop shadow: Gaussian deviation (radius + 1) / 3.33.
-        const RectF highlight = item.adjusted(kPlateInset, kPlateInset, -kPlateInset, -kPlateInset);
-        painter.drawShadow(highlight, highlight.height / 2, 1.2, color(ColorId::SegmentedControlPlateShadow),
-                           {0, 1});
-        painter.drawSmoothRectangle(highlight, highlight.height / 2, plate);
-    } else {
-        // Concentric with the bar through the inset.
-        const Color shadow = color(ColorId::SegmentedTabPlateShadow);
-        if (shadow.a > 0)
-            painter.drawShadow(item.adjusted(kPlateInset, kPlateInset, -kPlateInset, -kPlateInset), theme.smallRadius,
-                               0.9, shadow);
-        painter.drawRoundedRect(item.adjusted(kPlateInset, kPlateInset, -kPlateInset, -kPlateInset),
-                                {tabRadius, kPlateInset, themeCorners()}, plate);
-    }
+    controlRenderersFor(colors.theme()).paintSegmented(
+        painter, localRect(), state, items, colors);
 }
 
 void SegmentedControl::enabledChanged()
@@ -289,32 +232,25 @@ void SegmentedControl::enabledChanged()
 
 void SegmentedControl::updateColors()
 {
+    const auto& colors = ColorProvider::current();
+    const auto& renderers =
+        controlRenderersFor(colors.theme());
+
     for (size_t i = 0; i < m_segments.size(); ++i) {
-        // The disabled text colour, half the text colour while pressed.
-        Label* label = m_segments[i]->label();
-        const auto& theme = Theme::current();
+        const SegmentLabelState state{
+            .enabled = isEnabled(),
+            .selected = int(i) == m_current,
+            .pressed = int(i) == m_pressed,
+            .pressShown = m_pressShown
+        };
 
-        if (theme.palette) {
-            const auto roles = softGlassColors(
-                *theme.palette, theme.darkMode);
+        const auto style =
+            renderers.segmentLabelStyle(state, colors);
 
-            if (!isEnabled())
-                label->setColor(theme.disabledText);
-            else if (int(i) == m_pressed ||
-                     int(i) == m_current)
-                label->setColor(roles.engraved);
-            else
-                label->setColor(std::nullopt);
+        auto* label = m_segments[i]->label();
 
-            continue;
-        }
-
-        if (!isEnabled())
-            label->setColor(ColorId::DisabledText);
-        else if (int(i) == m_pressed && m_pressShown)
-            label->setColor(ColorId::SegmentedControlTextPressed);
-        else
-            label->setColor(std::nullopt);
+        label->setColor(style.color);
+        label->setRecessed(style.recessed);
     }
 }
 
