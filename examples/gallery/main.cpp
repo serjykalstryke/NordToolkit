@@ -30,6 +30,7 @@
 #include "ui/text_area.h"
 #include "ui/text_field.h"
 #include "ui/theme.h"
+#include "ui/color_provider.h"
 #include "ui/nord_appearance.h"
 #include "ui/softglass_palette.h"
 #include "ui/softglass_material.h"
@@ -918,9 +919,15 @@ double Gallery::contentHeight(double width) const
 static int capture(const std::string& directory)
 {
     constexpr double width = 760;
-    const Theme light = Theme::current();
+    const Theme original = Theme::current();
+    const Theme light = ColorProvider::forMode(false).theme();
+    const Theme dark = ColorProvider::forMode(true).theme();
+
     int failures = 0;
-    for (const auto& [name, theme] : {std::pair{"light", light}, std::pair{"dark", Theme::dark()}}) {
+    for (const auto& [name, theme] : {
+        std::pair{"light", light},
+        std::pair{"dark", dark}
+    }) {
         Theme::setCurrent(theme);
         for (const double scale : {1.0, 1.25, 1.5, 2.0}) {
             Window window;
@@ -939,7 +946,7 @@ static int capture(const std::string& directory)
             }
         }
     }
-    Theme::setCurrent(light);
+    Theme::setCurrent(original);
     return failures ? 1 : 0;
 }
 
@@ -951,12 +958,11 @@ int main(int argc, char** argv)
         if (argument.starts_with("--capture="))
             captureDirectory = argument.substr(10);
     }
-    if (!captureDirectory.empty()) {
-        Application application(argc, argv, Application::Platform::Headless);
-        return capture(captureDirectory);
-    }
-
-    Application application(argc, argv);
+    Application application(
+        argc, argv,
+        captureDirectory.empty()
+            ? Application::Platform::Wayland
+            : Application::Platform::Headless);
     double quitAfter = 0;
     auto theme = loadNordAppearance();
     auto palette = theme.palette;
@@ -1003,6 +1009,9 @@ int main(int argc, char** argv)
 
         Theme::setCurrent(theme);
     }
+
+    if (!captureDirectory.empty())
+        return capture(captureDirectory);
 
     Window window;
     window.setTitle("Nord Toolkit Gallery");
