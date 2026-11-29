@@ -39,6 +39,7 @@
 #include "ui/header_button.h"
 #include "ui/sidebar.h"
 #include "ui/split_view.h"
+#include "ui/floating_canvas.h"
 
 using namespace nord::ui;
 
@@ -437,6 +438,9 @@ Gallery::Gallery(Window& window)
     examples->addDestination(
         "Navigation", "folder");
 
+    examples->addDestination(
+        "Floating tools", "folder");
+
     ScrollView* scroll =
         root->contentPane()->addChild<ScrollView>();
 
@@ -704,9 +708,67 @@ Gallery::Gallery(Window& window)
     explanation->setWrap(true);
     explanation->setLayoutHints({.fillWidth = true});
 
+    auto* canvas =
+        root->contentPane()->addChild<FloatingCanvas>();
+
+    canvas->setLayoutHints({
+        .fillWidth = true,
+        .fillHeight = true
+    });
+
+    auto* editor = canvas->content()->addChild<TextArea>();
+
+    editor->setLayoutHints({
+        .fillWidth = true,
+        .fillHeight = true
+    });
+
+    editor->setPadding(Margins::all(24));
+
+    std::string manuscript =
+        "Chapter One\\n\\n";
+
+    for (int i = 0; i < 20; ++i) {
+        manuscript +=
+            "The morning came slowly over the water. "
+            "Beyond the harbor, the hills were still "
+            "covered in a familiar mist.\\n\\n";
+    }
+
+    editor->setText(manuscript);
+
+    auto* tools =
+        canvas->addPanel(FloatingAnchor::TopCenter);
+
+    auto* actions = tools->addChild<Row>();
+    actions->setSpacing(4.);
+
+    auto* status =
+        canvas->addPanel(FloatingAnchor::BottomRight);
+
+    auto* statusText =
+        status->addChild<Label>("Writing canvas");
+
+    auto* toggle =
+        actions->addChild<Button>("Status");
+
+    toggle->onClicked = [status] {
+        status->setVisible(!status->isVisible());
+    };
+
+    auto* position =
+        actions->addChild<Button>("Move");
+
+    position->onClicked = [tools] {
+        tools->setAnchor(
+            tools->anchor() == FloatingAnchor::TopCenter
+                ? FloatingAnchor::BottomCenter
+                : FloatingAnchor::TopCenter);
+    };
+
     collapse->onClicked = [
         split = root.get(),
-        collapse, page, about, navigation
+        collapse, page, about, navigation, canvas
     ] {
         const bool collapsed = !split->isCollapsed();
 
@@ -730,14 +792,18 @@ Gallery::Gallery(Window& window)
         page->setMargins(padding);
         about->setMargins(padding);
         navigation->setMargins(padding);
+
+        canvas->setTopInset(
+            collapsed ? 50. : 12.);
     };
 
     m_header->onCurrentChanged = [
-        scroll, about, navigation
+        scroll, about, navigation, canvas
     ](int index) {
         scroll->setVisible(index == 0);
         about->setVisible(index == 1);
         navigation->setVisible(index == 2);
+        canvas->setVisible(index == 3);
     };
 
     m_header->setCurrentIndex(0);

@@ -5,6 +5,7 @@
 #include "ui/image.h"
 #include "ui/painter.h"
 #include "ui/view.h"
+#include "ui/label.h"
 #include "ui/window.h"
 
 using namespace nord::ui;
@@ -1497,4 +1498,100 @@ TEST(SoftGlassMaterialTest, DialogGlassAvailability)
             TestInput::backgroundGlass(
                 *dialog.window()).has_value());
     }
+}
+
+#include "ui/floating_canvas.h"
+
+TEST(SoftGlassMaterialTest, FloatingCanvasPreservesContent)
+{
+    Window window;
+
+    auto root = std::make_unique<FloatingCanvas>();
+    auto* canvas = root.get();
+
+    auto* panel =
+        canvas->addPanel(FloatingAnchor::TopCenter);
+
+    panel->addChild<Label>("Floating toolbar");
+
+    window.resize({400, 300});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    EXPECT_EQ(
+        canvas->content()->geometry(),
+        canvas->localRect());
+
+    const auto original =
+        canvas->content()->geometry();
+
+    panel->setAnchor(FloatingAnchor::BottomRight);
+
+    window.grab();
+
+    EXPECT_EQ(
+        canvas->content()->geometry(),
+        original);
+
+    EXPECT_EQ(panel->geometry().right(), 388.);
+    EXPECT_EQ(panel->geometry().bottom(), 288.);
+
+    panel->setVisible(false);
+
+    window.grab();
+
+    EXPECT_EQ(
+        canvas->content()->geometry(),
+        original);
+}
+
+TEST(SoftGlassMaterialTest, FloatingCanvasPointerRouting)
+{
+    Window window;
+
+    auto root = std::make_unique<FloatingCanvas>();
+
+    auto* underlying =
+        root->content()->addChild<Button>("Content");
+
+    underlying->setLayoutHints({
+        .fillWidth = true,
+        .fillHeight = true
+    });
+
+    auto* panel =
+        root->addPanel(FloatingAnchor::TopCenter);
+
+    auto* floating =
+        panel->addChild<Button>("Tool");
+
+    int contentClicks = 0;
+    int toolClicks = 0;
+
+    underlying->onClicked = [&] {
+        ++contentClicks;
+    };
+
+    floating->onClicked = [&] {
+        ++toolClicks;
+    };
+
+    window.resize({400, 300});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    TestInput::click(window, floating->mapToWindow({
+        floating->geometry().width / 2.,
+        floating->geometry().height / 2.
+    }));
+
+    EXPECT_EQ(toolClicks, 1);
+    EXPECT_EQ(contentClicks, 0);
+
+    TestInput::click(window, {200., 180.});
+
+    EXPECT_EQ(contentClicks, 1);
+    EXPECT_EQ(toolClicks, 1);
 }

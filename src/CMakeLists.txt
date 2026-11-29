@@ -128,6 +128,7 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/softglass_palette.h
     ui/softglass_material.h
     ui/frosted_surface.h
+    ui/floating_canvas.h
     ui/nord_appearance.h
     ui/toast.h
     ui/trusted_connection.h
@@ -233,6 +234,7 @@ add_library(nord-toolkit SHARED
     ui/softglass_palette.cpp
     ui/softglass_material.cpp
     ui/frosted_surface.cpp
+    ui/floating_canvas.cpp
     ui/toolkit_colors.cpp
     ui/thumbnail_cache.cpp
     ui/toast.cpp
