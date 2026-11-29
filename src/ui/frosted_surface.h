@@ -27,6 +27,14 @@ public:
         FrostedRole role = FrostedRole::Structural);
 
     void setDensity(double density);
+
+    void setPaletteOverride(
+        std::optional<SoftGlassPalette> palette);
+
+    std::optional<SoftGlassPalette> paletteOverride() const
+    {
+        return m_paletteOverride;
+    }
     void setCornerRadius(double radius);
 
     // The owning window must provide a real
@@ -38,6 +46,8 @@ protected:
     void paintSurface(Painter& painter, bool backdrop);
 
 private:
+    std::optional<SoftGlassPalette> m_paletteOverride;
+
     FrostedRole m_role;
     double m_density;
     double m_radius = 12.;

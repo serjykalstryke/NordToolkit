@@ -1910,3 +1910,112 @@ TEST(SoftGlassMaterialTest, FloatingPanelSpaceRecovery)
     EXPECT_FALSE(panel->isVisible());
     EXPECT_FALSE(panel->isSuppressed());
 }
+
+
+TEST(SoftGlassMaterialTest, SidebarSpaceSelectorActivation)
+{
+    Window window;
+    auto root = std::make_unique<View>();
+
+    auto* selector =
+        root->addChild<SidebarSpaceSelector>();
+
+    selector->setGeometry({10, 10, 220, 56});
+
+    selector->setSpaces({
+        {"novel", "Novel", "folder"},
+        {"poetry", "Poetry", "list"},
+        {"notes", "Notes", "grid"}
+    });
+
+    selector->setCurrentSpace("novel");
+
+    std::string requested;
+
+    selector->onSpaceActivated =
+        [&](const std::string& id) {
+            requested = id;
+        };
+
+    window.resize({400, 200});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    const auto& buttons =
+        selector->contentView()->children();
+
+    ASSERT_EQ(buttons.size(), 3u);
+
+    auto* first =
+        dynamic_cast<NavigationItem*>(buttons[0].get());
+
+    auto* second =
+        dynamic_cast<NavigationItem*>(buttons[1].get());
+
+    ASSERT_NE(first, nullptr);
+    ASSERT_NE(second, nullptr);
+
+    EXPECT_TRUE(first->isSelected());
+    EXPECT_FALSE(second->isSelected());
+
+    TestInput::click(
+        window, second->mapToWindow({18, 18}));
+
+    EXPECT_EQ(requested, "poetry");
+
+    // Activation is a request, not a confirmed switch.
+    EXPECT_EQ(selector->currentSpace(), "novel");
+    EXPECT_TRUE(first->isSelected());
+
+    selector->setCurrentSpace(requested);
+
+    EXPECT_FALSE(first->isSelected());
+    EXPECT_TRUE(second->isSelected());
+
+    TestInput::setKeyboardFocus(window, true);
+    first->setFocus(FocusReason::Keyboard);
+    TestInput::typeKey(window, key::Return);
+
+    EXPECT_EQ(requested, "novel");
+    EXPECT_EQ(selector->currentSpace(), "poetry");
+
+    selector->setCurrentSpace(requested);
+
+    EXPECT_TRUE(first->isSelected());
+    EXPECT_FALSE(second->isSelected());
+}
+
+TEST(SoftGlassMaterialTest, SidebarSpaceSelectorUpdates)
+{
+    SidebarSpaceSelector selector;
+
+    selector.setSpaces({
+        {"one", "One", "folder"},
+        {"two", "Two", "list"}
+    });
+
+    selector.setCurrentSpace("two");
+    selector.setCurrentSpace("unknown");
+
+    EXPECT_EQ(selector.currentSpace(), "two");
+
+    selector.setSpaces({
+        {"two", "Two", "list"},
+        {"three", "Three", "grid"}
+    });
+
+    EXPECT_EQ(selector.currentSpace(), "two");
+
+    selector.setSpaces({
+        {"three", "Three", "grid"}
+    });
+
+    EXPECT_TRUE(selector.currentSpace().empty());
+
+    selector.setCurrentSpace("three");
+    EXPECT_EQ(selector.currentSpace(), "three");
+
+    selector.setSpaces({});
+    EXPECT_TRUE(selector.currentSpace().empty());
+}

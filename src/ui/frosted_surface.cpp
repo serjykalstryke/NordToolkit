@@ -147,6 +147,16 @@ FrostedSurface::FrostedSurface(FrostedRole role)
 {
 }
 
+void FrostedSurface::setPaletteOverride(
+    std::optional<SoftGlassPalette> palette)
+{
+    if (m_paletteOverride == palette)
+        return;
+
+    m_paletteOverride = palette;
+    requestPaint();
+}
+
 void FrostedSurface::setDensity(double density)
 {
     if (!std::isfinite(density))
@@ -193,9 +203,15 @@ void FrostedSurface::paint(Painter& painter)
 void FrostedSurface::paintSurface(
     Painter& painter, bool backdrop)
 {
+    const auto& base = Theme::current();
+
+    const auto theme = m_paletteOverride
+        ? softGlassTheme(base, *m_paletteOverride, base.darkMode)
+        : base;
+
     paintFrostedSurface(
         painter, localRect(), m_radius,
-        m_role, m_density, backdrop);
+        m_role, m_density, backdrop, theme);
 }
 
 } // namespace nord::ui

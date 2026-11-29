@@ -1,6 +1,7 @@
 #include "ui/sidebar.h"
 
 #include <algorithm>
+#include <stdexcept>
 #include <utility>
 
 #include "ui/icon.h"
@@ -109,9 +110,24 @@ void NavigationItem::layout()
     updateColors();
 }
 
+void NavigationItem::setPaletteOverride(
+    std::optional<SoftGlassPalette> palette)
+{
+    if (m_paletteOverride == palette)
+        return;
+
+    m_paletteOverride = palette;
+    updateColors();
+    requestPaint();
+}
+
 void NavigationItem::updateColors()
 {
-    const auto& theme = Theme::current();
+    const auto& base = Theme::current();
+
+    const auto theme = m_paletteOverride
+        ? softGlassTheme(base, *m_paletteOverride, base.darkMode)
+        : base;
 
     Color ink = !isEnabled()
         ? theme.disabledText
@@ -148,7 +164,11 @@ void NavigationItem::updateColors()
 
 void NavigationItem::paint(Painter& painter)
 {
-    const auto& theme = Theme::current();
+    const auto& base = Theme::current();
+
+    const auto theme = m_paletteOverride
+        ? softGlassTheme(base, *m_paletteOverride, base.darkMode)
+        : base;
     const auto bounds = localRect();
     const bool enabled = isEnabled();
 
@@ -460,6 +480,7 @@ NavigationItem* Sidebar::addDestinationTo(
 
     m_items.push_back(item);
     item->setCompact(m_compact);
+    item->setPaletteOverride(paletteOverride());
 
     item->onActivated = [this, index] {
         setCurrentIndex(index);
@@ -488,6 +509,7 @@ NavigationGroup* Sidebar::addGroupTo(
     parent->addChild(std::move(group));
     m_groups.push_back(result);
 
+    result->header()->setPaletteOverride(paletteOverride());
     result->setExpanded(expanded);
 
     return result;
@@ -512,6 +534,18 @@ void Sidebar::refreshGroupIndicators()
         group->setContainsSelection(
             containsSelection);
     }
+}
+
+void Sidebar::setNavigationPalette(
+    std::optional<SoftGlassPalette> palette)
+{
+    setPaletteOverride(palette);
+
+    for (auto* item : m_items)
+        item->setPaletteOverride(palette);
+
+    for (auto* group : m_groups)
+        group->header()->setPaletteOverride(palette);
 }
 
 void Sidebar::setCompact(bool compact)
@@ -566,5 +600,116 @@ void Sidebar::setCurrentIndex(int index)
 }
 
 
+
+namespace {
+
+class SpaceButton final : public NavigationItem
+{
+public:
+    SpaceButton(const std::string& title,
+                const std::string& icon)
+        : NavigationItem(title, icon)
+    {
+        setCompact(true);
+        setName(title);
+        setToolTip(title);
+
+        setLayoutHints({
+            .preferredWidth = 36.,
+            .preferredHeight = 36.
+        });
+    }
+
+    SizeF sizeHint() const override
+    {
+        return {36., 36.};
+    }
+};
+
+} // namespace
+
+SidebarSpaceSelector::SidebarSpaceSelector()
+{
+    setScrollDirections(true, false);
+    setElastic(false);
+
+    setLayoutHints({
+        .fillWidth = true,
+        .preferredHeight = 56.
+    });
+}
+
+void SidebarSpaceSelector::setSpaces(
+    std::vector<Space> spaces)
+{
+    if (spaces == m_spaces)
+        return;
+
+    for (size_t i = 0; i < spaces.size(); ++i) {
+        if (spaces[i].id.empty())
+            throw std::invalid_argument("Empty space ID");
+
+        for (size_t j = 0; j < i; ++j) {
+            if (spaces[i].id == spaces[j].id)
+                throw std::invalid_argument(
+                    "Duplicate space ID");
+        }
+    }
+
+    auto row = std::make_unique<Row>();
+    row->setSpacing(6.);
+    row->setMargins({0., 0., 0., 20.});
+
+    std::vector<NavigationItem*> buttons;
+
+    for (const auto& space : spaces) {
+        auto* button = row->addChild<SpaceButton>(
+            space.title,
+            space.icon.empty() ? "folder" : space.icon);
+
+        button->setPaletteOverride(space.palette);
+
+        button->onActivated = [this, id = space.id] {
+            if (id != m_current && onSpaceActivated)
+                onSpaceActivated(id);
+        };
+
+        buttons.push_back(button);
+    }
+
+    setContentView(std::move(row));
+
+    m_spaces = std::move(spaces);
+    m_buttons = std::move(buttons);
+
+    const auto current = m_current;
+
+    m_current.clear();
+
+    setCurrentSpace(current);
+}
+
+void SidebarSpaceSelector::setCurrentSpace(
+    const std::string& id)
+{
+    if (!id.empty()) {
+        const auto found = std::find_if(
+            m_spaces.begin(), m_spaces.end(),
+            [&](const Space& space) {
+                return space.id == id;
+            });
+
+        if (found == m_spaces.end())
+            return;
+    }
+
+    m_current = id;
+
+    for (size_t i = 0; i < m_spaces.size(); ++i)
+        m_buttons[i]->setSelected(
+            m_spaces[i].id == m_current);
+
+    requestPaint();
+}
 
 } // namespace nord::ui

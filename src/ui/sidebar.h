@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "ui/frosted_surface.h"
+#include "ui/scroll_view.h"
 
 namespace nord::ui {
 
@@ -22,6 +23,14 @@ public:
 
     void setCompact(bool compact);
     void setSelected(bool selected);
+
+    void setPaletteOverride(
+        std::optional<SoftGlassPalette> palette);
+
+    std::optional<SoftGlassPalette> paletteOverride() const
+    {
+        return m_paletteOverride;
+    }
     bool isSelected() const { return m_selected; }
 
     SizeF sizeHint() const override;
@@ -57,6 +66,8 @@ private:
 
     Label* m_label;
     Icon* m_icon;
+
+    std::optional<SoftGlassPalette> m_paletteOverride;
 
     bool m_compact = false;
     bool m_selected = false;
@@ -108,6 +119,9 @@ class Sidebar : public FrostedSurface
 public:
     Sidebar();
 
+    void setNavigationPalette(
+        std::optional<SoftGlassPalette> palette);
+
     void setCompact(bool compact);
     bool isCompact() const { return m_compact; }
 
@@ -143,6 +157,48 @@ private:
     std::vector<NavigationItem*> m_items;
     int m_current = -1;
     bool m_compact = false;
+};
+
+// Optional selector for application navigation spaces.
+// The application owns the meaning and content of each space.
+class SidebarSpaceSelector : public ScrollView
+{
+public:
+    struct Space
+    {
+        std::string id;
+        std::string title;
+        std::string icon;
+
+        std::optional<SoftGlassPalette> palette = std::nullopt;
+
+        bool operator==(const Space&) const = default;
+    };
+
+    SidebarSpaceSelector();
+
+    void setSpaces(std::vector<Space> spaces);
+
+    void setCurrentSpace(const std::string& id);
+
+    const std::string& currentSpace() const
+    {
+        return m_current;
+    }
+
+    SizeF sizeHint() const override
+    {
+        return {160., 56.};
+    }
+
+    // Requests a change. The application confirms the
+    // selection through setCurrentSpace().
+    std::function<void(const std::string&)> onSpaceActivated;
+
+private:
+    std::vector<Space> m_spaces;
+    std::vector<NavigationItem*> m_buttons;
+    std::string m_current;
 };
 
 } // namespace nord::ui
