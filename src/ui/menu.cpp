@@ -20,6 +20,8 @@
 #include "ui/popup_glass.h"
 #include "ui/scroll_view.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
+#include "ui/softglass_palette.h"
 #include "ui/view.h"
 #include "ui/window.h"
 
@@ -335,6 +337,29 @@ protected:
                                         {0}, line);
                 continue;
             }
+            if (theme.palette && m_menu->m_dropDown) {
+                const auto& item = m_menu->m_items[row.index];
+
+                const auto rect = row.rect.adjusted(
+                    1, 1, -1, -1);
+
+                if (item.enabled && item.checked) {
+                    paintSoftGlassMaterial(
+                        painter, rect, rect.height / 2,
+                        SoftGlassMaterial::Engaged, theme);
+                } else {
+                    const double illumination =
+                        !item.enabled ? 0. :
+                        int(i) == m_current ? .65 : .20;
+
+                    paintSoftGlassDewdrop(
+                        painter, rect, rect.height / 2,
+                        illumination, theme);
+                }
+
+                continue;
+            }
+
             if (int(i) == m_current && m_menu->m_items[row.index].enabled) {
                 painter.drawRoundedRect(row.rect, {theme.windowRadius - kContentMargin, 0, themeCorners()},
                                         color(ColorId::MenuHighlight));
@@ -641,6 +666,32 @@ private:
             const bool active = enabled && (int(i) == m_current
                                             || (m_menu->m_openSubmenu
                                                 && m_menu->m_items[row.index].submenu.get() == m_menu->m_openSubmenu));
+            const auto& theme = Theme::current();
+
+            if (theme.palette && m_menu->m_dropDown) {
+                const auto roles = softGlassColors(
+                    *theme.palette, theme.darkMode);
+
+                const Color text = !enabled
+                    ? theme.disabledText
+                    : m_menu->m_items[row.index].checked
+                        ? roles.engraved
+                        : theme.text;
+
+                row.label->setColor(text);
+
+                if (row.check)
+                    row.check->setColor(text);
+                if (row.glyph)
+                    row.glyph->setColor(text);
+                if (row.shortcut)
+                    row.shortcut->setColor(text);
+                if (row.arrow)
+                    row.arrow->setColor(text);
+
+                continue;
+            }
+
             const std::optional<ColorRecipe> text = !enabled ? std::optional<ColorRecipe>(ColorId::MenuDisabledText)
                                                     : active ? std::optional<ColorRecipe>(ColorId::HighlightedText)
                                                              : std::nullopt;
@@ -762,6 +813,27 @@ protected:
     void paint(Painter& painter) override
     {
         const Theme& theme = Theme::current();
+        if (theme.palette &&
+            m_menu->m_dropDown && !isShaped()) {
+
+            const bool embedded =
+                Application::instance()->platform() ==
+                    Application::Platform::Embedded &&
+                EmbeddedWindow::host();
+
+            const bool glass =
+                !theme.reduceTransparency &&
+                (embedded || m_glass.update(*window()));
+
+            paintSoftGlassDewdrop(
+                painter, localRect(),
+                theme.windowRadius, .20, theme,
+                glass ? DewdropSurface::Backdrop
+                      : DewdropSurface::Popup);
+
+            return;
+        }
+
         // A bubble paints its colour only without glass; an
         // embedded host draws the glass, tint included, into blurRect().
         if (Application::instance()->platform() == Application::Platform::Embedded && EmbeddedWindow::host())

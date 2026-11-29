@@ -7,6 +7,7 @@
 #include "ui/icon.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
 
 namespace nord::ui {
 
@@ -81,6 +82,18 @@ void SearchField::paint(Painter& painter)
     const Color fill = m_fill ? m_fill->resolve() : theme.secondBackground;
     const double radius = bounds.height / 2;
     const bool focused = hasFocus();
+
+    if (theme.palette && !m_fill) {
+        paintSoftGlassDewdrop(
+            painter, bounds, radius,
+            !isEnabled() ? 0. :
+                focused ? 1. : .32,
+            theme);
+
+        TextField::paint(painter);
+        return;
+    }
+
     painter.drawRoundedRect(bounds, {radius, 0, Corners::Circular}, fill, 1, focused ? theme.highlight : fill);
     if (focused) {
         painter.drawRoundedRect(bounds.adjusted(-kFocusRing, -kFocusRing, kFocusRing, kFocusRing),

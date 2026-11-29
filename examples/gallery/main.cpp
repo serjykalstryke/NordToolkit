@@ -22,6 +22,7 @@
 #include "ui/scroll_view.h"
 #include "ui/segmented_control.h"
 #include "ui/slider.h"
+#include "ui/search_field.h"
 #include "ui/rotary_knob.h"
 #include "ui/switch.h"
 #include "ui/text_area.h"
@@ -315,12 +316,41 @@ Gallery::Gallery(Window& window)
     disabledSegments->setCurrentIndex(1);
     disabledSegments->setEnabled(false);
 
+    heading(page, "Dewdrop surfaces");
+
+    auto* search =
+        page->addChild<SearchField>("Search documents");
+
+    search->setLayoutHints({.fillWidth = true});
+
+    auto* disabledField =
+        page->addChild<TextField>("Unavailable input");
+
+    disabledField->setEnabled(false);
+    disabledField->setLayoutHints({.fillWidth = true});
+
+    Row* drops = row(page);
+
+    drops->addChild<ComboBox>(
+        std::vector<std::string>{
+            "Boreal", "Arctic", "Tundra"
+        });
+
+    auto* disabledDrop =
+        drops->addChild<ComboBox>(
+            std::vector<std::string>{
+                "Unavailable", "Second option"
+            });
+
+    disabledDrop->setEnabled(false);
+
     heading(page, "Text");
     TextField* field = page->addChild<TextField>();
     field->setPlaceholder("Search");
     field->setLayoutHints({.fillWidth = true});
     TextArea* area = page->addChild<TextArea>("Notes that run on to a second line\nand a third");
     area->setPlaceholder("Notes");
+    area->setPadding(Margins::all(12));
     area->setLayoutHints({.fillWidth = true});
 
     heading(page, "Dialogs");

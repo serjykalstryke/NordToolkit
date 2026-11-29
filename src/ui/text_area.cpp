@@ -25,6 +25,7 @@
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
 #include "ui/translation.h"
 #include "ui/window.h"
 
@@ -544,7 +545,13 @@ void TextArea::paint(Painter& painter)
     const bool focused = hasFocus();
     const bool enabled = isEnabled();
 
-    if (d->frame) {
+    if (d->frame && theme.palette) {
+        paintSoftGlassDewdrop(
+            painter, bounds, 12,
+            !enabled ? 0. :
+                focused ? 1. : .32,
+            theme);
+    } else if (d->frame) {
         // The background: a line half the bottom padding above the
         // bottom, thicker with focus.
         const double height = focused ? 2 : 1;

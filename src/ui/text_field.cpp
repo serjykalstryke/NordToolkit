@@ -25,6 +25,7 @@
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
 #include "ui/translation.h"
 #include "ui/window.h"
 
@@ -247,7 +248,13 @@ struct TextField::Private
         if (placeholderParagraph && placeholderTheme == Theme::generation())
             return placeholderParagraph.get();
         const TextContext& context = Application::instance()->text();
-        const Color ink = placeholderColor ? placeholderColor->resolve() : color(ColorId::TextFieldPlaceholder);
+        const auto& theme = Theme::current();
+
+        const Color ink = placeholderColor
+            ? placeholderColor->resolve()
+            : theme.palette
+                ? theme.text.withAlpha(.76)
+                : color(ColorId::TextFieldPlaceholder);
         const textlayout::TextStyle style = context.style(fontSize, weight, ink, family);
         textlayout::ParagraphStyle paragraphStyle;
         paragraphStyle.setTextStyle(style);
@@ -653,11 +660,17 @@ void TextField::paint(Painter& painter)
     const bool focused = hasFocus();
 
     // The background, its focus ring concentric through the inset.
-    if (d->frameVisible) {
+    if (d->frameVisible && theme.palette) {
+        paintSoftGlassDewdrop(
+            painter, bounds, bounds.height / 2,
+            !isEnabled() ? 0. :
+                focused ? 1. : .32,
+            theme);
+    } else if (d->frameVisible) {
         painter.drawRoundedRect(bounds, {theme.smallRadius, 0, themeCorners()}, theme.alternateBackground, 1,
                                 focused ? theme.highlight : theme.alternateBackground);
     }
-    if (focused && d->frameVisible) {
+    if (focused && d->frameVisible && !theme.palette) {
         painter.drawRoundedRect(bounds.adjusted(-kFocusRing, -kFocusRing, kFocusRing, kFocusRing),
                                 {theme.smallRadius, -kFocusRing, themeCorners()}, Color{0, 0, 0, 0}, 2,
                                 color(ColorId::TextFieldFocusRing));
@@ -752,7 +765,12 @@ void TextField::paint(Painter& painter)
 void TextField::enabledChanged()
 {
     // Disabled: half opaque, its text in the disabled colour.
-    setOpacity(isEnabled() || !d->fadesWhenDisabled ? 1 : 0.5);
+    setOpacity(
+        Theme::current().palette ||
+        isEnabled() || !d->fadesWhenDisabled
+            ? 1 : 0.5);
+
+    requestPaint();
 }
 
 void TextField::pointerPress(const PointerEvent& event)

@@ -18,6 +18,7 @@
 #include "ui/painter.h"
 #include "ui/text_field.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
 
 namespace nord::ui {
 
@@ -322,6 +323,22 @@ void ComboBox::paint(Painter& painter)
                                                                      : ColorId::ComboBoxBackground);
     const bool open = m_menu && m_menu->isOpen();
     const bool focused = m_field ? m_field->hasFocus() : hasFocus();
+
+    if (theme.palette) {
+        const auto bounds = localRect();
+
+        const double illumination =
+            !enabled ? 0. :
+            open || m_pressed || focused ? 1. :
+            m_hovered ? .44 : .32;
+
+        paintSoftGlassDewdrop(
+            painter, bounds, bounds.height / 2,
+            illumination, theme);
+
+        return;
+    }
+
     painter.drawRoundedRect(localRect(), {theme.smallRadius, 0, themeCorners()}, background, 1,
                             enabled && (focused || open) ? color(ColorId::ComboBoxFocusBorder) : background);
 }
@@ -363,11 +380,13 @@ void ComboBox::openMenu(bool fromKeyboard)
 void ComboBox::pointerEnter()
 {
     m_hovered = true;
+    requestPaint();
 }
 
 void ComboBox::pointerLeave()
 {
     m_hovered = false;
+    requestPaint();
 }
 
 void ComboBox::pointerPress(const PointerEvent& event)

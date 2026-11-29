@@ -59,6 +59,20 @@ void paintSoftGlassValueHandle(
     bool enabled,
     const Theme& theme);
 
+enum class DewdropSurface {
+    Field,
+    Popup,
+    Backdrop
+};
+
+void paintSoftGlassDewdrop(
+    Painter& painter,
+    RectF rect,
+    double radius,
+    double illumination,
+    const Theme& theme,
+    DewdropSurface surface = DewdropSurface::Field);
+
 void paintSoftGlassFocus(
     Painter& painter,
     RectF rect,

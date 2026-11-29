@@ -2,6 +2,7 @@
 #include "ui/softglass_palette.h"
 #include "ui/image.h"
 #include "ui/painter.h"
+#include "ui/path.h"
 
 #include <algorithm>
 #include <cmath>
@@ -614,6 +615,170 @@ void paintSoftGlassValueHandle(
             face,
             light.withAlpha(illumination * .45),
             light.withAlpha(illumination)));
+}
+
+void paintSoftGlassDewdrop(
+    Painter& p, RectF rect,
+    double radius, double illumination,
+    const Theme& theme, DewdropSurface surface)
+{
+    if (rect.width < 2 || rect.height < 2)
+        return;
+
+    radius = std::clamp(
+        radius, 0.,
+        std::min(rect.width, rect.height) / 2);
+
+    illumination = std::clamp(illumination, 0., 1.);
+
+    const auto palette =
+        theme.palette.value_or(SoftGlassPalette::Boreal);
+
+    const auto r =
+        softGlassColors(palette, theme.darkMode);
+
+    const auto white = Color::rgb(0xFFFFFF);
+    const auto emitter = emissionLight(palette);
+
+    // A quiet optical centre protects text contrast.
+    const auto body = theme.darkMode
+        ? mix(r.paper, r.surface, .32)
+        : mix(r.paper, r.pigment, .07);
+
+    const auto opticalRim = mix(r.rim, white, .35);
+
+    if (theme.reduceTransparency) {
+        p.drawRoundedRect(
+            rect, {radius}, body, 1,
+            mix(r.border, r.focus, illumination));
+        return;
+    }
+
+    const double opacity =
+        surface == DewdropSurface::Popup ? 1. :
+        surface == DewdropSurface::Backdrop ? .65 :
+        .86;
+
+    // Curvature is concentrated toward the perimeter,
+    // rather than extending through the text.
+    p.fillRoundedRect(
+        rect, radius,
+        LinearGradient{
+            rect.topLeft(),
+            {rect.x, rect.bottom()},
+            {
+                {0., mix(body, r.rim, .28).withAlpha(opacity)},
+                {.16, body.withAlpha(opacity)},
+                {.50, body.withAlpha(opacity)},
+                {.84, body.withAlpha(opacity)},
+                {1., mix(body, r.pigment, .22).withAlpha(opacity)}
+            }
+        });
+
+    p.save();
+    p.clipRoundedRect(rect, radius);
+
+    // A thick, light-catching optical shoulder.
+    const auto shoulder = rect.adjusted(1, 1, -1, -1);
+    const double shoulderRadius = std::max(0., radius - 1);
+
+    if (shoulder.width > 0 && shoulder.height > 0) {
+        p.strokeRoundedRect(
+            shoulder, shoulderRadius,
+            opticalRim.withAlpha(
+                surface == DewdropSurface::Field
+                    ? .18 : .28),
+            surface == DewdropSurface::Field
+                ? 3 : 4);
+    }
+
+    // Tapered specular crescents follow the curved
+    // ends of the droplet.
+    if (radius >= 4.) {
+        const double reach =
+            std::min(rect.width * .48, radius * 3.);
+
+        const auto reflection = [&](bool opposite) {
+            const auto point = [&](double x, double y) {
+                return opposite
+                    ? PointF{rect.right() - x,
+                             rect.bottom() - y}
+                    : PointF{rect.x + x, rect.y + y};
+            };
+
+            Path highlight;
+
+            highlight.moveTo(point(3., radius * .85));
+
+            highlight.cubicTo(
+                point(2., radius * .28),
+                point(radius * .55, 2.),
+                point(radius, 2.));
+
+            highlight.cubicTo(
+                point(reach * .65, 2.),
+                point(reach * .85, 3.),
+                point(reach, 4.));
+
+            highlight.cubicTo(
+                point(reach * .75, 4.5),
+                point(radius * .75, 5.),
+                point(radius * .45, 6.));
+
+            highlight.cubicTo(
+                point(5., radius * .55),
+                point(4., radius * .75),
+                point(3., radius * .85));
+
+            highlight.close();
+
+            p.fillPath(highlight, LinearGradient{
+                point(0., 0.),
+                point(reach, 0.),
+                {
+                    {0., opticalRim.withAlpha(0.)},
+                    {.18, opticalRim.withAlpha(
+                        opposite ? .38 : .78)},
+                    {.55, opticalRim.withAlpha(
+                        opposite ? .18 : .38)},
+                    {1., opticalRim.withAlpha(0.)}
+                }
+            });
+        };
+
+        reflection(false);
+        reflection(true);
+    }
+
+    // All emitted light remains at the perimeter.
+    if (illumination > 0.) {
+        p.strokeRoundedRect(
+            rect, radius,
+            emitter.withAlpha(.15 * illumination), 7);
+
+        p.strokeRoundedRect(
+            rect, radius,
+            emitter.withAlpha(.40 * illumination), 4);
+    }
+
+    p.restore();
+
+    // The natural reflective edge is visible without power.
+    p.strokeRoundedRect(
+        rect, radius, opticalRim.withAlpha(.48));
+
+    if (illumination > 0.) {
+        // Dark mode uses emitted light; light mode also
+        // requires a contrasting edge against pale glass.
+        const auto edge = theme.darkMode
+            ? emitter
+            : r.focus;
+
+        p.strokeRoundedRect(
+            rect, radius,
+            edge.withAlpha(.95 * illumination),
+            illumination >= .9 ? 2 : 1);
+    }
 }
 
 void paintSoftGlassFocus(

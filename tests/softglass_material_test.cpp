@@ -627,3 +627,83 @@ TEST(SoftGlassMaterialTest, RotaryProportionalIllumination)
     verifyContinuousIllumination<RotaryKnob>(
         {20, 20, 80, 80}, {25, 60});
 }
+
+TEST(SoftGlassMaterialTest, DewdropPreservesTextSurface)
+{
+    class DewdropView : public View
+    {
+    public:
+        explicit DewdropView(Theme theme)
+            : m_theme(std::move(theme)) {}
+
+        void setIllumination(double value)
+        {
+            m_illumination = value;
+            requestPaint();
+        }
+
+    protected:
+        void paint(Painter& painter) override
+        {
+            paintSoftGlassDewdrop(
+                painter, {10, 10, 140, 36},
+                18, m_illumination, m_theme);
+        }
+
+    private:
+        Theme m_theme;
+        double m_illumination = 0.;
+    };
+
+    for (auto palette : {
+        SoftGlassPalette::Boreal,
+        SoftGlassPalette::Arctic,
+        SoftGlassPalette::Tundra
+    }) {
+        for (bool dark : {false, true}) {
+            const auto theme = softGlassTheme(
+                Theme::light(), palette, dark);
+
+            Window window;
+            window.setScale(1);
+            window.resize({160, 60});
+            window.setBackgroundColor(theme.background);
+
+            auto view =
+                std::make_unique<DewdropView>(theme);
+
+            auto* field = view.get();
+
+            window.setContentView(std::move(view));
+            window.show();
+
+            const auto disabled = window.grab();
+
+            field->setIllumination(.32);
+            const auto resting = window.grab();
+
+            field->setIllumination(1.);
+            const auto active = window.grab();
+
+            // The text-bearing centre must not change.
+            for (int x = 35; x < 125; ++x) {
+                EXPECT_EQ(
+                    disabled.pixel(x, 28),
+                    resting.pixel(x, 28));
+
+                EXPECT_EQ(
+                    resting.pixel(x, 28),
+                    active.pixel(x, 28));
+            }
+
+            // Activation must visibly change the rim.
+            EXPECT_NE(
+                disabled.pixel(80, 10),
+                resting.pixel(80, 10));
+
+            EXPECT_NE(
+                resting.pixel(80, 10),
+                active.pixel(80, 10));
+        }
+    }
+}
