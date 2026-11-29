@@ -15,6 +15,8 @@ struct SkRect;
 namespace nord::ui {
 
 class Painter;
+class Path;
+struct GlassMaterial;
 class ColorProvider;
 struct Theme;
 enum class BuiltinThemeId;
@@ -183,6 +185,26 @@ using SegmentLabelStyleFunction = SegmentLabelStyle (*)(
     const SegmentLabelState&,
     const ColorProvider&);
 
+enum class PopupKind {
+    Menu,
+    DropDown
+};
+
+struct PopupRenderState
+{
+    PopupKind kind;
+    bool backdropAvailable;
+};
+
+using PopupPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const PopupRenderState&,
+    const Path* outline,
+    const ColorProvider&);
+
+using PopupGlassFunction = GlassMaterial (*)(
+    const ColorProvider&);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -202,6 +224,8 @@ struct ControlRenderers
     SelectionPaintFunction paintSelection = nullptr;
     SegmentedPaintFunction paintSegmented = nullptr;
     SegmentLabelStyleFunction segmentLabelStyle = nullptr;
+    PopupPaintFunction paintPopup = nullptr;
+    PopupGlassFunction popupGlassMaterial = nullptr;
 };
 
 // Register an independent renderer collection for a theme.

@@ -11,7 +11,8 @@
 #include "ui/keys.h"
 #include "ui/painter.h"
 #include "ui/popup_glass.h"
-#include "ui/softglass_material.h"
+#include "ui/control_renderer.h"
+#include "ui/color_provider.h"
 #include "ui/theme.h"
 #include "ui/view.h"
 #include "ui/window.h"
@@ -50,19 +51,15 @@ protected:
             ? !theme.reduceTransparency
             : m_glass.update(*window());
 
-        if (theme.palette) {
-            paintSoftGlassDewdrop(
-                painter, localRect(),
-                theme.windowRadius, .20, theme,
-                glass ? DewdropSurface::Backdrop
-                      : DewdropSurface::Popup);
-            return;
-        }
+        const auto& colors = ColorProvider::current();
 
-        if (!glass)
-            painter.fillRoundedRect(
-                localRect(), theme.windowRadius,
-                theme.secondBackground);
+        const PopupRenderState state{
+            .kind = PopupKind::DropDown,
+            .backdropAvailable = glass
+        };
+
+        controlRenderersFor(colors.theme()).paintPopup(
+            painter, localRect(), state, nullptr, colors);
     }
 
     bool keyPress(const KeyEvent& event) override

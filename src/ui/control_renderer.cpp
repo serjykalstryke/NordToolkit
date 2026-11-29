@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/control_renderer.h"
+#include "ui/frosted_surface.h"
+#include "ui/popup_glass.h"
 
 #include <algorithm>
 #include <cmath>
@@ -969,6 +971,92 @@ SegmentLabelStyle softGlassSegmentLabel(
     return {std::nullopt, true};
 }
 
+void paintCutefishPopup(
+    Painter& painter, const RectF& bounds,
+    const PopupRenderState& state,
+    const Path* outline,
+    const ColorProvider& colors)
+{
+    if (state.backdropAvailable)
+        return;
+
+    const auto& theme = colors.theme();
+
+    if (outline)
+        painter.fillPath(
+            *outline, theme.secondBackground);
+    else
+        painter.fillRoundedRect(
+            bounds, theme.windowRadius,
+            theme.secondBackground);
+}
+
+void paintSoftGlassPopup(
+    Painter& painter, const RectF& bounds,
+    const PopupRenderState& state,
+    const Path* outline,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    if (outline) {
+        if (!state.backdropAvailable) {
+            const auto roles = softGlassColors(
+                *theme.palette, theme.darkMode);
+
+            painter.fillPath(*outline, roles.surface);
+        }
+
+        return;
+    }
+
+    if (state.kind == PopupKind::DropDown) {
+        paintSoftGlassDewdrop(
+            painter, bounds,
+            theme.windowRadius, .20, theme,
+            state.backdropAvailable
+                ? DewdropSurface::Backdrop
+                : DewdropSurface::Popup);
+    } else {
+        paintFrostedSurface(
+            painter, bounds,
+            theme.windowRadius,
+            FrostedRole::Floating,
+            .78, state.backdropAvailable, theme);
+    }
+}
+
+GlassMaterial cutefishPopupMaterial(
+    const ColorProvider& colors)
+{
+    return popupGlass(colors.darkMode());
+}
+
+GlassMaterial softGlassPopupMaterial(
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    auto glass = popupGlass(theme.darkMode);
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    glass.blurSigma = 20.;
+    glass.bevel = 8.;
+    glass.depth = 10.;
+    glass.displacement = 3.;
+    glass.chroma = .01;
+    glass.saturation = .85;
+
+    glass.tintRed = roles.surface.r / 255.;
+    glass.tintGreen = roles.surface.g / 255.;
+    glass.tintBlue = roles.surface.b / 255.;
+    glass.tintAlpha = .20;
+
+    return glass;
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -985,7 +1073,9 @@ const ControlRenderers cutefishRenderers{
     cutefishInputTextStyle,
     paintCutefishSelection,
     paintCutefishSegmented,
-    cutefishSegmentLabel
+    cutefishSegmentLabel,
+    paintCutefishPopup,
+    cutefishPopupMaterial
 };
 
 const ControlRenderers softGlassRenderers{
@@ -1004,7 +1094,9 @@ const ControlRenderers softGlassRenderers{
     softGlassInputTextStyle,
     paintSoftGlassInputSelection,
     paintSoftGlassSegmented,
-    softGlassSegmentLabel
+    softGlassSegmentLabel,
+    paintSoftGlassPopup,
+    softGlassPopupMaterial
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -1036,7 +1128,9 @@ bool registerControlRenderers(
         !renderers.inputTextStyle &&
         !renderers.paintSelection &&
         !renderers.paintSegmented &&
-        !renderers.segmentLabelStyle)
+        !renderers.segmentLabelStyle &&
+        !renderers.paintPopup &&
+        !renderers.popupGlassMaterial)
         return false;
 
     if (!std::isfinite(renderers.progressBarHeight) ||
@@ -1095,6 +1189,13 @@ bool registerControlRenderers(
 
     if (!renderers.segmentLabelStyle)
         renderers.segmentLabelStyle = fallback.segmentLabelStyle;
+
+    if (!renderers.paintPopup)
+        renderers.paintPopup = fallback.paintPopup;
+
+    if (!renderers.popupGlassMaterial)
+        renderers.popupGlassMaterial =
+            fallback.popupGlassMaterial;
 
     registeredRenderers[index] = renderers;
     return true;

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/color_provider.h"
+#include "ui/control_renderer.h"
 #include "ui/menu.h"
 
 #include <algorithm>
@@ -899,36 +900,22 @@ protected:
             ? !theme.reduceTransparency
             : m_glass.update(*window());
 
-        if (theme.palette && !isShaped()) {
-            if (m_menu->m_dropDown) {
-                paintSoftGlassDewdrop(
-                    painter, localRect(),
-                    theme.windowRadius, .20, theme,
-                    glass ? DewdropSurface::Backdrop
-                          : DewdropSurface::Popup);
-            } else {
-                paintFrostedSurface(
-                    painter, localRect(),
-                    theme.windowRadius,
-                    FrostedRole::Floating,
-                    .78, glass, theme);
-            }
-            return;
-        }
+        const auto& colors = ColorProvider::current();
 
-        if (glass)
-            return;
+        const PopupRenderState state{
+            .kind = m_menu->m_dropDown
+                ? PopupKind::DropDown
+                : PopupKind::Menu,
+            .backdropAvailable = glass
+        };
 
-        const Color fill = theme.palette
-            ? softGlassColors(
-                *theme.palette, theme.darkMode).surface
-            : theme.secondBackground;
+        const auto outline = isShaped()
+            ? std::optional<Path>(shape().path())
+            : std::nullopt;
 
-        if (isShaped())
-            painter.fillPath(shape().path(), fill);
-        else
-            painter.fillRoundedRect(
-                localRect(), theme.windowRadius, fill);
+        controlRenderersFor(colors.theme()).paintPopup(
+            painter, localRect(), state,
+            outline ? &*outline : nullptr, colors);
     }
 
     void pointerMove(const PointerEvent& event) override { m_rows->pointerMoved(mapToWindow(event.position)); }

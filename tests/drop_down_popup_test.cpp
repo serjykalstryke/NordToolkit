@@ -14,6 +14,9 @@
 #include "ui/popup_glass.h"
 #include "ui/test_input.h"
 #include "ui/theme.h"
+#include "ui/painter.h"
+#include "ui/color_provider.h"
+#include "ui/control_renderer.h"
 #include "ui/window.h"
 
 using namespace nord::ui;
@@ -184,4 +187,111 @@ TEST(DropDownPopupTest, ResizesToItsContent)
     f.popup.setContentView(std::move(other));
     EXPECT_EQ(f.popup.contentView(), box);
     EXPECT_EQ(f.popup.window()->size(), (SizeF{100, 40}));
+}
+
+
+TEST(DropDownPopupTest, ExternalPopupRenderer)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            TestInput::setGlassAvailable(false);
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    auto theme = makeBuiltinTheme(id, false);
+    theme.reduceTransparency = false;
+
+    const auto original = controlRenderersFor(theme);
+
+    static int paintCalls = 0;
+    static int materialCalls = 0;
+
+    paintCalls = materialCalls = 0;
+
+    ControlRenderers external{};
+
+    external.paintPopup =
+        +[](Painter& painter, const RectF& bounds,
+            const PopupRenderState& state,
+            const Path* outline,
+            const ColorProvider&) {
+
+            ++paintCalls;
+
+            EXPECT_EQ(state.kind, PopupKind::DropDown);
+            EXPECT_EQ(outline, nullptr);
+
+            if (!state.backdropAvailable)
+                painter.fillRoundedRect(
+                    bounds, 4.,
+                    Color::rgb(0x7755AA));
+        };
+
+    external.popupGlassMaterial =
+        +[](const ColorProvider&) -> GlassMaterial {
+
+            ++materialCalls;
+
+            auto material = popupGlass(false);
+            material.blurSigma = 12.;
+
+            return material;
+        };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintButton,
+        original.paintButton);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    TestInput::setGlassAvailable(false);
+
+    {
+        Fixture f;
+        f.popup.popupFor(f.anchor);
+
+        ASSERT_TRUE(f.popup.isOpen());
+
+        const auto image = f.popup.window()->grab();
+
+        EXPECT_EQ(
+            image.pixel(image.width() / 2,
+                        image.height() / 2),
+            Color::rgb(0x7755AA));
+
+        EXPECT_GT(paintCalls, 0);
+    }
+
+    TestInput::setGlassAvailable(true);
+
+    {
+        Fixture f;
+        f.popup.popupFor(f.anchor);
+
+        ASSERT_TRUE(f.popup.isOpen());
+
+        f.popup.window()->grab();
+
+        const auto material =
+            TestInput::backgroundGlass(*f.popup.window());
+
+        ASSERT_TRUE(material.has_value());
+        EXPECT_DOUBLE_EQ(material->blurSigma, 12.);
+        EXPECT_GT(materialCalls, 0);
+    }
 }
