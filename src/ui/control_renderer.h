@@ -4,6 +4,11 @@
 
 #include "ui/geometry.h"
 
+#include <optional>
+
+class SkCanvas;
+struct SkRect;
+
 namespace nord::ui {
 
 class Painter;
@@ -98,6 +103,43 @@ using RotaryPaintFunction = void (*)(
 
 using SliderHandleHeightFunction = double (*)(double);
 
+enum class InputKind {
+    TextField,
+    SearchField,
+    ComboBox
+};
+
+struct InputRenderState
+{
+    InputKind kind;
+    bool enabled;
+    bool focused;
+    bool hovered = false;
+    bool pressed = false;
+    bool open = false;
+    bool editable = false;
+    std::optional<Color> fill;
+};
+
+struct InputTextStyle
+{
+    Color placeholder;
+    bool expandedSelection;
+    double selectionOpacity;
+    double disabledOpacity;
+};
+
+using InputPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const InputRenderState&, const ColorProvider&);
+
+using InputTextStyleFunction = InputTextStyle (*)(
+    const ColorProvider&);
+
+using SelectionPaintFunction = void (*)(
+    SkCanvas&, const SkRect&, double,
+    Color, const ColorProvider&);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -112,6 +154,9 @@ struct ControlRenderers
     RotaryPaintFunction paintRotaryKnob = nullptr;
     SliderHandleHeightFunction sliderHandleHeight = nullptr;
     double progressBarHeight = 0.;
+    InputPaintFunction paintInput = nullptr;
+    InputTextStyleFunction inputTextStyle = nullptr;
+    SelectionPaintFunction paintSelection = nullptr;
 };
 
 // Register an independent renderer collection for a theme.

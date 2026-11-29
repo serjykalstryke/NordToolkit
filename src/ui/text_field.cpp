@@ -25,7 +25,7 @@
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
 #include "ui/theme.h"
-#include "ui/softglass_material.h"
+#include "ui/control_renderer.h"
 #include "ui/translation.h"
 #include "ui/window.h"
 
@@ -252,9 +252,9 @@ struct TextField::Private
 
         const Color ink = placeholderColor
             ? placeholderColor->resolve()
-            : theme.palette
-                ? theme.text.withAlpha(.76)
-                : color(ColorId::TextFieldPlaceholder);
+            : controlRenderersFor(theme)
+                .inputTextStyle(ColorProvider::current())
+                .placeholder;
         const textlayout::TextStyle style = context.style(fontSize, weight, ink, family);
         textlayout::ParagraphStyle paragraphStyle;
         paragraphStyle.setTextStyle(style);
@@ -659,21 +659,18 @@ void TextField::paint(Painter& painter)
     const RectF bounds = localRect();
     const bool focused = hasFocus();
 
-    // The background, its focus ring concentric through the inset.
-    if (d->frameVisible && theme.palette) {
-        paintSoftGlassDewdrop(
-            painter, bounds, bounds.height / 2,
-            !isEnabled() ? 0. :
-                focused ? 1. : .32,
-            theme);
-    } else if (d->frameVisible) {
-        painter.drawRoundedRect(bounds, {theme.smallRadius, 0, themeCorners()}, theme.alternateBackground, 1,
-                                focused ? theme.highlight : theme.alternateBackground);
-    }
-    if (focused && d->frameVisible && !theme.palette) {
-        painter.drawRoundedRect(bounds.adjusted(-kFocusRing, -kFocusRing, kFocusRing, kFocusRing),
-                                {theme.smallRadius, -kFocusRing, themeCorners()}, Color{0, 0, 0, 0}, 2,
-                                color(ColorId::TextFieldFocusRing));
+    const auto& colors = ColorProvider::current();
+    const auto& renderers = controlRenderersFor(theme);
+    const auto inputStyle = renderers.inputTextStyle(colors);
+
+    if (d->frameVisible) {
+        const InputRenderState state{
+            .kind = InputKind::TextField,
+            .enabled = isEnabled(),
+            .focused = focused
+        };
+
+        renderers.paintInput(painter, bounds, state, colors);
     }
 
     const RectF content = bounds.adjusted(d->left(), 0, -d->right(), 0);
@@ -709,8 +706,7 @@ void TextField::paint(Painter& painter)
     painter.save();
 
     const bool gelSelection =
-        theme.palette.has_value() &&
-        !theme.reduceTransparency;
+        inputStyle.expandedSelection;
 
     const RectF selectionArea =
         gelSelection
@@ -731,16 +727,13 @@ void TextField::paint(Painter& painter)
     }
     // A selection shows with or without the focus.
     if (d->preedit.empty() && d->edit.hasSelection()) {
-        const bool gel =
-            theme.palette.has_value() &&
-            !theme.reduceTransparency;
-
         const Color pigment =
             d->selectionColor
                 ? d->selectionColor->resolve()
-                : gel
-                    ? theme.highlight.withAlpha(.90)
-                    : theme.highlight;
+                : inputStyle.selectionOpacity == 1.
+                    ? theme.highlight
+                    : theme.highlight.withAlpha(
+                        inputStyle.selectionOpacity);
         const size_t start = utf16Index(d->display, d->toDisplay(d->edit.selectionStart()));
         const size_t end = utf16Index(d->display, d->toDisplay(d->edit.selectionEnd()));
         for (const textlayout::TextBox& box : text->getRectsForRange(
@@ -748,12 +741,12 @@ void TextField::paint(Painter& painter)
                  textlayout::RectWidthStyle::kTight)) {
             const SkPoint topLeft = device(originX + box.rect.left(), lineTop);
             const SkPoint bottomRight = device(originX + box.rect.right(), lineTop + line.height);
-            paintSoftGlassSelection(
+            renderers.paintSelection(
                 *canvas,
                 SkRect::MakeLTRB(
                     topLeft.fX, topLeft.fY,
                     bottomRight.fX, bottomRight.fY),
-                scale, pigment, theme);
+                scale, pigment, colors);
         }
     }
 
@@ -792,10 +785,14 @@ void TextField::paint(Painter& painter)
 void TextField::enabledChanged()
 {
     // Disabled: half opaque, its text in the disabled colour.
+    const auto& colors = ColorProvider::current();
+
+    const auto style = controlRenderersFor(colors.theme())
+        .inputTextStyle(colors);
+
     setOpacity(
-        Theme::current().palette ||
         isEnabled() || !d->fadesWhenDisabled
-            ? 1 : 0.5);
+            ? 1. : style.disabledOpacity);
 
     requestPaint();
 }

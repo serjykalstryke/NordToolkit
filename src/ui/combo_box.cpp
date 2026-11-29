@@ -18,7 +18,7 @@
 #include "ui/painter.h"
 #include "ui/text_field.h"
 #include "ui/theme.h"
-#include "ui/softglass_material.h"
+#include "ui/control_renderer.h"
 
 namespace nord::ui {
 
@@ -315,32 +315,20 @@ void ComboBox::layout()
 
 void ComboBox::paint(Painter& painter)
 {
-    const Theme& theme = Theme::current();
-    const bool enabled = isEnabled();
-    // Pressed only, as FishUI's (no hover colour); an editable box keeps
-    // its colour, the field taking the presses.
-    const Color background = color(enabled && !m_field && m_pressed ? ColorId::ComboBoxBackgroundPressed
-                                                                     : ColorId::ComboBoxBackground);
-    const bool open = m_menu && m_menu->isOpen();
-    const bool focused = m_field ? m_field->hasFocus() : hasFocus();
+    const auto& colors = ColorProvider::current();
 
-    if (theme.palette) {
-        const auto bounds = localRect();
+    const InputRenderState state{
+        .kind = InputKind::ComboBox,
+        .enabled = isEnabled(),
+        .focused = m_field ? m_field->hasFocus() : hasFocus(),
+        .hovered = m_hovered,
+        .pressed = m_pressed,
+        .open = isMenuOpen(),
+        .editable = m_field != nullptr
+    };
 
-        const double illumination =
-            !enabled ? 0. :
-            open || m_pressed || focused ? 1. :
-            m_hovered ? .44 : .32;
-
-        paintSoftGlassDewdrop(
-            painter, bounds, bounds.height / 2,
-            illumination, theme);
-
-        return;
-    }
-
-    painter.drawRoundedRect(localRect(), {theme.smallRadius, 0, themeCorners()}, background, 1,
-                            enabled && (focused || open) ? color(ColorId::ComboBoxFocusBorder) : background);
+    controlRenderersFor(colors.theme()).paintInput(
+        painter, localRect(), state, colors);
 }
 
 void ComboBox::enabledChanged()

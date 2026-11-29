@@ -9,6 +9,7 @@
 #include <array>
 
 #include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
 #include "include/core/SkSurface.h"
 #include "ui/path.h"
 #include "ui/smooth_rectangle.h"
@@ -690,6 +691,139 @@ double softGlassSliderHandleHeight(double boundsHeight)
     return std::min(30., boundsHeight);
 }
 
+void paintCutefishInput(
+    Painter& painter, const RectF& bounds,
+    const InputRenderState& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    const auto corners = theme.continuousCorners
+        ? Corners::Continuous
+        : Corners::Circular;
+
+    constexpr double focusRing = 2.;
+
+    if (state.kind == InputKind::ComboBox) {
+        const auto background = colors.get(
+            state.enabled && !state.editable && state.pressed
+                ? ColorId::ComboBoxBackgroundPressed
+                : ColorId::ComboBoxBackground);
+
+        painter.drawRoundedRect(
+            bounds, {theme.smallRadius, 0, corners},
+            background, 1,
+            state.enabled && (state.focused || state.open)
+                ? colors.get(ColorId::ComboBoxFocusBorder)
+                : background);
+
+        return;
+    }
+
+    const bool search = state.kind == InputKind::SearchField;
+
+    const double radius = search
+        ? bounds.height / 2
+        : theme.smallRadius;
+
+    const auto shape = search
+        ? Corners::Circular
+        : corners;
+
+    const auto fill = state.fill.value_or(
+        search
+            ? theme.secondBackground
+            : theme.alternateBackground);
+
+    painter.drawRoundedRect(
+        bounds, {radius, 0, shape}, fill, 1,
+        state.focused ? theme.highlight : fill);
+
+    if (state.focused) {
+        painter.drawRoundedRect(
+            bounds.adjusted(
+                -focusRing, -focusRing,
+                focusRing, focusRing),
+            {radius, -focusRing, shape},
+            Color{0, 0, 0, 0}, 2,
+            colors.get(ColorId::TextFieldFocusRing));
+    }
+}
+
+void paintSoftGlassInput(
+    Painter& painter, const RectF& bounds,
+    const InputRenderState& state,
+    const ColorProvider& colors)
+{
+    // Explicit search field fills retain their original behavior.
+    if (state.kind == InputKind::SearchField && state.fill) {
+        paintCutefishInput(painter, bounds, state, colors);
+        return;
+    }
+
+    double illumination = state.focused ? 1. : .32;
+
+    if (state.kind == InputKind::ComboBox) {
+        illumination =
+            state.open || state.pressed || state.focused
+                ? 1.
+                : state.hovered ? .44 : .32;
+    }
+
+    paintSoftGlassDewdrop(
+        painter, bounds, bounds.height / 2,
+        state.enabled ? illumination : 0.,
+        colors.theme());
+}
+
+InputTextStyle cutefishInputTextStyle(
+    const ColorProvider& colors)
+{
+    return {
+        colors.get(ColorId::TextFieldPlaceholder),
+        false,
+        1.,
+        .5
+    };
+}
+
+InputTextStyle softGlassInputTextStyle(
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+    const bool gel = !theme.reduceTransparency;
+
+    return {
+        theme.text.withAlpha(.76),
+        gel,
+        gel ? .90 : 1.,
+        1.
+    };
+}
+
+void paintCutefishSelection(
+    SkCanvas& canvas, const SkRect& bounds,
+    double, Color pigment,
+    const ColorProvider&)
+{
+    if (bounds.isEmpty())
+        return;
+
+    SkPaint paint;
+    paint.setColor(pigment.argb());
+
+    canvas.drawRect(bounds, paint);
+}
+
+void paintSoftGlassInputSelection(
+    SkCanvas& canvas, const SkRect& bounds,
+    double scale, Color pigment,
+    const ColorProvider& colors)
+{
+    paintSoftGlassSelection(
+        canvas, bounds, scale, pigment, colors.theme());
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -701,7 +835,10 @@ const ControlRenderers cutefishRenderers{
     paintCutefishProgressBar,
     paintCutefishRotaryKnob,
     cutefishSliderHandleHeight,
-    6.
+    6.,
+    paintCutefishInput,
+    cutefishInputTextStyle,
+    paintCutefishSelection
 };
 
 const ControlRenderers softGlassRenderers{
@@ -715,7 +852,10 @@ const ControlRenderers softGlassRenderers{
     paintSoftGlassProgressBar,
     paintSoftGlassRotaryKnob,
     softGlassSliderHandleHeight,
-    16.
+    16.,
+    paintSoftGlassInput,
+    softGlassInputTextStyle,
+    paintSoftGlassInputSelection
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -742,7 +882,10 @@ bool registerControlRenderers(
         !renderers.paintProgressBar &&
         !renderers.paintRotaryKnob &&
         !renderers.sliderHandleHeight &&
-        renderers.progressBarHeight == 0.)
+        renderers.progressBarHeight == 0. &&
+        !renderers.paintInput &&
+        !renderers.inputTextStyle &&
+        !renderers.paintSelection)
         return false;
 
     if (!std::isfinite(renderers.progressBarHeight) ||
@@ -786,6 +929,15 @@ bool registerControlRenderers(
 
     if (renderers.progressBarHeight == 0.)
         renderers.progressBarHeight = fallback.progressBarHeight;
+
+    if (!renderers.paintInput)
+        renderers.paintInput = fallback.paintInput;
+
+    if (!renderers.inputTextStyle)
+        renderers.inputTextStyle = fallback.inputTextStyle;
+
+    if (!renderers.paintSelection)
+        renderers.paintSelection = fallback.paintSelection;
 
     registeredRenderers[index] = renderers;
     return true;

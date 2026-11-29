@@ -7,7 +7,7 @@
 #include "ui/icon.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
-#include "ui/softglass_material.h"
+#include "ui/control_renderer.h"
 
 namespace nord::ui {
 
@@ -77,29 +77,20 @@ void SearchField::setIconMetrics(double inset, double gap, double hitMargin)
 
 void SearchField::paint(Painter& painter)
 {
-    const Theme& theme = Theme::current();
-    const RectF bounds = localRect();
-    const Color fill = m_fill ? m_fill->resolve() : theme.secondBackground;
-    const double radius = bounds.height / 2;
-    const bool focused = hasFocus();
+    const auto& colors = ColorProvider::current();
 
-    if (theme.palette && !m_fill) {
-        paintSoftGlassDewdrop(
-            painter, bounds, radius,
-            !isEnabled() ? 0. :
-                focused ? 1. : .32,
-            theme);
+    const InputRenderState state{
+        .kind = InputKind::SearchField,
+        .enabled = isEnabled(),
+        .focused = hasFocus(),
+        .fill = m_fill
+            ? std::optional<Color>(m_fill->resolve())
+            : std::nullopt
+    };
 
-        TextField::paint(painter);
-        return;
-    }
+    controlRenderersFor(colors.theme()).paintInput(
+        painter, localRect(), state, colors);
 
-    painter.drawRoundedRect(bounds, {radius, 0, Corners::Circular}, fill, 1, focused ? theme.highlight : fill);
-    if (focused) {
-        painter.drawRoundedRect(bounds.adjusted(-kFocusRing, -kFocusRing, kFocusRing, kFocusRing),
-                                {radius, -kFocusRing, Corners::Circular}, Color{0, 0, 0, 0}, 2,
-                                color(ColorId::TextFieldFocusRing));
-    }
     TextField::paint(painter);
 }
 

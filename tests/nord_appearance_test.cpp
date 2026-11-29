@@ -14,6 +14,9 @@
 #include "ui/slider.h"
 #include "ui/progress_bar.h"
 #include "ui/rotary_knob.h"
+#include "ui/text_field.h"
+#include "ui/search_field.h"
+#include "ui/combo_box.h"
 #include "ui/layout.h"
 #include "ui/painter.h"
 #include "ui/window.h"
@@ -585,4 +588,94 @@ TEST_F(NordAppearanceTest, ExternalValueRenderers)
     EXPECT_GT(sliderCalls, 0);
     EXPECT_GT(progressCalls, 0);
     EXPECT_GT(rotaryCalls, 0);
+}
+
+
+TEST_F(NordAppearanceTest, ExternalInputRenderers)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    static int textCalls = 0;
+    static int searchCalls = 0;
+    static int comboCalls = 0;
+
+    textCalls = searchCalls = comboCalls = 0;
+
+    ControlRenderers external{};
+
+    external.paintInput =
+        +[](Painter& painter, const RectF& bounds,
+            const InputRenderState& state,
+            const ColorProvider&) {
+            switch (state.kind) {
+            case InputKind::TextField:
+                ++textCalls;
+                break;
+            case InputKind::SearchField:
+                ++searchCalls;
+                break;
+            case InputKind::ComboBox:
+                ++comboCalls;
+                break;
+            }
+
+            painter.fillRoundedRect(
+                bounds, 4., Color::rgb(0x7755AA));
+        };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    const auto& resolved = controlRenderersFor(theme);
+
+    EXPECT_EQ(
+        resolved.inputTextStyle,
+        original.inputTextStyle);
+
+    EXPECT_EQ(
+        resolved.paintSelection,
+        original.paintSelection);
+
+    EXPECT_EQ(resolved.paintButton, original.paintButton);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    Window window;
+    window.resize({320., 240.});
+
+    auto controls = std::make_unique<Column>();
+
+    controls->addChild<TextField>()->setText("Text");
+    controls->addChild<SearchField>("Search");
+
+    controls->addChild<ComboBox>(
+        std::vector<std::string>{"First", "Second"});
+
+    window.setContentView(std::move(controls));
+    window.show();
+
+    const auto image = window.grab();
+
+    EXPECT_GT(image.width(), 0);
+    EXPECT_GT(textCalls, 0);
+    EXPECT_GT(searchCalls, 0);
+    EXPECT_GT(comboCalls, 0);
 }
