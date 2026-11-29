@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -52,6 +53,12 @@ public:
         bool italic = false;
         bool underline = false;
         std::string link;
+        double fontScale = 1.;
+        bool strikethrough = false;
+
+        // In em units of this run's actual font.
+        // Negative raises; positive lowers.
+        double baselineShift = 0.;
     };
 
     explicit Label(std::string text = {});
@@ -85,6 +92,8 @@ public:
     // Text.lineHeight with lineHeightMode FixedHeight: every line box is
     // this many logical pixels, the text at its top; 0 for the font's own.
     void setFixedLineHeight(double height);
+    void setLineHeightMultiplier(double multiplier);
+    void setParagraphSpacing(double ems);
     // Unwrapped lines elide at the right unless set otherwise. Middle applies
     // to a single line of text without spans.
     void setElide(Elide elide);
@@ -188,6 +197,10 @@ private:
     double snapped(double value) const;
     // Forgets sizes measured in an earlier measurement generation or theme.
     void checkMeasurements() const;
+    std::function<double(size_t, double)>
+    baselineOffsets(
+        skia::textlayout::Paragraph* text) const;
+
     std::vector<TextLineBox> lineBoxes(skia::textlayout::Paragraph* text, double scale) const;
     // Where the underlined and linked spans lie as laid out at `width`: the
     // span's index, its line's top, baseline and height, and its x range,
@@ -217,6 +230,8 @@ private:
     bool m_wrap = false;
     bool m_wrapAnywhere = false;
     double m_fixedLineHeight = 0;
+    double m_lineHeightMultiplier = 1.;
+    double m_paragraphSpacing = 0.;
     Elide m_elide = Elide::Right;
     int m_maximumLineCount = 0;
     TextAlignment m_alignment = TextAlignment::Left;

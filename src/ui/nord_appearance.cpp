@@ -5,6 +5,7 @@
 #include "base/settings.h"
 
 #include <cstdlib>
+#include <cmath>
 #include <filesystem>
 
 namespace nord::ui {
@@ -44,6 +45,16 @@ Theme loadNordAppearance(const std::string& path)
 
     auto theme = softGlassTheme(
         Theme::light(), palette, dark);
+
+    theme.fontFamily =
+        settings.stringValue("FontFamily", theme.fontFamily);
+
+    const double pointSize =
+        settings.doubleValue("FontPointSize", theme.fontPointSize);
+
+    if (std::isfinite(pointSize) &&
+        pointSize >= 7. && pointSize <= 40.)
+        theme.fontPointSize = pointSize;
 
     theme.reduceTransparency =
         settings.boolValue("ReduceTransparency", false);

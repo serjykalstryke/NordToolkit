@@ -28,6 +28,8 @@ add_executable(nord-toolkit-base-tests
     base/timer_test.cpp
     base/transform_test.cpp
     base/user_directory_test.cpp
+    base/user_api_test.cpp
+    base/user_api_test.cpp
 )
 
 target_link_libraries(nord-toolkit-base-tests PRIVATE nord-toolkit-base GTest::gtest_main)
@@ -73,6 +75,8 @@ add_executable(nord-toolkit-tests
     text_metrics_test.cpp
     nord_appearance_test.cpp
     softglass_material_test.cpp
+    paper_surface_test.cpp
+    paper_surface_test.cpp
     window_test.cpp
     window_tab_bar_test.cpp
     window_hints_test.cpp

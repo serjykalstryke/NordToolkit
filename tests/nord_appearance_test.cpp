@@ -126,3 +126,28 @@ TEST_F(NordAppearanceTest, AlternateModePreservesPalette)
 
     Theme::setCurrent(original);
 }
+
+
+TEST_F(NordAppearanceTest, DefaultInterfaceTypefaceIsLora)
+{
+    EXPECT_EQ(Theme::light().fontFamily, "Lora");
+    EXPECT_EQ(Theme::dark().fontFamily, "Lora");
+    EXPECT_EQ(loadNordAppearance(config()).fontFamily, "Lora");
+}
+
+TEST_F(NordAppearanceTest, TypographyOverridesAreRespected)
+{
+    {
+        nord::base::Settings settings(config());
+
+        settings.setValue("FontFamily", "Liberation Sans");
+        settings.setValue("FontPointSize", 14.);
+
+        ASSERT_TRUE(settings.sync());
+    }
+
+    const auto theme = loadNordAppearance(config());
+
+    EXPECT_EQ(theme.fontFamily, "Liberation Sans");
+    EXPECT_DOUBLE_EQ(theme.fontPointSize, 14.);
+}

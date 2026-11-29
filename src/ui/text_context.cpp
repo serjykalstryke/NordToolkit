@@ -13,6 +13,8 @@
 #include <strings.h>
 #include <tuple>
 #include <fontconfig/fontconfig.h>
+#include <filesystem>
+#include <dlfcn.h>
 #include <vector>
 
 #include "include/core/SkData.h"
@@ -452,6 +454,40 @@ static std::string localeName(const std::string& ctypeLocale)
     return locale;
 }
 
+static void registerNordFonts(FcConfig* config)
+{
+    namespace fs = std::filesystem;
+
+    Dl_info library{};
+
+    if (!dladdr(
+            reinterpret_cast<const void*>(&registerNordFonts),
+            &library) || !library.dli_fname)
+        return;
+
+    const fs::path directory =
+        fs::path(library.dli_fname).parent_path();
+
+    const fs::path candidates[] = {
+        directory / "nord-fonts",
+        directory / NORD_LORA_INSTALL_RELATIVE
+    };
+
+    for (const auto& candidate : candidates) {
+        std::error_code error;
+
+        if (!fs::is_regular_file(
+                candidate / "Lora-Regular.ttf", error))
+            continue;
+
+        if (FcConfigAppFontAddDir(
+                config,
+                reinterpret_cast<const FcChar8*>(
+                    candidate.c_str())))
+            return;
+    }
+}
+
 TextContext::TextContext(const std::string& ctypeLocale)
     : m_locale(localeName(ctypeLocale))
 {
@@ -466,6 +502,7 @@ TextContext::TextContext(const std::string& ctypeLocale)
         m_fontManager = sk_make_sp<FallbackCachingFontMgr>(
             SkFontMgr_New_FontConfig(FcConfigReference(config), SkFontScanner_Make_FreeType()));
         FcConfigBuildFonts(config);
+        registerNordFonts(config);
         FcConfigSetCurrent(config);
         FcConfigDestroy(config);
     } else {

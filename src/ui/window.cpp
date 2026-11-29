@@ -29,6 +29,7 @@
 #include "ui/label.h"
 #include "ui/layer.h"
 #include "ui/painter.h"
+#include "ui/scroll_view.h"
 #include "ui/platform_window.h"
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
@@ -1389,6 +1390,26 @@ void Window::setFocusView(View* view, FocusReason reason)
         previous->focusOut();
     if (view)
         view->focusIn(reason);
+
+    if (view && m_focusView == view &&
+        reason == FocusReason::Keyboard) {
+
+        for (View* ancestor = view->parent();
+             ancestor;
+             ancestor = ancestor->parent()) {
+
+            auto* viewport =
+                dynamic_cast<ScrollView*>(ancestor);
+
+            if (viewport &&
+                viewport->revealsFocusedChild()) {
+
+                viewport->ensureDescendantVisible(
+                    view);
+            }
+        }
+    }
+
     updateTextInput();
     requestPaint();
 }

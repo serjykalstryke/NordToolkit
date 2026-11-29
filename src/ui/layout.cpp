@@ -4,6 +4,7 @@
 #include "ui/layout.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace nord::ui {
 
@@ -338,6 +339,222 @@ void Grid::layout()
         }
         y += tracks.heights[row] + m_rowSpacing;
     }
+}
+
+
+void FlowLayout::setSpacing(double spacing)
+{
+    if (!std::isfinite(spacing))
+        return;
+
+    spacing = std::max(0., spacing);
+
+    if (spacing == m_spacing)
+        return;
+
+    m_spacing = spacing;
+    requestLayout();
+}
+
+void FlowLayout::setMargins(const Margins& margins)
+{
+    if (margins == m_margins)
+        return;
+
+    m_margins = margins;
+    requestLayout();
+}
+
+void FlowLayout::setPreferredMaximumWidth(double width)
+{
+    if (!std::isfinite(width))
+        return;
+
+    width = std::max(1., width);
+
+    if (width == m_preferredMaximumWidth)
+        return;
+
+    m_preferredMaximumWidth = width;
+    requestLayout();
+}
+
+FlowLayout::Measurement
+FlowLayout::measure(double width) const
+{
+    Measurement result;
+
+    const double available = std::max(
+        0., width - m_margins.horizontal());
+
+    double x = 0.;
+    double y = 0.;
+    double rowHeight = 0.;
+
+    size_t rowStart = 0;
+
+    const auto finishRow = [&] {
+        if (rowStart == result.items.size())
+            return;
+
+        for (size_t i = rowStart;
+             i < result.items.size(); ++i) {
+
+            auto& item = result.items[i];
+
+            auto alignment =
+                item.view->layoutHints().alignment;
+
+            if (alignment == Alignment::Default)
+                alignment = Alignment::Center;
+
+            item.bounds.y += aligned(
+                alignment,
+                rowHeight,
+                item.bounds.height);
+        }
+
+        y += rowHeight + m_spacing;
+
+        x = 0.;
+        rowHeight = 0.;
+        rowStart = result.items.size();
+    };
+
+    for (const auto& child : children()) {
+        if (!child->isVisible())
+            continue;
+
+        const auto& hints = child->layoutHints();
+
+        const auto preferred =
+            child->preferredSize();
+
+        const double childWidth = hints.fillWidth
+            ? available
+            : std::min(
+                available,
+                std::max(0., preferred.width));
+
+        // Full-width controls occupy their own row.
+        // Other controls wrap only when necessary.
+
+        if (rowStart != result.items.size() &&
+            (hints.fillWidth ||
+             x + childWidth > available)) {
+
+            finishRow();
+        }
+
+        const double childHeight = std::max(
+            0.,
+            hints.preferredHeight >= 0
+                ? hints.preferredHeight
+                : child->heightForWidth(childWidth));
+
+        result.items.push_back({
+            child.get(),
+            {
+                m_margins.left + x,
+                m_margins.top + y,
+                childWidth,
+                childHeight
+            }
+        });
+
+        rowHeight =
+            std::max(rowHeight, childHeight);
+
+        x += childWidth + m_spacing;
+
+        if (hints.fillWidth)
+            finishRow();
+    }
+
+    finishRow();
+
+    result.height = m_margins.vertical() +
+        (result.items.empty()
+            ? 0.
+            : std::max(0., y - m_spacing));
+
+    return result;
+}
+
+double FlowLayout::minimumUsableWidth() const
+{
+    double width = 0.;
+
+    for (const auto& child : children()) {
+        if (!child->isVisible())
+            continue;
+
+        const auto& hints =
+            child->layoutHints();
+
+        const double minimum =
+            hints.minimumWidth >= 0.
+                ? hints.minimumWidth
+                : child->preferredSize().width;
+
+        width = std::max(width, minimum);
+    }
+
+    return width + m_margins.horizontal();
+}
+
+SizeF FlowLayout::sizeHint() const
+{
+    double naturalWidth = 0.;
+    double rowWidth = 0.;
+    size_t count = 0;
+
+    for (const auto& child : children()) {
+        if (!child->isVisible())
+            continue;
+
+        const double width = std::max(
+            0., child->preferredSize().width);
+
+        if (child->layoutHints().fillWidth) {
+            naturalWidth = std::max({
+                naturalWidth, rowWidth, width
+            });
+
+            rowWidth = 0.;
+            count = 0;
+            continue;
+        }
+
+        if (count++)
+            rowWidth += m_spacing;
+
+        rowWidth += width;
+
+        naturalWidth = std::max(
+            naturalWidth, rowWidth);
+    }
+
+    const double width =
+        m_margins.horizontal() +
+        std::min(naturalWidth,
+                 m_preferredMaximumWidth);
+
+    return {width, heightForWidth(width)};
+}
+
+double FlowLayout::heightForWidth(double width) const
+{
+    return measure(width).height;
+}
+
+void FlowLayout::layout()
+{
+    const auto measured =
+        measure(localRect().width);
+
+    for (const auto& item : measured.items)
+        item.view->setGeometry(item.bounds);
 }
 
 } // namespace nord::ui

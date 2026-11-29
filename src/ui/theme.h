@@ -46,8 +46,10 @@ struct Theme
     double mediumSpacing = 9;
     double largeSpacing = 12;
 
-    // Empty: fontconfig's sans-serif.
-    std::string fontFamily;
+    // Nord Software's primary interface typeface.
+    // An explicit override may select another family.
+    // Empty: fontconfig's system default.
+    std::string fontFamily = "Lora";
     // The appearance's fixed-pitch family; empty for the platform's default.
     std::string fixedFontFamily;
     double fontPointSize = 9;

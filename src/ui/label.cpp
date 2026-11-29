@@ -157,6 +157,44 @@ void Label::setWrapAnywhere(bool anywhere)
     requestLayout();
 }
 
+void Label::setLineHeightMultiplier(double multiplier)
+{
+    if (!std::isfinite(multiplier))
+        return;
+
+    multiplier = std::clamp(multiplier, 1., 3.);
+
+    if (multiplier == m_lineHeightMultiplier)
+        return;
+
+    m_lineHeightMultiplier = multiplier;
+
+    m_measuredSize.reset();
+    m_measuredHeights.clear();
+
+    requestLayout();
+    requestPaint();
+}
+
+void Label::setParagraphSpacing(double ems)
+{
+    if (!std::isfinite(ems))
+        return;
+
+    ems = std::clamp(ems, 0., 2.);
+
+    if (ems == m_paragraphSpacing)
+        return;
+
+    m_paragraphSpacing = ems;
+
+    m_measuredSize.reset();
+    m_measuredHeights.clear();
+
+    requestLayout();
+    requestPaint();
+}
+
 void Label::setFixedLineHeight(double height)
 {
     if (height == m_fixedLineHeight)
@@ -167,16 +205,112 @@ void Label::setFixedLineHeight(double height)
 }
 
 // A fixed line height: each line box that tall, the text at its top.
+BaselineOffset Label::baselineOffsets(
+    textlayout::Paragraph* text) const
+{
+    const bool wrapped =
+        m_wrapped &&
+        text == m_wrapped.get() &&
+        !m_wrappedElided;
+
+    if (text != m_paragraph.get() && !wrapped)
+        return {};
+
+    if (std::none_of(
+            m_spans.begin(), m_spans.end(),
+            [](const Span& span) {
+                return span.baselineShift != 0.;
+            }))
+        return {};
+
+    // Cache the source intervals once per invocation,
+    // rather than walking all spans for every glyph.
+    std::vector<std::pair<size_t, double>> ends;
+
+    size_t offset = 0;
+
+    for (const auto& span : m_spans) {
+        offset += span.text.size();
+        ends.emplace_back(
+            offset, span.baselineShift);
+    }
+
+    return [this, wrapped, ends = std::move(ends)](
+        size_t offset, double size) {
+
+        if (wrapped) {
+            size_t inserted = 0;
+
+            while (inserted < m_wrappedBreaks.size() &&
+                   m_wrappedBreaks[inserted] + inserted
+                       < offset)
+                ++inserted;
+
+            offset -= inserted;
+        }
+
+        const auto span = std::upper_bound(
+            ends.begin(), ends.end(), offset,
+            [](size_t position, const auto& end) {
+                return position < end.first;
+            });
+
+        if (span == ends.end())
+            return 0.;
+
+        return baselineShiftPixels(
+            span->second, size);
+    };
+}
+
 std::vector<TextLineBox> Label::lineBoxes(textlayout::Paragraph* text, double scale) const
 {
     const TextContext& context = Application::instance()->text();
-    std::vector<TextLineBox> lines = textLineBoxes(text, context.typeface(m_weight, m_family).get(), pixelSize(), scale, hintedLayout());
+    std::vector<TextLineBox> lines = textLineBoxes(text, context.typeface(m_weight, m_family).get(), pixelSize(), scale, hintedLayout(),
+        baselineOffsets(text));
     if (m_fixedLineHeight > 0) {
         for (size_t i = 0; i < lines.size(); ++i) {
             lines[i].top = double(i) * m_fixedLineHeight;
             lines[i].height = m_fixedLineHeight;
         }
+    } else {
+        std::vector<bool> explicitBreaks;
+
+        if (m_paragraphSpacing > 0.) {
+            const bool wrapped =
+                m_wrapped && text == m_wrapped.get();
+
+            const bool elided =
+                m_elided && text == m_elided.get();
+
+            const auto& source =
+                wrapped ? m_wrappedText :
+                elided ? m_elidedText : m_text;
+
+            size_t nextBreak = 0;
+
+            for (size_t i = 0; i <= source.size(); ++i) {
+                if (wrapped &&
+                    nextBreak < m_wrappedBreaks.size() &&
+                    m_wrappedBreaks[nextBreak] == i) {
+
+                    explicitBreaks.push_back(false);
+                    ++nextBreak;
+                }
+
+                if (i < source.size() &&
+                    source[i] == '\n')
+                    explicitBreaks.push_back(true);
+            }
+        }
+
+        applyTextRhythm(
+            lines,
+            m_lineHeightMultiplier,
+            m_paragraphSpacing * pixelSize(),
+            explicitBreaks);
     }
+
     return lines;
 }
 
@@ -513,7 +647,8 @@ void Label::paintText(Painter& painter, PointF shift, std::optional<Color> color
         target->translate(SkScalar(painter.offset().x * scale), SkScalar(painter.offset().y * scale));
         target->scale(SkScalar(scale), SkScalar(scale));
         paintTextLines(target, text, lines, {shift.x, offset + shift.y}, geometry().width, align, advanceRule(),
-                       colorAt, usesSubpixel());
+                       colorAt, usesSubpixel(),
+                       baselineOffsets(text));
         target->restore();
     };
     // Ganesh draws glyphs this large as unhinted distance fields; the raster
@@ -537,15 +672,59 @@ void Label::paintText(Painter& painter, PointF shift, std::optional<Color> color
         const double thickness = std::max(1.0, std::round(double(metrics.fUnderlineThickness) * scale)) / scale;
         for (const SpanBox& box : boxes) {
             const Span& span = m_spans[box.span];
-            if (!span.underline && span.link.empty())
+            if (!span.underline &&
+                !span.strikethrough &&
+                span.link.empty())
                 continue;
             SkPaint paint;
             paint.setColor((span.color ? span.color->resolve() : textColor).argb());
-            const double y = std::round((painter.offset().y + box.baseline + shift.y + position) * scale);
-            target->drawRect(SkRect::MakeLTRB(SkScalar((painter.offset().x + box.left + shift.x) * scale), SkScalar(y),
-                                              SkScalar((painter.offset().x + box.right + shift.x) * scale),
-                                              SkScalar(y + thickness * scale)),
-                             paint);
+
+            const double fontSize =
+                pixelSize() *
+                std::clamp(span.fontScale, .5, 3.);
+
+            const auto drawRule =
+                [&](double rulePosition,
+                    double ruleThickness) {
+
+                    const double y = std::round(
+                        (painter.offset().y +
+                         box.baseline +
+                         shift.y +
+                         rulePosition +
+                         baselineShiftPixels(
+                             span.baselineShift,
+                             TextContext::pixelSize(
+                                 fontSize))) * scale);
+
+                    target->drawRect(
+                        SkRect::MakeLTRB(
+                            SkScalar(
+                                (painter.offset().x +
+                                 box.left +
+                                 shift.x) * scale),
+                            SkScalar(y),
+                            SkScalar(
+                                (painter.offset().x +
+                                 box.right +
+                                 shift.x) * scale),
+                            SkScalar(
+                                y + ruleThickness *
+                                    scale)),
+                        paint);
+                };
+
+            if (span.underline || !span.link.empty())
+                drawRule(position, thickness);
+
+            if (span.strikethrough)
+                drawRule(
+                    -fontSize * .30,
+                    std::max(
+                        1.,
+                        std::round(
+                            fontSize * scale / 20.))
+                        / scale);
         }
     };
     if (canvas->recordingContext() && pixelSize() * scale >= kDistanceFieldTextSize) {
@@ -581,7 +760,11 @@ std::vector<Label::SpanBox> Label::spanBoxes(textlayout::Paragraph* text, double
     if (m_spans.empty() || (text != m_paragraph.get() && !wrapped))
         return boxes;
     const bool any = std::any_of(m_spans.begin(), m_spans.end(),
-                                 [](const Span& span) { return span.underline || !span.link.empty(); });
+                                 [](const Span& span) {
+                                     return span.underline ||
+                                            span.strikethrough ||
+                                            !span.link.empty();
+                                 });
     if (!any)
         return boxes;
     // The paragraph's text: a newline before each break of a wrapped one.
@@ -606,7 +789,10 @@ std::vector<Label::SpanBox> Label::spanBoxes(textlayout::Paragraph* text, double
     for (size_t index = 0; index < m_spans.size(); ++index) {
         const Span& span = m_spans[index];
         const size_t end = start + span.text.size();
-        if ((span.underline || !span.link.empty()) && end > start) {
+        if ((span.underline ||
+             span.strikethrough ||
+             !span.link.empty()) &&
+            end > start) {
             const size_t from = toShown(start);
             const size_t to = toShown(end);
             for (size_t l = 0; l < geometry.lines.size() && l < lines.size(); ++l) {
@@ -748,6 +934,16 @@ std::unique_ptr<textlayout::Paragraph> Label::build(const std::string* text, con
         size_t offset = 0;
         for (const Span& span : m_spans) {
             textlayout::TextStyle spanStyle = style;
+
+            if (std::isfinite(span.fontScale) &&
+                span.fontScale > 0.) {
+
+                spanStyle.setFontSize(
+                    SkScalar(TextContext::pixelSize(
+                        pixelSize() *
+                        std::clamp(
+                            span.fontScale, .5, 3.))));
+            }
             if (span.weight > 0 || span.italic)
                 spanStyle.setFontStyle(SkFontStyle(span.weight > 0 ? span.weight : m_weight, SkFontStyle::kNormal_Width,
                                                    span.italic ? SkFontStyle::kItalic_Slant

@@ -43,6 +43,11 @@ public:
     // by graphemes to fit; nothing replacing nothing records nothing.
     void insert(std::string_view text, bool typing = false, size_t maximumLength = 0);
     void erase(size_t start, size_t end);
+
+    void applyTransaction(
+        std::string text,
+        size_t cursor,
+        bool typing = false);
     // Delete the selection, or the grapheme or word next to the cursor.
     void deleteBackward(bool word);
     void deleteForward(bool word);

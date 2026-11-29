@@ -3,6 +3,10 @@
 #include "ui/image.h"
 #include "ui/painter.h"
 #include "ui/path.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkRRect.h"
+#include "include/effects/SkGradient.h"
 
 #include <algorithm>
 #include <cmath>
@@ -807,6 +811,119 @@ void paintSoftGlassFocus(
     p.strokeRoundedRect(
         rect, radius,
         theme.darkMode ? glow : roles.focus, 2);
+}
+
+
+void paintSoftGlassSelection(
+    SkCanvas& canvas,
+    const SkRect& bounds,
+    double scale,
+    Color pigment,
+    const Theme& theme,
+    double radius)
+{
+    if (bounds.isEmpty())
+        return;
+
+    SkPaint paint;
+    paint.setColor(pigment.argb());
+
+    if (!theme.palette || theme.reduceTransparency) {
+        canvas.drawRect(bounds, paint);
+        return;
+    }
+
+    // Give the selected glyphs a material envelope,
+    // rather than tracing their exact bounds.
+    SkRect body = bounds;
+
+    body.outset(
+        SkScalar(3. * scale),
+        SkScalar(1.5 * scale));
+
+    const auto rounding = SkScalar(std::max(
+        0., std::min({
+            radius * scale,
+            double(body.width()) / 2.,
+            double(body.height()) / 2.
+        })));
+
+    paint.setAntiAlias(true);
+
+    // Contact shadow: the gel rests on the substrate.
+    SkRect shadow = body;
+    shadow.offset(0, SkScalar(scale));
+
+    paint.setColor(
+        Color::rgb(0).withAlpha(
+            theme.darkMode ? .24 : .14).argb());
+
+    canvas.drawRoundRect(
+        shadow, rounding, rounding, paint);
+
+    // Translucent pigmented body.
+    paint.setColor(pigment.argb());
+
+    canvas.drawRoundRect(
+        body, rounding, rounding, paint);
+
+    // Smooth optical depth, without an abrupt
+    // horizontal gloss band.
+    const SkPoint points[] = {
+        {body.centerX(), body.top()},
+        {body.centerX(), body.bottom()}
+    };
+
+    const std::vector<SkColor4f> colors = {
+        SkColor4f::FromColor(
+            Color::rgb(0xffffff).withAlpha(
+                theme.darkMode ? .22 : .30).argb()),
+
+        SkColor4f::FromColor(
+            Color::rgb(0xffffff).withAlpha(.025).argb()),
+
+        SkColor4f::FromColor(
+            Color::rgb(0).withAlpha(.015).argb()),
+
+        SkColor4f::FromColor(
+            Color::rgb(0).withAlpha(.14).argb())
+    };
+
+    const std::vector<float> positions = {
+        0.f, .32f, .65f, 1.f
+    };
+
+    const SkGradient::Colors gradient(
+        SkSpan<const SkColor4f>(colors),
+        SkSpan<const float>(positions),
+        SkTileMode::kClamp);
+
+    paint.setColor(SK_ColorWHITE);
+
+    paint.setShader(
+        SkShaders::LinearGradient(
+            points,
+            SkGradient(
+                gradient,
+                SkGradient::Interpolation())));
+
+    canvas.drawRoundRect(
+        body, rounding, rounding, paint);
+
+    paint.setShader(nullptr);
+
+    // Fine optical boundary.
+    paint.setStyle(SkPaint::kStroke_Style);
+
+    paint.setStrokeWidth(
+        SkScalar(std::max(1., scale * .65)));
+
+    paint.setColor(
+        Color::rgb(0xffffff).withAlpha(
+            theme.darkMode ? .18 : .32).argb());
+
+    canvas.drawRoundRect(
+        body, rounding, rounding, paint);
 }
 
 } // namespace nord::ui

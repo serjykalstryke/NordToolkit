@@ -8,6 +8,9 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
+#include <utility>
 
 #include "ui/view.h"
 
@@ -28,6 +31,65 @@ public:
         // At word boundaries, inside a word that does not fit, as Text.Wrap.
         Wrap,
     };
+
+    // Styles address UTF-8 byte ranges in the source.
+    // Ranges must be sorted and non-overlapping.
+    struct StyleSpan {
+        size_t start = 0;
+        size_t end = 0;
+        int weight = 0;
+        bool italic = false;
+
+        // Omit this range from the visual projection
+        // outside the active editing paragraphs.
+        bool conceal = false;
+
+        // Relative to the document's base font size.
+        double fontScale = 1.;
+        bool underline = false;
+        bool strikethrough = false;
+
+        // In em units of this run's actual font.
+        // Negative raises; positive lowers.
+        double baselineShift = 0.;
+    };
+
+    using StyleProvider = std::function<
+        std::vector<StyleSpan>(std::string_view)>;
+
+    void setStyleProvider(StyleProvider provider);
+
+    enum class ProjectionMode {
+        RevealActiveParagraph,
+        ConcealAllReadOnly,
+        ConcealAllEditable
+    };
+
+    void setProjectionMode(ProjectionMode mode);
+
+    struct EditPlan {
+        std::string source;
+        size_t cursor = 0;
+    };
+
+    using EditHandler = std::function<
+        std::optional<EditPlan>(
+            std::string_view source,
+            size_t start,
+            size_t end,
+            std::string_view replacement)>;
+
+    void setEditHandler(EditHandler handler);
+
+    std::function<void()> onEditRejected;
+
+    // Source positions are UTF-8 byte offsets.
+    std::pair<size_t, size_t> selectionRange() const;
+
+    // Replace a source range as one undoable operation.
+    void replaceSourceRange(
+        size_t start, size_t end,
+        std::string_view replacement);
 
     explicit TextArea(std::string text = {});
     ~TextArea() override;
@@ -65,6 +127,17 @@ public:
     void setSelectionColors(std::optional<Color> background, std::optional<Color> text);
     // The selection stays drawn without the focus.
     void setPersistentSelection(bool persistent);
+
+    // Multiplicative spacing relative to natural font metrics.
+    // 1.0 retains the standard text layout.
+    void setLineHeightMultiplier(double multiplier);
+    void setParagraphSpacing(double ems);
+
+    // Logical pixels. Zero retains square selection corners.
+    void setSelectionCornerRadius(double radius);
+
+    // Logical pixels, at least one device pixel when painted.
+    void setCaretWidth(double width);
 
 
     size_t cursorPosition() const;
@@ -113,6 +186,17 @@ private:
     size_t offsetAt(PointF position) const;
     void showContextMenu(PointF position);
     void edited();
+
+    bool requestEdit(
+        size_t start, size_t end,
+        std::string_view replacement,
+        bool typing = false);
+
+    void insertInput(
+        std::string_view value,
+        bool typing = false);
+
+    std::string clipboardSelection() const;
     void extendSelection(PointF position);
     RectF visibleRect() const;
     void autoScroll();

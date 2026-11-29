@@ -183,6 +183,34 @@ void ScrollView::ensureVisible(const RectF& rect)
         setScrollPosition(position);
 }
 
+void ScrollView::ensureDescendantVisible(
+    const View* view)
+{
+    if (!view || !m_content)
+        return;
+
+    const View* ancestor = view;
+
+    while (ancestor && ancestor != m_content)
+        ancestor = ancestor->parent();
+
+    // Ignore scrollbars and unrelated views.
+    if (!ancestor)
+        return;
+
+    const auto origin = m_content->mapFromWindow(
+        view->mapToWindow({}));
+
+    const auto bounds = view->localRect();
+
+    ensureVisible({
+        origin.x,
+        origin.y,
+        bounds.width,
+        bounds.height
+    });
+}
+
 void ScrollView::applyPosition(PointF position)
 {
     m_position = position;

@@ -37,6 +37,7 @@ set(CUTEFISH_TOOLKIT_BASE_PUBLIC_HEADERS
     transform.h
     url.h
     uuid.h
+    user_api.h
     weak_ptr.h
 )
 
@@ -72,6 +73,7 @@ add_library(nord-toolkit-base SHARED
     transform.cpp
     url.cpp
     uuid.cpp
+    user_api.cpp
 )
 
 add_library(Nord::ToolkitBase ALIAS nord-toolkit-base)

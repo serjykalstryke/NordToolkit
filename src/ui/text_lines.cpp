@@ -37,23 +37,58 @@ namespace textlayout = skia::textlayout;
 namespace nord::ui {
 
 std::vector<TextLineBox> textLineBoxes(textlayout::Paragraph* paragraph, const SkTypeface* typeface,
-                                       double pixelSize, double scale, bool hintedLayout)
+                                       double pixelSize, double scale, bool hintedLayout,
+                                       const BaselineOffset& baselineOffset)
 {
     const TextContext& context = Application::instance()->text();
     // The typefaces each line's glyphs use: fallback fonts count, each run
     // taking the ascent of the fonts its glyphs came from.
     const size_t count = std::max<size_t>(1, paragraph ? paragraph->lineNumber() : 0);
-    std::vector<std::vector<sk_sp<SkTypeface>>> typefaces(count);
+    struct SizedFace {
+        sk_sp<SkTypeface> face;
+        double size;
+        double shift;
+    };
+
+    std::vector<std::vector<SizedFace>> typefaces(count);
     if (paragraph) {
         paragraph->visit([&](int lineNumber, const textlayout::Paragraph::VisitorInfo* info) {
             if (!info || info->count == 0 || lineNumber < 0 || size_t(lineNumber) >= count)
                 return;
             auto& used = typefaces[size_t(lineNumber)];
             const sk_sp<SkTypeface> face = info->font.refTypeface();
-            if (face && std::none_of(used.begin(), used.end(), [&](const sk_sp<SkTypeface>& other) {
-                    return other->uniqueID() == face->uniqueID();
-                }))
-                used.push_back(face);
+            const double size = info->font.getSize();
+
+            if (!face)
+                return;
+
+            const auto addFace = [&](double shift) {
+                if (!std::isfinite(shift))
+                    shift = 0.;
+
+                if (std::none_of(
+                        used.begin(), used.end(),
+                        [&](const SizedFace& other) {
+                            return other.face->uniqueID() ==
+                                       face->uniqueID() &&
+                                   other.size == size &&
+                                   other.shift == shift;
+                        })) {
+
+                    used.push_back({
+                        face, size, shift
+                    });
+                }
+            };
+
+            if (baselineOffset) {
+                for (int i = 0; i < info->count; ++i) {
+                    addFace(baselineOffset(
+                        info->utf8Starts[i], size));
+                }
+            } else {
+                addFace(0.);
+            }
         });
     }
 
@@ -62,15 +97,27 @@ std::vector<TextLineBox> textLineBoxes(textlayout::Paragraph* paragraph, const S
     for (size_t i = 0; i < count; ++i) {
         int64_t ascent = 0;
         int64_t descent = 0;
-        const auto add = [&](const SkTypeface* face) {
-            const VerticalMetrics metrics = context.metrics(face, pixelSize, scale, hintedLayout);
-            ascent = std::max(ascent, int64_t(std::lround(metrics.ascent * 64)));
-            descent = std::max(descent, int64_t(std::lround(metrics.descent * 64)));
+        const auto add = [&](const SkTypeface* face,
+                             double size,
+                             double shift = 0.) {
+            const VerticalMetrics metrics =
+                context.metrics(
+                    face, size, scale, hintedLayout);
+            ascent = std::max(ascent, int64_t(std::lround((metrics.ascent - shift) * 64)));
+            descent = std::max(descent, int64_t(std::lround((metrics.descent + shift) * 64)));
         };
         if (typefaces[i].empty())
-            add(typeface);
-        for (const sk_sp<SkTypeface>& face : typefaces[i])
-            add(face.get());
+            add(typeface, pixelSize);
+
+        for (const auto& entry : typefaces[i]) {
+            add(entry.face.get(),
+                entry.size, entry.shift);
+
+            // A line consisting entirely of small,
+            // shifted text retains a normal baseline.
+            if (entry.shift != 0.)
+                add(typeface, pixelSize);
+        }
         // The 26.6 sum rounded up to whole pixels.
         const double height = ((ascent + descent + 63) & -64) / 64.0;
         lines[i] = {top, height, ascent / 64.0};
@@ -813,15 +860,18 @@ void paintParagraph(SkCanvas* canvas, textlayout::Paragraph* paragraph, double x
 
 void paintTextLines(SkCanvas* canvas, textlayout::Paragraph* paragraph, const std::vector<TextLineBox>& lines,
                     PointF offset, double width, double align, const AdvanceRule& roundAdvances,
-                    const std::function<SkColor(size_t utf8Offset)>& color, bool subpixel)
+                    const std::function<SkColor(size_t utf8Offset)>& color,
+                    bool subpixel,
+                    const BaselineOffset& baselineOffset)
 {
     paintTextLines(canvas, LineGlyphs{glyphLines(paragraph, roundAdvances)}, lines, offset, width, align, color,
-                   subpixel);
+                   subpixel, baselineOffset);
 }
 
 void paintTextLines(SkCanvas* canvas, const LineGlyphs& lineGlyphs, const std::vector<TextLineBox>& lines,
                     PointF offset, double width, double align, const std::function<SkColor(size_t utf8Offset)>& color,
-                    bool subpixel)
+                    bool subpixel,
+                    const BaselineOffset& baselineOffset)
 {
     const std::vector<GlyphLine>& glyphs = lineGlyphs.lines;
     const bool unhinted = drawsUnhinted(canvas);
@@ -885,8 +935,22 @@ void paintTextLines(SkCanvas* canvas, const LineGlyphs& lineGlyphs, const std::v
                 const auto& buffer = builder.allocRunPos(font, int(end - begin));
                 std::copy(run.glyphs.begin() + long(begin), run.glyphs.begin() + long(end), buffer.glyphs);
                 SkPoint* points = buffer.points();
-                for (size_t i = begin; i < end; ++i)
-                    points[i - begin] = {positions[i], 0};
+                for (size_t i = begin; i < end; ++i) {
+                    double shift = baselineOffset
+                        ? baselineOffset(
+                            run.clusters.empty()
+                                ? run.utf8Offset
+                                : run.clusters[i],
+                            font.getSize())
+                        : 0.;
+
+                    if (!std::isfinite(shift))
+                        shift = 0.;
+
+                    points[i - begin] = {
+                        positions[i], SkScalar(shift)
+                    };
+                }
                 begin = end;
                 const sk_sp<SkTextBlob> blob = builder.make();
                 if (!blob)

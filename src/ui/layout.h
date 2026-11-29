@@ -109,4 +109,50 @@ private:
     Margins m_margins;
 };
 
+
+// Arranges controls in insertion order, wrapping
+// automatically at the available width.
+
+class FlowLayout : public View
+{
+public:
+    FlowLayout() = default;
+
+    void setSpacing(double spacing);
+    void setMargins(const Margins& margins);
+
+    // Preferred width, not an absolute geometry limit.
+    void setPreferredMaximumWidth(double width);
+
+    double minimumUsableWidth() const;
+
+    double preferredMaximumWidth() const
+    {
+        return m_preferredMaximumWidth;
+    }
+
+    SizeF sizeHint() const override;
+    double heightForWidth(double width) const override;
+
+protected:
+    void layout() override;
+
+private:
+    struct Item {
+        View* view;
+        RectF bounds;
+    };
+
+    struct Measurement {
+        std::vector<Item> items;
+        double height = 0.;
+    };
+
+    Measurement measure(double width) const;
+
+    double m_spacing = 5.;
+    double m_preferredMaximumWidth = 320.;
+    Margins m_margins;
+};
+
 } // namespace nord::ui

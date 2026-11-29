@@ -707,20 +707,40 @@ void TextField::paint(Painter& painter)
     SkCanvas* canvas = painter.canvas();
 
     painter.save();
-    painter.clip(content);
+
+    const bool gelSelection =
+        theme.palette.has_value() &&
+        !theme.reduceTransparency;
+
+    const RectF selectionArea =
+        gelSelection
+            ? content.adjusted(-4., 0., 4., 0.)
+            : content;
+
+    painter.clip(bounds);
+    painter.clip(selectionArea);
+
     // The selection, the glyphs and the caret draw on the canvas itself; a
     // faded field fades them through a layer.
     const bool faded = painter.opacity() < 1;
     if (faded) {
-        const Rect area = painter.deviceRect(content);
+        const Rect area = painter.deviceRect(selectionArea);
         const SkRect rect = SkRect::MakeXYWH(SkScalar(area.x), SkScalar(area.y), SkScalar(area.width),
                                              SkScalar(area.height));
         canvas->saveLayerAlphaf(&rect, float(painter.opacity()));
     }
     // A selection shows with or without the focus.
     if (d->preedit.empty() && d->edit.hasSelection()) {
-        SkPaint selection;
-        selection.setColor((d->selectionColor ? d->selectionColor->resolve() : theme.highlight).argb());
+        const bool gel =
+            theme.palette.has_value() &&
+            !theme.reduceTransparency;
+
+        const Color pigment =
+            d->selectionColor
+                ? d->selectionColor->resolve()
+                : gel
+                    ? theme.highlight.withAlpha(.90)
+                    : theme.highlight;
         const size_t start = utf16Index(d->display, d->toDisplay(d->edit.selectionStart()));
         const size_t end = utf16Index(d->display, d->toDisplay(d->edit.selectionEnd()));
         for (const textlayout::TextBox& box : text->getRectsForRange(
@@ -728,9 +748,16 @@ void TextField::paint(Painter& painter)
                  textlayout::RectWidthStyle::kTight)) {
             const SkPoint topLeft = device(originX + box.rect.left(), lineTop);
             const SkPoint bottomRight = device(originX + box.rect.right(), lineTop + line.height);
-            canvas->drawRect(SkRect::MakeLTRB(topLeft.fX, topLeft.fY, bottomRight.fX, bottomRight.fY), selection);
+            paintSoftGlassSelection(
+                *canvas,
+                SkRect::MakeLTRB(
+                    topLeft.fX, topLeft.fY,
+                    bottomRight.fX, bottomRight.fY),
+                scale, pigment, theme);
         }
     }
+
+    painter.clip(content);
 
     // The paragraphs draw in logical pixels from the field's origin; their
     // first baseline goes on the line box's.

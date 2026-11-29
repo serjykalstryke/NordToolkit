@@ -6,9 +6,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
+#include "include/core/SkFontStyle.h"
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkRRect.h"
 #include "modules/skparagraph/include/Paragraph.h"
 #include "modules/skparagraph/include/ParagraphBuilder.h"
 #include "modules/skparagraph/include/ParagraphStyle.h"
@@ -46,6 +49,22 @@ static constexpr size_t kSurroundingLimit = 4000;
 struct TextArea::Private
 {
     EditableText edit;
+    StyleProvider styleProvider;
+    std::vector<StyleSpan> styleSpans;
+
+    bool hasConcealedSpans = false;
+    EditHandler editHandler;
+
+    bool visualEditing() const
+    {
+        return bool(editHandler) &&
+               projectionMode ==
+                   ProjectionMode::ConcealAllEditable;
+    }
+
+    ProjectionMode projectionMode =
+        ProjectionMode::RevealActiveParagraph;
+    std::pair<size_t, size_t> revealedRange{};
     // The text revision onTextChanged last told of.
     uint64_t reportedRevision = 0;
     std::string placeholder;
@@ -63,6 +82,13 @@ struct TextArea::Private
     std::optional<Color> selectionColor;
     std::optional<Color> selectedTextColor;
     bool persistentSelection = false;
+    double lineHeightMultiplier = 1.;
+    double paragraphSpacing = 0.;
+
+    std::vector<bool> explicitBreaks;
+    std::vector<bool> unwrappedExplicitBreaks;
+    double selectionCornerRadius = 0.;
+    double caretWidth = 1.;
     std::string preedit;
     int preeditCursor = -1;
 
@@ -111,22 +137,69 @@ struct TextArea::Private
 
     // With breaks, a newline before each of those text offsets: the lines
     // the layout made.
+    // Reveal complete paragraphs containing the
+    // cursor or selection so their source remains editable.
+    std::pair<size_t, size_t> editingRange() const
+    {
+        const auto& text = edit.text();
+
+        const size_t begin = edit.selectionStart();
+        const size_t end = edit.selectionEnd();
+
+        const size_t previous = begin
+            ? text.rfind('\n', begin - 1)
+            : std::string::npos;
+
+        const size_t first =
+            previous == std::string::npos
+                ? 0 : previous + 1;
+
+        const size_t last =
+            std::min(text.find('\n', end), text.size());
+
+        return {first, last};
+    }
+
+    std::pair<size_t, size_t> projectionRevealRange() const
+    {
+        if (readOnly &&
+            projectionMode ==
+                ProjectionMode::ConcealAllReadOnly)
+            return {0, 0};
+
+        if (visualEditing())
+            return {0, 0};
+
+        return editingRange();
+    }
+
     void buildDisplay(const std::vector<size_t>& breaks = {})
     {
         const std::string& text = edit.text();
         const size_t cursor = edit.cursor();
         display.clear();
+        explicitBreaks.clear();
         toDisplay.assign(text.size() + 1, 0);
         fromDisplay.clear();
-        const auto append = [this](std::string_view part, size_t textOffset) {
+        const auto append = [this](
+            std::string_view part,
+            size_t textOffset,
+            bool explicitBreak = true) {
+
+            for (char c : part) {
+                if (c == '\n')
+                    explicitBreaks.push_back(explicitBreak);
+            }
             for (size_t i = 0; i < part.size(); ++i)
                 fromDisplay.push_back(textOffset);
             display += part;
         };
         size_t nextBreak = 0;
+        size_t styleIndex = 0;
+
         for (size_t i = 0; i <= text.size(); ++i) {
             if (nextBreak < breaks.size() && breaks[nextBreak] == i) {
-                append("\n", i);
+                append("\n", i, false);
                 ++nextBreak;
             }
             if (i == cursor && !preedit.empty())
@@ -134,13 +207,69 @@ struct TextArea::Private
             toDisplay[i] = display.size();
             if (i == text.size())
                 break;
+
+            // A concealed byte still receives a source-to-display
+            // mapping, but contributes no visible glyph or advance.
+            while (styleIndex < styleSpans.size() &&
+                   styleSpans[styleIndex].end <= i)
+                ++styleIndex;
+
+            const bool outsideEditingRange =
+                i < revealedRange.first ||
+                i >= revealedRange.second;
+
+            if (outsideEditingRange &&
+                styleIndex < styleSpans.size() &&
+                styleSpans[styleIndex].start <= i &&
+                styleSpans[styleIndex].conceal &&
+                text[i] != '\n')
+                continue;
+
             fromDisplay.push_back(i);
+            if (text[i] == '\n')
+                explicitBreaks.push_back(true);
+
             display += text[i];
         }
         fromDisplay.push_back(text.size());
     }
 
     // Lays the text out in a content width, in logical pixels.
+    BaselineOffset baselineOffsets(
+        const std::vector<size_t>& mapping) const
+    {
+        if (std::none_of(
+                styleSpans.begin(), styleSpans.end(),
+                [](const auto& span) {
+                    return span.baselineShift != 0.;
+                }))
+            return {};
+
+        return [this, &mapping](
+            size_t offset, double size) {
+
+            if (offset >= mapping.size())
+                return 0.;
+
+            const size_t source = mapping[offset];
+
+            const auto span = std::lower_bound(
+                styleSpans.begin(), styleSpans.end(),
+                source,
+                [](const auto& item, size_t position) {
+                    return item.end <= position;
+                });
+
+            if (span == styleSpans.end() ||
+                span->start > source ||
+                span->conceal)
+                return 0.;
+
+            return baselineShiftPixels(
+                span->baselineShift, size);
+        };
+    }
+
     bool hintedLayout() const
     {
         return (*self)->textLayoutMode().hinted;
@@ -157,8 +286,77 @@ struct TextArea::Private
         paragraphStyle.setApplyRoundingHack(false);
         auto builder = textlayout::ParagraphBuilder::make(paragraphStyle, context.fontCollection(), context.unicode());
         builder->pushStyle(style);
-        // An empty last line still takes a line.
-        builder->addText(display.data(), display.size());
+
+        if (styleSpans.empty() || display.empty()) {
+            builder->addText(
+                display.data(), display.size());
+        } else {
+            size_t spanIndex = 0;
+
+            const auto styleAt = [&](size_t source) {
+                while (spanIndex < styleSpans.size() &&
+                       styleSpans[spanIndex].end <= source)
+                    ++spanIndex;
+
+                if (spanIndex < styleSpans.size() &&
+                    styleSpans[spanIndex].start <= source)
+                    return spanIndex;
+
+                return styleSpans.size();
+            };
+
+            size_t start = 0;
+
+            while (start < display.size()) {
+                const size_t index =
+                    styleAt(fromDisplay[start]);
+
+                size_t end = start + 1;
+
+                while (end < display.size() &&
+                       styleAt(fromDisplay[end]) == index)
+                    ++end;
+
+                if (index < styleSpans.size()) {
+                    const auto& span = styleSpans[index];
+
+                    auto styled = style;
+
+                    if (std::isfinite(span.fontScale) &&
+                        span.fontScale > 0.) {
+
+                        styled.setFontSize(
+                            SkScalar(TextContext::pixelSize(
+                                pixelSize() *
+                                std::clamp(
+                                    span.fontScale, .5, 3.))));
+                    }
+
+                    styled.setFontStyle(SkFontStyle(
+                        span.weight > 0
+                            ? span.weight : fontWeight,
+                        SkFontStyle::kNormal_Width,
+                        span.italic
+                            ? SkFontStyle::kItalic_Slant
+                            : SkFontStyle::kUpright_Slant));
+
+                    builder->pushStyle(styled);
+
+                    builder->addText(
+                        display.data() + start,
+                        end - start);
+
+                    builder->pop();
+                } else {
+                    builder->addText(
+                        display.data() + start,
+                        end - start);
+                }
+
+                start = end;
+            }
+        }
+
         builder->pop();
         std::unique_ptr<textlayout::Paragraph> built = builder->Build();
         built->layout(SkScalar(kUnboundedWidth));
@@ -170,9 +368,22 @@ struct TextArea::Private
     {
         if (unwrapped && !dirty && paragraphEnabled == enabled && paragraphTheme == Theme::generation())
             return;
+        styleSpans = styleProvider
+            ? styleProvider(edit.text())
+            : std::vector<StyleSpan>{};
+
+        hasConcealedSpans = std::any_of(
+            styleSpans.begin(), styleSpans.end(),
+            [](const StyleSpan& span) {
+                return span.conceal;
+            });
+
+        revealedRange = projectionRevealRange();
+
         buildDisplay();
         unwrapped = make(enabled);
         unwrappedFromDisplay = fromDisplay;
+        unwrappedExplicitBreaks = explicitBreaks;
         wrapped.reset();
         paragraph = nullptr;
         dirty = false;
@@ -181,6 +392,17 @@ struct TextArea::Private
         layoutWidth = -1;
         layoutScale = 0;
         unboundedScale = 0;
+    }
+
+    void applyLineSpacing(
+        std::vector<TextLineBox>& boxes,
+        const std::vector<bool>& breaks) const
+    {
+        applyTextRhythm(
+            boxes,
+            lineHeightMultiplier,
+            paragraphSpacing * pixelSize(),
+            breaks);
     }
 
     // The size of the text laid out at an unbounded width, without changing
@@ -199,8 +421,11 @@ struct TextArea::Private
             return {naturalWidth(*glyphs), textHeight()};
         }
         const TextContext& context = Application::instance()->text();
-        const std::vector<TextLineBox> boxes =
-            textLineBoxes(unwrapped.get(), context.typeface(fontWeight, fontFamily).get(), pixelSize(), scale, hinted);
+        auto boxes =
+            textLineBoxes(unwrapped.get(), context.typeface(fontWeight, fontFamily).get(), pixelSize(), scale, hinted, baselineOffsets(unwrappedFromDisplay));
+
+        applyLineSpacing(boxes, unwrappedExplicitBreaks);
+
         unbounded = {width, ui::textHeight(boxes)};
         unboundedScale = scale;
         unboundedHinted = hinted;
@@ -241,7 +466,9 @@ struct TextArea::Private
         layoutHinted = hinted;
         const TextContext& context = Application::instance()->text();
         lines = textLineBoxes(paragraph, context.typeface(fontWeight, fontFamily).get(), pixelSize(), scale,
-                              hinted);
+                              hinted, baselineOffsets(fromDisplay));
+        applyLineSpacing(lines, explicitBreaks);
+
         glyphs = lineGlyphs(paragraph, round);
         geometry = textGeometry(paragraph, *glyphs, display, width, align);
     }
@@ -276,6 +503,152 @@ TextArea::TextArea(std::string text)
     d->reportedRevision = d->edit.revision();
     d->placeholderLabel = addChild<Label>();
     d->placeholderLabel->setVisible(false);
+}
+
+void TextArea::setStyleProvider(
+    StyleProvider provider)
+{
+    d->styleProvider = std::move(provider);
+    d->dirty = true;
+
+    requestLayout();
+    requestPaint();
+}
+
+void TextArea::setProjectionMode(
+    ProjectionMode mode)
+{
+    if (mode == d->projectionMode)
+        return;
+
+    d->projectionMode = mode;
+    d->dirty = true;
+
+    requestLayout();
+    requestPaint();
+}
+
+std::pair<size_t, size_t>
+TextArea::selectionRange() const
+{
+    return {
+        d->edit.selectionStart(),
+        d->edit.selectionEnd()
+    };
+}
+
+void TextArea::replaceSourceRange(
+    size_t start, size_t end,
+    std::string_view replacement)
+{
+    if (d->readOnly)
+        return;
+
+    // Copy first in case the replacement references
+    // the editor's existing source buffer.
+    const std::string value(replacement);
+
+    start = std::min(start, d->edit.text().size());
+    end = std::min(end, d->edit.text().size());
+
+    d->edit.select(start, end);
+    d->edit.insert(value);
+
+    edited();
+}
+
+void TextArea::setEditHandler(EditHandler handler)
+{
+    d->editHandler = std::move(handler);
+
+    d->dirty = true;
+
+    requestLayout();
+    requestPaint();
+}
+
+bool TextArea::requestEdit(
+    size_t start, size_t end,
+    std::string_view replacement,
+    bool typing)
+{
+    if (d->readOnly)
+        return false;
+
+    if (!d->visualEditing())
+        return false;
+
+    const auto plan = d->editHandler(
+        d->edit.text(),
+        start, end, replacement);
+
+    if (!plan ||
+        plan->cursor > plan->source.size()) {
+        if (onEditRejected)
+            onEditRejected();
+
+        return false;
+    }
+
+    d->preedit.clear();
+
+    d->edit.applyTransaction(
+        plan->source, plan->cursor, typing);
+
+    edited();
+
+    return true;
+}
+
+void TextArea::insertInput(
+    std::string_view value,
+    bool typing)
+{
+    if (d->readOnly)
+        return;
+
+    if (d->visualEditing()) {
+        requestEdit(
+            d->edit.selectionStart(),
+            d->edit.selectionEnd(),
+            value, typing);
+
+        return;
+    }
+
+    d->edit.insert(value, typing);
+    edited();
+}
+
+std::string TextArea::clipboardSelection() const
+{
+    if (!d->visualEditing())
+        return d->edit.selectedText();
+
+    d->shape(isEnabled());
+
+    const auto& source = d->edit.text();
+    const size_t start = d->edit.selectionStart();
+    const size_t end = d->edit.selectionEnd();
+
+    std::string result;
+    size_t span = 0;
+
+    for (size_t i = start; i < end; ++i) {
+        while (span < d->styleSpans.size() &&
+               d->styleSpans[span].end <= i)
+            ++span;
+
+        if (span < d->styleSpans.size() &&
+            d->styleSpans[span].start <= i &&
+            d->styleSpans[span].conceal &&
+            source[i] != '\n')
+            continue;
+
+        result += source[i];
+    }
+
+    return result;
 }
 
 TextArea::~TextArea()
@@ -325,6 +698,12 @@ void TextArea::layout()
 
 void TextArea::setReadOnly(bool readOnly)
 {
+    if (d->readOnly != readOnly) {
+        d->dirty = true;
+        requestLayout();
+        requestPaint();
+    }
+
     d->readOnly = readOnly;
     updateTextInput();
     requestPaint();
@@ -410,6 +789,62 @@ void TextArea::setSelectionColors(std::optional<Color> background, std::optional
     requestPaint();
 }
 
+void TextArea::setLineHeightMultiplier(double multiplier)
+{
+    if (!std::isfinite(multiplier))
+        return;
+
+    multiplier = std::clamp(multiplier, 1., 3.);
+
+    if (d->lineHeightMultiplier == multiplier)
+        return;
+
+    d->lineHeightMultiplier = multiplier;
+    d->dirty = true;
+
+    requestLayout();
+    requestPaint();
+}
+
+void TextArea::setSelectionCornerRadius(double radius)
+{
+    if (!std::isfinite(radius))
+        return;
+
+    d->selectionCornerRadius =
+        std::clamp(radius, 0., 12.);
+
+    requestPaint();
+}
+
+void TextArea::setParagraphSpacing(double ems)
+{
+    if (!std::isfinite(ems))
+        return;
+
+    ems = std::clamp(ems, 0., 2.);
+
+    if (ems == d->paragraphSpacing)
+        return;
+
+    d->paragraphSpacing = ems;
+    d->dirty = true;
+
+    requestLayout();
+    requestPaint();
+}
+
+void TextArea::setCaretWidth(double width)
+{
+    if (!std::isfinite(width))
+        return;
+
+    d->caretWidth =
+        std::clamp(width, .5, 4.);
+
+    requestPaint();
+}
+
 void TextArea::setPersistentSelection(bool persistent)
 {
     d->persistentSelection = persistent;
@@ -460,6 +895,17 @@ void TextArea::cut()
 {
     if (d->readOnly || !d->edit.hasSelection())
         return;
+    if (d->visualEditing()) {
+        const auto selected = clipboardSelection();
+
+        if (requestEdit(
+                d->edit.selectionStart(),
+                d->edit.selectionEnd(), {}))
+            Clipboard::setText(selected);
+
+        return;
+    }
+
     copy();
     d->edit.deleteBackward(false);
     edited();
@@ -468,7 +914,7 @@ void TextArea::cut()
 void TextArea::copy()
 {
     if (d->edit.hasSelection())
-        Clipboard::setText(d->edit.selectedText());
+        Clipboard::setText(clipboardSelection());
 }
 
 void TextArea::paste()
@@ -480,8 +926,7 @@ void TextArea::paste()
         if (!area || text.empty())
             return;
         std::erase(text, '\r');
-        (*area)->d->edit.insert(text);
-        (*area)->edited();
+        (*area)->insertInput(text);
     });
 }
 
@@ -602,14 +1047,39 @@ void TextArea::paint(Painter& painter)
             // A selected line break shows as a sliver.
             if (end > line.end && to == line.end)
                 right += std::max(1.0, d->pixelSize() / 4);
-            const SkPoint topLeft = device(left, d->lines[l].top);
-            const SkPoint bottomRight = device(right, d->lines[l].top + d->lines[l].height);
+            const auto& box = d->lines[l];
+
+            const double inset =
+                (theme.palette.has_value() &&
+                 !theme.reduceTransparency)
+                    ? (box.height -
+                       box.height / d->lineHeightMultiplier) / 2.
+                    : 0.;
+
+            const SkPoint topLeft =
+                device(left, box.top + inset);
+
+            const SkPoint bottomRight =
+                device(right, box.top + box.height - inset);
             selection.push_back(SkRect::MakeLTRB(topLeft.fX, topLeft.fY, bottomRight.fX, bottomRight.fY));
         }
-        SkPaint paint;
-        paint.setColor(d->selectionColor.value_or(theme.highlight).argb());
-        for (const SkRect& rect : selection)
-            canvas->drawRect(rect, paint);
+        const bool gel =
+            theme.palette.has_value() &&
+            !theme.reduceTransparency;
+
+        const Color pigment =
+            d->selectionColor.value_or(
+                gel
+                    ? theme.highlight.withAlpha(.90)
+                    : theme.highlight);
+
+        for (const SkRect& rect : selection) {
+            paintSoftGlassSelection(
+                *canvas, rect, scale, pigment, theme,
+                d->selectionCornerRadius > 0.
+                    ? d->selectionCornerRadius
+                    : 5.);
+        }
     }
 
     // The text, and again in the highlighted text colour over the selection.
@@ -619,16 +1089,103 @@ void TextArea::paint(Painter& painter)
         canvas->translate(SkScalar(offset.x * scale), SkScalar(offset.y * scale));
         canvas->scale(SkScalar(scale), SkScalar(scale));
         paintTextLines(canvas, *d->glyphs, d->lines, origin, content.width, d->align,
-                       [textColor](size_t) { return textColor.argb(); });
+                       [textColor](size_t) { return textColor.argb(); },
+                       true,
+                       d->baselineOffsets(d->fromDisplay));
         canvas->restore();
+
+        SkPaint decoration;
+        decoration.setColor(textColor.argb());
+
+        for (const auto& span : d->styleSpans) {
+            if (span.conceal ||
+                (!span.underline &&
+                 !span.strikethrough))
+                continue;
+
+            const size_t start =
+                d->displayOffset(span.start);
+
+            const size_t end =
+                d->displayOffset(span.end);
+
+            const double fontSize =
+                d->pixelSize() *
+                std::clamp(span.fontScale, .5, 3.);
+
+            const double thickness =
+                std::max(
+                    1., std::round(
+                        fontSize * scale / 20.));
+
+            for (size_t l = 0;
+                 l < d->geometry.lines.size() &&
+                 l < d->lines.size(); ++l) {
+
+                const auto& line =
+                    d->geometry.lines[l];
+
+                const size_t from =
+                    std::max(start, line.start);
+
+                const size_t to =
+                    std::min(end, line.end);
+
+                if (from >= to)
+                    continue;
+
+                const auto& box = d->lines[l];
+
+                const double baseline =
+                    box.top + box.ascent +
+                    baselineShiftPixels(
+                        span.baselineShift,
+                        TextContext::pixelSize(fontSize));
+
+                const double left =
+                    d->geometry.x(from);
+
+                const double right =
+                    to == line.end
+                        ? line.stops.back().second
+                        : d->geometry.x(to);
+
+                const auto drawRule =
+                    [&](double y) {
+                        const auto a = device(left, y);
+                        const auto b = device(right, y);
+
+                        canvas->drawRect(
+                            SkRect::MakeLTRB(
+                                std::min(a.fX, b.fX),
+                                a.fY,
+                                std::max(a.fX, b.fX),
+                                a.fY +
+                                    SkScalar(thickness)),
+                            decoration);
+                    };
+
+                if (span.underline)
+                    drawRule(
+                        baseline + fontSize * .10);
+
+                if (span.strikethrough)
+                    drawRule(
+                        baseline - fontSize * .30);
+            }
+        }
     };
     draw(color);
-    if (!selection.empty()) {
+    const Color selectedInk =
+        d->selectedTextColor.value_or(theme.highlightedText);
+
+    if (!selection.empty() && selectedInk != color) {
         canvas->save();
         for (const SkRect& rect : selection) {
             canvas->save();
             canvas->clipRect(rect);
-            draw(d->selectedTextColor.value_or(theme.highlightedText));
+
+            draw(selectedInk);
             canvas->restore();
         }
         canvas->restore();
@@ -652,11 +1209,19 @@ void TextArea::paint(Painter& painter)
         startBlinking();
     if (focused && window && window->hasKeyboardFocus() && d->caretVisible && !d->readOnly) {
         const TextLineBox& box = d->lineBox(caretLine);
-        const SkPoint top = device(d->geometry.x(caret), box.top);
-        const SkPoint bottom = device(d->geometry.x(caret), box.top + box.height);
+        const double inset =
+            (box.height -
+             box.height / d->lineHeightMultiplier) / 2.;
+
+        const SkPoint top =
+            device(d->geometry.x(caret), box.top + inset);
+
+        const SkPoint bottom =
+            device(d->geometry.x(caret),
+                   box.top + box.height - inset);
         SkPaint paint;
         paint.setColor(d->textColor.value_or(theme.text).argb());
-        canvas->drawRect(SkRect::MakeXYWH(top.fX, top.fY, SkScalar(std::max(1.0, std::round(scale))), bottom.fY - top.fY),
+        canvas->drawRect(SkRect::MakeXYWH(top.fX, top.fY, SkScalar(std::max(1.0, std::round(scale * d->caretWidth))), bottom.fY - top.fY),
                          paint);
     }
     painter.restore();
@@ -798,7 +1363,7 @@ void TextArea::pointerRelease(const PointerEvent& event)
     // middle click pastes it where it lands.
     if (event.button == MouseButton::Left && selected) {
         if (d->edit.hasSelection())
-            Clipboard::setText(d->edit.selectedText(), ClipboardMode::Selection);
+            Clipboard::setText(clipboardSelection(), ClipboardMode::Selection);
     } else if (event.button == MouseButton::Middle && !d->readOnly) {
         d->edit.setCursor(offsetAt(event.position));
         moved();
@@ -807,8 +1372,7 @@ void TextArea::pointerRelease(const PointerEvent& event)
             if (!area || text.empty())
                 return;
             std::erase(text, '\r');
-            (*area)->d->edit.insert(text);
-            (*area)->edited();
+            (*area)->insertInput(text);
         }, ClipboardMode::Selection);
     }
 }
@@ -826,7 +1390,10 @@ void TextArea::focusOut()
         Application::instance()->loop().stopTimer(d->blinkTimer);
         d->blinkTimer = 0;
     }
-    d->edit.setCursor(d->edit.cursor());
+    // Editors with persistent selections retain
+    // their selection when toolbar controls take focus.
+    if (!d->persistentSelection)
+        d->edit.setCursor(d->edit.cursor());
     d->preedit.clear();
     d->dirty = true;
     requestPaint();
@@ -847,6 +1414,48 @@ bool TextArea::keyPress(const KeyEvent& event)
         moved();
         return true;
     };
+    const auto visibleStep =
+        [this, &edit](bool forward) {
+
+            const auto advance = [&](size_t position) {
+                return forward
+                    ? edit.nextGrapheme(position)
+                    : edit.previousGrapheme(position);
+            };
+
+            const size_t origin = edit.cursor();
+            size_t position = advance(origin);
+
+            if (!d->styleProvider)
+                return position;
+
+            const double width = std::max(
+                0., geometry().width -
+                    d->padding.horizontal());
+
+            d->layout(
+                width,
+                currentScale(this),
+                isEnabled());
+
+            if (!d->hasConcealedSpans)
+                return position;
+
+            const size_t visible =
+                d->displayOffset(origin);
+
+            while (d->displayOffset(position) == visible) {
+                const size_t next = advance(position);
+
+                if (next == position)
+                    break;
+
+                position = next;
+            }
+
+            return position;
+        };
+
     // The offset on another line nearest to where Up and Down aim.
     const auto vertical = [this, &move](int lines) {
         const double width = std::max(0.0, geometry().width - d->padding.horizontal());
@@ -902,11 +1511,15 @@ bool TextArea::keyPress(const KeyEvent& event)
     case key::Left:
         if (!shift && edit.hasSelection() && !control)
             return move(edit.selectionStart());
-        return move(control ? edit.previousWordStart(edit.cursor()) : edit.previousGrapheme(edit.cursor()));
+        return move(control
+            ? edit.previousWordStart(edit.cursor())
+            : visibleStep(false));
     case key::Right:
         if (!shift && edit.hasSelection() && !control)
             return move(edit.selectionEnd());
-        return move(control ? edit.nextWordEnd(edit.cursor()) : edit.nextGrapheme(edit.cursor()));
+        return move(control
+            ? edit.nextWordEnd(edit.cursor())
+            : visibleStep(true));
     case key::Up:
         return vertical(-1);
     case key::Down:
@@ -925,12 +1538,38 @@ bool TextArea::keyPress(const KeyEvent& event)
     case key::BackSpace:
         if (d->readOnly)
             return true;
+        if (d->visualEditing()) {
+            const size_t start = edit.hasSelection()
+                ? edit.selectionStart()
+                : control
+                    ? edit.previousWordStart(edit.cursor())
+                    : visibleStep(false);
+
+            requestEdit(
+                start, edit.selectionEnd(), {});
+
+            return true;
+        }
+
         edit.deleteBackward(control);
         edited();
         return true;
     case key::Delete:
         if (d->readOnly)
             return true;
+        if (d->visualEditing()) {
+            const size_t end = edit.hasSelection()
+                ? edit.selectionEnd()
+                : control
+                    ? edit.nextWordEnd(edit.cursor())
+                    : visibleStep(true);
+
+            requestEdit(
+                edit.selectionStart(), end, {});
+
+            return true;
+        }
+
         edit.deleteForward(control);
         edited();
         return true;
@@ -938,8 +1577,7 @@ bool TextArea::keyPress(const KeyEvent& event)
     case key::KeypadEnter:
         if (d->readOnly)
             return false;
-        edit.insert("\n", true);
-        edited();
+        insertInput("\n", true);
         return true;
     case key::Tab:
         // Moves the focus, as areas in forms do.
@@ -950,8 +1588,7 @@ bool TextArea::keyPress(const KeyEvent& event)
 
     if (!event.text.empty() && !command) {
         if (!d->readOnly) {
-            edit.insert(event.text, true);
-            edited();
+            insertInput(event.text, true);
         }
         return true;
     }
@@ -1016,7 +1653,7 @@ RectF TextArea::caretRectangle() const
         d->padding.left + d->geometry.x(caret),
         d->padding.top + box.top - scroll +
             d->centring(height),
-        1.,
+        d->caretWidth,
         box.height
     };
 }
@@ -1047,6 +1684,30 @@ TextInputState TextArea::textInputState() const
 
 void TextArea::textInput(const TextInputEvent& event)
 {
+    if (d->readOnly)
+        return;
+
+    if (d->visualEditing()) {
+        d->preedit.clear();
+
+        if (event.deleteBefore || event.deleteAfter) {
+            if (onEditRejected)
+                onEditRejected();
+
+            edited();
+            return;
+        }
+
+        if (!event.commit.empty())
+            insertInput(event.commit, true);
+
+        d->preedit = event.preedit;
+        d->preeditCursor = event.preeditCursorBegin;
+
+        edited();
+        return;
+    }
+
     EditableText& edit = d->edit;
     d->preedit.clear();
     if (event.deleteBefore || event.deleteAfter) {
@@ -1082,6 +1743,13 @@ void TextArea::showContextMenu(PointF position)
     menu.setItemEnabled(copyIndex, selection);
     addEditing(tr("Paste"), [this] { paste(); }, true);
     addEditing(tr("Delete"), [this] {
+        if (d->visualEditing()) {
+            requestEdit(
+                d->edit.selectionStart(),
+                d->edit.selectionEnd(), {});
+            return;
+        }
+
         d->edit.deleteBackward(false);
         edited();
     }, selection);
@@ -1108,6 +1776,12 @@ void TextArea::edited()
 
 void TextArea::moved()
 {
+    if (d->hasConcealedSpans &&
+        d->projectionRevealRange() != d->revealedRange) {
+        d->dirty = true;
+        requestLayout();
+    }
+
     // The preedit shows at the cursor; the text alone does not move with it.
     if (!d->preedit.empty())
         d->dirty = true;

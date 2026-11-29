@@ -2,9 +2,22 @@
 
 #include "ui/theme.h"
 
+class SkCanvas;
+struct SkRect;
+
 namespace nord::ui {
 
 class Painter;
+
+// Shared gel material for selected text.
+// Bounds are device-pixel glyph selection bounds.
+void paintSoftGlassSelection(
+    SkCanvas& canvas,
+    const SkRect& bounds,
+    double scale,
+    Color pigment,
+    const Theme& theme,
+    double radius = 5.);
 
 enum class SoftGlassMaterial {
     Paper,

@@ -8,6 +8,7 @@ namespace nord::ui {
 
 
 class Button;
+class ScrollView;
 
 enum class FloatingAnchor {
     TopLeft,
@@ -37,6 +38,27 @@ public:
 
     Column* expandedContent() const { return m_body; }
 
+    // Enable automatic sizing and scrollable content.
+    // Dimensions are preferred limits in logical pixels.
+    void enableAdaptiveContent(
+        double maximumWidth = 320.,
+        double maximumHeight = 420.);
+
+    bool hasAdaptiveContent() const
+    {
+        return m_viewport != nullptr;
+    }
+
+    FlowLayout* addControlGroup();
+
+    ScrollView* contentViewport() const
+    {
+        return m_viewport;
+    }
+
+    SizeF sizeHint() const override;
+    double heightForWidth(double width) const override;
+
     void setRequestedVisible(bool visible);
 
     bool requestedVisible() const
@@ -58,11 +80,15 @@ public:
     RectF visualRect() const override;
 
 protected:
+    void layout() override;
     void paint(Painter& painter) override;
 
 private:
 
     friend class FloatingCanvas;
+
+    double minimumAdaptiveWidth() const;
+    double minimumAdaptiveHeight(double width) const;
 
     void configureCollapse(std::string label);
     void setPlacement(std::optional<RectF> bounds);
@@ -70,8 +96,14 @@ private:
     bool m_collapsed = false;
     bool m_suppressed = false;
 
-    Row* m_expanded = nullptr;
+    BoxLayout* m_expanded = nullptr;
+    Row* m_header = nullptr;
+    std::string m_panelLabel;
     Column* m_body = nullptr;
+    ScrollView* m_viewport = nullptr;
+
+    double m_maximumWidth = 320.;
+    double m_maximumHeight = 420.;
     Button* m_expandButton = nullptr;
     Button* m_collapseButton = nullptr;
 

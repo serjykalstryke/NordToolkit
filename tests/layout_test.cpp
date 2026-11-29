@@ -7,6 +7,10 @@
 #include "ui/cell_layout.h"
 #include "ui/label.h"
 #include "ui/layout.h"
+#include "ui/keys.h"
+#include "ui/button.h"
+#include "ui/scroll_view.h"
+#include "ui/floating_canvas.h"
 #include "ui/test_input.h"
 #include "ui/window.h"
 
@@ -406,4 +410,767 @@ TEST(LayoutTest, ChildrenLaidOutSeesTheirGeometry)
     window.grab();
 
     EXPECT_EQ(parent->marker->geometry().y, growing->geometry().bottom());
+}
+
+
+TEST(LayoutTest, FlowWrapsControls)
+{
+    Window window;
+    auto content = std::make_unique<FlowLayout>();
+
+    content->setSpacing(5);
+    content->setMargins(Margins::all(5));
+
+    auto* a = content->addChild<Box>(SizeF{30, 30});
+    auto* b = content->addChild<Box>(SizeF{30, 30});
+    auto* c = content->addChild<Box>(SizeF{30, 30});
+    auto* d = content->addChild<Box>(SizeF{30, 30});
+
+    auto* flow = host(
+        window, std::move(content), {110, 150});
+
+    EXPECT_EQ(a->geometry(), (RectF{5, 5, 30, 30}));
+    EXPECT_EQ(b->geometry(), (RectF{40, 5, 30, 30}));
+    EXPECT_EQ(c->geometry(), (RectF{75, 5, 30, 30}));
+    EXPECT_EQ(d->geometry(), (RectF{5, 40, 30, 30}));
+
+    EXPECT_DOUBLE_EQ(
+        flow->heightForWidth(110), 75.);
+}
+
+TEST(LayoutTest, FlowReflowsWhenResized)
+{
+    Window window;
+    auto content = std::make_unique<FlowLayout>();
+
+    content->setSpacing(5);
+
+    auto* a = content->addChild<Box>(SizeF{30, 30});
+    auto* b = content->addChild<Box>(SizeF{30, 30});
+    auto* c = content->addChild<Box>(SizeF{30, 30});
+    auto* d = content->addChild<Box>(SizeF{30, 30});
+
+    auto* flow = host(
+        window, std::move(content), {135, 150});
+
+    EXPECT_EQ(d->geometry(), (RectF{105, 0, 30, 30}));
+
+    TestInput::configure(window, 65, 150, {});
+    window.grab();
+
+    EXPECT_EQ(a->geometry(), (RectF{0, 0, 30, 30}));
+    EXPECT_EQ(b->geometry(), (RectF{35, 0, 30, 30}));
+    EXPECT_EQ(c->geometry(), (RectF{0, 35, 30, 30}));
+    EXPECT_EQ(d->geometry(), (RectF{35, 35, 30, 30}));
+
+    EXPECT_DOUBLE_EQ(
+        flow->heightForWidth(65), 65.);
+
+    TestInput::configure(window, 135, 150, {});
+    window.grab();
+
+    EXPECT_EQ(d->geometry(), (RectF{105, 0, 30, 30}));
+}
+
+TEST(LayoutTest, FlowAdaptsToAddedAndHiddenControls)
+{
+    Window window;
+    auto content = std::make_unique<FlowLayout>();
+
+    content->setSpacing(5);
+
+    auto* a = content->addChild<Box>(SizeF{30, 30});
+    auto* b = content->addChild<Box>(SizeF{30, 30});
+
+    auto* flow = host(
+        window, std::move(content), {65, 150});
+
+    auto* c = flow->addChild<Box>(SizeF{30, 30});
+
+    window.grab();
+
+    EXPECT_EQ(c->geometry(), (RectF{0, 35, 30, 30}));
+
+    b->setVisible(false);
+
+    window.grab();
+
+    EXPECT_EQ(a->geometry(), (RectF{0, 0, 30, 30}));
+    EXPECT_EQ(c->geometry(), (RectF{35, 0, 30, 30}));
+
+    EXPECT_DOUBLE_EQ(
+        flow->heightForWidth(65), 30.);
+}
+
+TEST(LayoutTest, FlowSupportsMixedControlSizes)
+{
+    Window window;
+    auto content = std::make_unique<FlowLayout>();
+
+    content->setSpacing(5);
+
+    auto* small =
+        content->addChild<Box>(SizeF{30, 20});
+
+    auto* wide =
+        content->addChild<Box>(SizeF{100, 40});
+
+    auto* next =
+        content->addChild<Box>(SizeF{30, 30});
+
+    host(window, std::move(content), {135, 150});
+
+    EXPECT_EQ(small->geometry(),
+              (RectF{0, 10, 30, 20}));
+
+    EXPECT_EQ(wide->geometry(),
+              (RectF{35, 0, 100, 40}));
+
+    EXPECT_EQ(next->geometry(),
+              (RectF{0, 45, 30, 30}));
+}
+
+TEST(LayoutTest, FlowSupportsFullWidthControls)
+{
+    Window window;
+    auto content = std::make_unique<FlowLayout>();
+
+    content->setSpacing(5);
+
+    content->addChild<Box>(SizeF{30, 30});
+
+    auto* field =
+        content->addChild<Box>(SizeF{40, 20});
+
+    field->setLayoutHints({.fillWidth = true});
+
+    auto* next =
+        content->addChild<Box>(SizeF{30, 30});
+
+    host(window, std::move(content), {135, 150});
+
+    EXPECT_EQ(field->geometry(),
+              (RectF{0, 35, 135, 20}));
+
+    EXPECT_EQ(next->geometry(),
+              (RectF{0, 60, 30, 30}));
+}
+
+TEST(LayoutTest, FlowLimitsPreferredWidth)
+{
+    FlowLayout flow;
+
+    flow.setSpacing(5);
+    flow.setPreferredMaximumWidth(100);
+
+    for (int i = 0; i < 12; ++i)
+        flow.addChild<Box>(SizeF{30, 30});
+
+    EXPECT_DOUBLE_EQ(
+        flow.sizeHint().width, 100.);
+
+    EXPECT_DOUBLE_EQ(
+        flow.sizeHint().height, 135.);
+}
+
+
+TEST(LayoutTest, AdaptivePanelGrowsWithControls)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    auto* panel = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Tools");
+
+    panel->enableAdaptiveContent(240., 300.);
+
+    auto* group = panel->addControlGroup();
+
+    group->addChild<Box>(SizeF{34, 32});
+
+    host(window, std::move(content), {600, 500});
+
+    const double initialWidth =
+        panel->geometry().width;
+
+    for (int i = 0; i < 4; ++i)
+        group->addChild<Box>(SizeF{34, 32});
+
+    window.grab();
+
+    EXPECT_GT(
+        panel->geometry().width,
+        initialWidth);
+
+    EXPECT_LE(
+        panel->geometry().width, 240.);
+}
+
+TEST(LayoutTest, AdaptivePanelScrollsLongMenus)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    auto* panel = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Tools");
+
+    panel->enableAdaptiveContent(220., 120.);
+
+    auto* group = panel->addControlGroup();
+
+    Box* last = nullptr;
+
+    for (int i = 0; i < 40; ++i)
+        last = group->addChild<Box>(
+            SizeF{34, 32});
+
+    host(window, std::move(content), {600, 500});
+
+    auto* viewport =
+        panel->contentViewport();
+
+    ASSERT_NE(viewport, nullptr);
+
+    EXPECT_FALSE(panel->isSuppressed());
+
+    EXPECT_LE(
+        panel->geometry().height, 120.);
+
+    EXPECT_GT(
+        viewport->contentSize().height,
+        viewport->geometry().height);
+
+    const auto before = last->mapToWindow({});
+
+    viewport->setScrollPosition({0., 10000.});
+
+    window.grab();
+
+    EXPECT_GT(
+        viewport->scrollPosition().y, 0.);
+
+    EXPECT_LT(
+        last->mapToWindow({}).y,
+        before.y);
+
+    EXPECT_LE(
+        last->mapToWindow({}).y +
+            last->geometry().height,
+        viewport->mapToWindow({}).y +
+            viewport->geometry().height + .01);
+}
+
+TEST(LayoutTest, AdaptivePanelKeepsGroupsSeparate)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    auto* panel = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Tools");
+
+    panel->enableAdaptiveContent(240., 300.);
+
+    auto* first = panel->addControlGroup();
+    auto* second = panel->addControlGroup();
+
+    for (int i = 0; i < 8; ++i)
+        first->addChild<Box>(SizeF{34, 32});
+
+    second->addChild<Box>(SizeF{100, 32});
+
+    host(window, std::move(content), {600, 500});
+
+    EXPECT_GE(
+        second->geometry().y,
+        first->geometry().bottom() + 5.);
+}
+
+TEST(LayoutTest, AdaptivePanelCanCollapseAndReopen)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    auto* panel = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Tools");
+
+    auto* group = panel->addControlGroup();
+
+    for (int i = 0; i < 20; ++i)
+        group->addChild<Box>(SizeF{34, 32});
+
+    host(window, std::move(content), {600, 500});
+
+    const auto expanded =
+        panel->geometry().size();
+
+    panel->setCollapsed(true);
+
+    window.grab();
+
+    EXPECT_TRUE(panel->isCollapsed());
+
+    EXPECT_LT(
+        panel->geometry().height,
+        expanded.height);
+
+    panel->setCollapsed(false);
+
+    window.grab();
+
+    EXPECT_FALSE(panel->isCollapsed());
+
+    EXPECT_EQ(
+        panel->geometry().size(),
+        expanded);
+
+    EXPECT_EQ(group->children().size(), 20u);
+}
+
+
+TEST(LayoutTest, AdaptivePanelFitsNarrowWindow)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    auto* panel = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Tools");
+
+    auto* group = panel->addControlGroup();
+
+    for (int i = 0; i < 18; ++i)
+        group->addChild<Box>(SizeF{34, 32});
+
+    host(window, std::move(content), {600, 500});
+
+    const double wide =
+        panel->geometry().width;
+
+    TestInput::configure(window, 200, 300, {});
+    window.grab();
+
+    EXPECT_FALSE(panel->isCollapsed());
+    EXPECT_FALSE(panel->isSuppressed());
+
+    EXPECT_LT(
+        panel->geometry().width, wide);
+
+    EXPECT_LE(
+        panel->geometry().right(), 188.);
+
+    for (const auto& child : group->children())
+        EXPECT_GE(child->geometry().width, 34.);
+
+    TestInput::configure(window, 600, 500, {});
+    window.grab();
+
+    EXPECT_DOUBLE_EQ(
+        panel->geometry().width, wide);
+}
+
+TEST(LayoutTest, AdaptivePanelFitsShortWindow)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    auto* panel = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Tools");
+
+    auto* group = panel->addControlGroup();
+
+    for (int i = 0; i < 80; ++i)
+        group->addChild<Box>(SizeF{34, 32});
+
+    host(window, std::move(content), {600, 180});
+
+    EXPECT_FALSE(panel->isCollapsed());
+    EXPECT_FALSE(panel->isSuppressed());
+
+    EXPECT_LE(
+        panel->geometry().height, 156.);
+
+    auto* viewport =
+        panel->contentViewport();
+
+    EXPECT_GT(
+        viewport->contentSize().height,
+        viewport->geometry().height);
+
+    viewport->setScrollPosition({0., 100000.});
+
+    window.grab();
+
+    EXPECT_GT(
+        viewport->scrollPosition().y, 0.);
+}
+
+TEST(LayoutTest, AdaptivePanelAvoidsProtectedRegion)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    content->setProtectedRect(
+        RectF{0., 0., 350., 500.});
+
+    auto* panel = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Tools");
+
+    auto* group = panel->addControlGroup();
+
+    for (int i = 0; i < 30; ++i)
+        group->addChild<Box>(SizeF{34, 32});
+
+    host(window, std::move(content), {600, 500});
+
+    EXPECT_FALSE(panel->isCollapsed());
+    EXPECT_FALSE(panel->isSuppressed());
+
+    EXPECT_GE(
+        panel->geometry().x, 362.);
+
+    EXPECT_LE(
+        panel->geometry().right(), 588.);
+}
+
+TEST(LayoutTest, AdaptivePanelCollapsesWhenTooNarrow)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    auto* panel = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Tools");
+
+    auto* group = panel->addControlGroup();
+
+    auto* control =
+        group->addChild<Box>(SizeF{180, 32});
+
+    host(window, std::move(content), {600, 300});
+
+    EXPECT_FALSE(panel->isCollapsed());
+
+    TestInput::configure(window, 150, 300, {});
+    window.grab();
+
+    EXPECT_TRUE(panel->isCollapsed());
+    EXPECT_FALSE(panel->isSuppressed());
+
+    TestInput::configure(window, 600, 300, {});
+    window.grab();
+
+    panel->setCollapsed(false);
+
+    window.grab();
+
+    EXPECT_FALSE(panel->isCollapsed());
+    EXPECT_FALSE(panel->isSuppressed());
+
+    EXPECT_DOUBLE_EQ(
+        control->geometry().width, 180.);
+}
+
+TEST(LayoutTest, AdaptivePanelsDoNotOverlap)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    auto* first = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "First");
+
+    auto* second = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Second");
+
+    first->enableAdaptiveContent(220., 300.);
+    second->enableAdaptiveContent(220., 300.);
+
+    auto* firstGroup = first->addControlGroup();
+    auto* secondGroup = second->addControlGroup();
+
+    for (int i = 0; i < 40; ++i) {
+        firstGroup->addChild<Box>(SizeF{34, 32});
+        secondGroup->addChild<Box>(SizeF{34, 32});
+    }
+
+    host(window, std::move(content), {600, 220});
+
+    EXPECT_FALSE(first->isCollapsed());
+    EXPECT_FALSE(second->isCollapsed());
+
+    EXPECT_FALSE(first->isSuppressed());
+    EXPECT_FALSE(second->isSuppressed());
+
+    const auto a = first->geometry();
+    const auto b = second->geometry();
+
+    EXPECT_TRUE(
+        a.right() <= b.x ||
+        b.right() <= a.x ||
+        a.bottom() <= b.y ||
+        b.bottom() <= a.y);
+}
+
+
+TEST(LayoutTest, AdaptivePanelRevealsKeyboardFocus)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    auto* panel = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Tools");
+
+    panel->enableAdaptiveContent(240., 120.);
+
+    auto* group = panel->addControlGroup();
+
+    std::vector<Button*> buttons;
+
+    for (int i = 0; i < 20; ++i) {
+        auto* button = group->addChild<Button>(
+            "Control " + std::to_string(i));
+
+        button->setLayoutHints({
+            .preferredWidth = 140.,
+            .preferredHeight = 32.
+        });
+
+        buttons.push_back(button);
+    }
+
+    host(window, std::move(content), {600, 500});
+
+    auto* viewport = panel->contentViewport();
+
+    ASSERT_TRUE(viewport->revealsFocusedChild());
+
+    buttons.front()->setFocus(
+        FocusReason::Keyboard);
+
+    EXPECT_DOUBLE_EQ(
+        viewport->scrollPosition().y, 0.);
+
+    buttons.back()->setFocus(
+        FocusReason::Keyboard);
+
+    window.grab();
+
+    EXPECT_GT(
+        viewport->scrollPosition().y, 0.);
+
+    EXPECT_EQ(
+        window.focusView(), buttons.back());
+
+    const auto position =
+        buttons.back()->mapToWindow({});
+
+    const auto viewportPosition =
+        viewport->mapToWindow({});
+
+    EXPECT_GE(
+        position.y, viewportPosition.y);
+
+    EXPECT_LE(
+        position.y +
+            buttons.back()->geometry().height,
+        viewportPosition.y +
+            viewport->geometry().height + .01);
+
+    // Move backwards through the control group.
+
+    TestInput::typeKey(
+        window, key::Tab, ShiftModifier);
+
+    window.grab();
+
+    EXPECT_EQ(
+        window.focusView(),
+        buttons[buttons.size() - 2]);
+
+    // Tab forwards again.
+
+    TestInput::typeKey(window, key::Tab);
+
+    window.grab();
+
+    EXPECT_EQ(
+        window.focusView(), buttons.back());
+
+    // Returning to the first control reveals
+    // the beginning of the menu.
+
+    buttons.front()->setFocus(
+        FocusReason::Keyboard);
+
+    window.grab();
+
+    EXPECT_DOUBLE_EQ(
+        viewport->scrollPosition().y, 0.);
+}
+
+TEST(LayoutTest, ScrollFocusBehaviorIsOptIn)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<ScrollView>();
+
+    auto* column = content->setContent<Column>();
+
+    Button* last = nullptr;
+
+    for (int i = 0; i < 20; ++i) {
+        last = column->addChild<Button>(
+            "Control " + std::to_string(i));
+    }
+
+    auto* viewport = host(
+        window, std::move(content), {240, 120});
+
+    EXPECT_FALSE(
+        viewport->revealsFocusedChild());
+
+    last->setFocus(FocusReason::Keyboard);
+
+    window.grab();
+
+    EXPECT_DOUBLE_EQ(
+        viewport->scrollPosition().y, 0.);
+
+    viewport->setRevealFocusedChild(true);
+
+    column->children().front()->setFocus(
+        FocusReason::Keyboard);
+
+    last->setFocus(FocusReason::Keyboard);
+
+    window.grab();
+
+    EXPECT_GT(
+        viewport->scrollPosition().y, 0.);
+}
+
+
+TEST(LayoutTest, VerticalCommandsKeepCompactWidth)
+{
+    FlowLayout flow;
+
+    flow.setPreferredMaximumWidth(320.);
+
+    for (int i = 0; i < 20; ++i) {
+        auto* item = flow.addChild<Box>(
+            SizeF{140., 32.});
+
+        item->setLayoutHints({
+            .fillWidth = true
+        });
+    }
+
+    EXPECT_DOUBLE_EQ(
+        flow.sizeHint().width, 140.);
+}
+
+TEST(LayoutTest, AdaptivePanelUsesFullContentWidth)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    auto* panel = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Format");
+
+    panel->enableAdaptiveContent(320., 420.);
+
+    auto* group = panel->addControlGroup();
+
+    std::vector<Box*> controls;
+
+    for (int i = 0; i < 6; ++i)
+        controls.push_back(
+            group->addChild<Box>(
+                SizeF{34., 32.}));
+
+    host(window, std::move(content), {600, 500});
+
+    ASSERT_FALSE(panel->isSuppressed());
+
+    // All six controls fit on the same row.
+
+    for (auto* control : controls) {
+        EXPECT_DOUBLE_EQ(
+            control->geometry().y,
+            controls.front()->geometry().y);
+
+        EXPECT_DOUBLE_EQ(
+            control->geometry().width, 34.);
+    }
+
+    // A narrower window causes natural reflow.
+
+    TestInput::configure(window, 200, 500, {});
+    window.grab();
+
+    ASSERT_FALSE(panel->isCollapsed());
+
+    EXPECT_GT(
+        controls.back()->geometry().y,
+        controls.front()->geometry().y);
+}
+
+TEST(LayoutTest, AdaptiveHeaderStaysAboveViewport)
+{
+    Window window;
+
+    auto content =
+        std::make_unique<FloatingCanvas>();
+
+    auto* panel = content->addCollapsiblePanel(
+        FloatingAnchor::TopRight, "Format");
+
+    panel->enableAdaptiveContent(240., 150.);
+
+    auto* group = panel->addControlGroup();
+
+    for (int i = 0; i < 40; ++i)
+        group->addChild<Box>(SizeF{34., 32.});
+
+    host(window, std::move(content), {600, 500});
+
+    auto* viewport =
+        panel->contentViewport();
+
+    const auto position =
+        viewport->mapToWindow({});
+
+    EXPECT_GT(
+        position.y,
+        panel->mapToWindow({}).y + 20.);
+
+    viewport->setScrollPosition({0., 10000.});
+
+    window.grab();
+
+    EXPECT_GT(viewport->scrollPosition().y, 0.);
+
+    EXPECT_EQ(
+        viewport->mapToWindow({}),
+        position);
 }

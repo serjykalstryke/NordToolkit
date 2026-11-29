@@ -101,6 +101,24 @@ void EditableText::insert(std::string_view text, bool typing, size_t maximumLeng
     replace(selectionStart(), selectionEnd(), text, typing ? Edit::Typing : Edit::Other, maximumLength);
 }
 
+void EditableText::applyTransaction(
+    std::string text, size_t cursor, bool typing)
+{
+    if (text == m_text) {
+        setCursor(cursor);
+        return;
+    }
+
+    m_text = std::move(text);
+    ++m_revision;
+
+    updateBoundaries();
+
+    m_cursor = m_anchor = snapped(cursor);
+
+    record(typing ? Edit::Typing : Edit::Other);
+}
+
 void EditableText::erase(size_t start, size_t end)
 {
     replace(snapped(start), snapped(end), {}, Edit::Other);

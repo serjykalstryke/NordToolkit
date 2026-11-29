@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -51,10 +53,51 @@ struct AdvanceRule
     double letterSpacing = 0;
 };
 
+// Returns a baseline displacement in logical pixels
+// for a glyph's UTF-8 offset and actual font size.
+using BaselineOffset =
+    std::function<double(size_t, double)>;
+
+inline double baselineShiftPixels(
+    double em, double fontSize)
+{
+    if (!std::isfinite(em))
+        return 0.;
+
+    return std::clamp(em, -1., 1.) * fontSize;
+}
+
 // The paragraph is laid out at the logical pixel size, in logical units.
 std::vector<TextLineBox> textLineBoxes(skia::textlayout::Paragraph* paragraph, const SkTypeface* typeface,
-                                       double pixelSize, double scale, bool hintedLayout);
+                                       double pixelSize, double scale, bool hintedLayout,
+    const BaselineOffset& baselineOffset = {});
 double textHeight(const std::vector<TextLineBox>& lines);
+
+inline void applyTextRhythm(
+    std::vector<TextLineBox>& lines,
+    double multiplier,
+    double paragraphGap,
+    const std::vector<bool>& explicitBreaks)
+{
+    double top = 0.;
+
+    for (size_t i = 0; i < lines.size(); ++i) {
+        auto& line = lines[i];
+
+        const double extra =
+            line.height * (multiplier - 1.);
+
+        line.top = top;
+        line.ascent += extra / 2.;
+        line.height += extra;
+
+        top += line.height;
+
+        if (i < explicitBreaks.size() &&
+            explicitBreaks[i])
+            top += paragraphGap;
+    }
+}
 
 // A paragraph's glyphs line by line at their truncated advances, as the
 // functions below measure and draw them, for a paragraph whose layout does
@@ -94,11 +137,13 @@ std::vector<size_t> lineStarts(skia::textlayout::Paragraph* unbounded, const std
 // Greyscale glyphs without `subpixel`, whatever fontconfig asks for.
 void paintTextLines(SkCanvas* canvas, skia::textlayout::Paragraph* paragraph, const std::vector<TextLineBox>& lines,
                     PointF offset, double width, double align, const AdvanceRule& roundAdvances,
-                    const std::function<SkColor(size_t utf8Offset)>& color, bool subpixel = true);
+                    const std::function<SkColor(size_t utf8Offset)>& color, bool subpixel = true,
+                    const BaselineOffset& baselineOffset = {});
 // The same, with the glyphs made by lineGlyphs() for the paragraph.
 void paintTextLines(SkCanvas* canvas, const LineGlyphs& glyphs, const std::vector<TextLineBox>& lines, PointF offset,
                     double width, double align, const std::function<SkColor(size_t utf8Offset)>& color,
-                    bool subpixel = true);
+                    bool subpixel = true,
+                    const BaselineOffset& baselineOffset = {});
 
 // Paragraph::paint, its glyphs drawn as paintTextLines draws them on
 // translucent targets (per-channel coverage blended over the target).

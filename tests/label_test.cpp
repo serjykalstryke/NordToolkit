@@ -87,12 +87,73 @@ TEST(LabelTest, WrapsToAMaximumOfLines)
 
 TEST(LabelTest, SpansCarryTheirOwnWeight)
 {
-    Hosted hosted({300, 40});
-    hosted.label->setText("October 2026");
-    const double regular = hosted.label->sizeHint().width;
-    hosted.label->setSpans({{"October", 700, {}}, {" 2026", 0, {}}});
+    Hosted hosted({300, 60}, 1.5);
+
+    hosted.label->setFontFamily("Lora");
+    hosted.label->setFontSize(22.);
+    hosted.label->setWeight(400);
+
+    ASSERT_EQ(
+        FontMetrics(FontSpec{"Lora", 9}).family(),
+        "Lora");
+
+    // Identical text and span boundaries.
+    // Only the first span's weight changes.
+
+    hosted.label->setSpans({
+        {"October", 400, {}},
+        {" 2026", 400, {}}
+    });
+
+    const Image regular = hosted.window.grab();
+
+    hosted.label->setSpans({
+        {"October", 700, {}},
+        {" 2026", 400, {}}
+    });
+
+    const Image mixed = hosted.window.grab();
+
     EXPECT_EQ(hosted.label->text(), "October 2026");
-    EXPECT_GT(hosted.label->sizeHint().width, regular);
+
+    ASSERT_EQ(regular.width(), mixed.width());
+    ASSERT_EQ(regular.height(), mixed.height());
+
+    EXPECT_FALSE(std::equal(
+        regular.bits(),
+        regular.bits() +
+            size_t(regular.width()) * regular.height(),
+        mixed.bits()));
+
+    // A bold span covering the entire text should
+    // render identically to a uniformly bold label.
+
+    hosted.label->setSpans({
+        {"October 2026", 700, {}}
+    });
+
+    const double spanWidth =
+        hosted.label->sizeHint().width;
+
+    const Image boldSpan = hosted.window.grab();
+
+    hosted.label->setText("October 2026");
+    hosted.label->setWeight(700);
+
+    const Image boldLabel = hosted.window.grab();
+
+    EXPECT_NEAR(
+        hosted.label->sizeHint().width,
+        spanWidth, .01);
+
+    ASSERT_EQ(boldSpan.width(), boldLabel.width());
+    ASSERT_EQ(boldSpan.height(), boldLabel.height());
+
+    EXPECT_TRUE(std::equal(
+        boldSpan.bits(),
+        boldSpan.bits() +
+            size_t(boldSpan.width()) * boldSpan.height(),
+        boldLabel.bits()));
 }
 
 TEST(LabelTest, PlacesItsBaselineAsAlignedLabelDoes)
@@ -322,4 +383,64 @@ TEST(LabelTest, StemMatchesTheReferenceAtScaleOne)
         EXPECT_NEAR(c.g, expected[i][1], 8) << i;
         EXPECT_NEAR(c.b, expected[i][2], 8) << i;
     }
+}
+
+
+TEST(LabelTest, BaselineShiftChangesRendering)
+{
+    Hosted hosted({300, 100}, 1.5);
+
+    hosted.label->setFontFamily("Lora");
+    hosted.label->setFontSize(22.);
+    hosted.label->setElide(Label::Elide::None);
+
+    Label::Span first{};
+    first.text = "H";
+
+    Label::Span digit{};
+    digit.text = "2";
+    digit.fontScale = .7;
+
+    Label::Span last{};
+    last.text = "O";
+
+    hosted.label->setSpans({
+        first, digit, last
+    });
+
+    const auto normalSize =
+        hosted.label->sizeHint();
+
+    digit.baselineShift = -.45;
+
+    hosted.label->setSpans({
+        first, digit, last
+    });
+
+    const Image raised =
+        hosted.window.grab();
+
+    digit.baselineShift = .30;
+
+    hosted.label->setSpans({
+        first, digit, last
+    });
+
+    const Image lowered =
+        hosted.window.grab();
+
+    EXPECT_DOUBLE_EQ(
+        hosted.label->sizeHint().width,
+        normalSize.width);
+
+    ASSERT_EQ(raised.width(), lowered.width());
+    ASSERT_EQ(raised.height(), lowered.height());
+
+    EXPECT_FALSE(std::equal(
+        raised.bits(),
+        raised.bits() +
+            size_t(raised.width()) * raised.height(),
+        lowered.bits()));
+
+    EXPECT_EQ(hosted.label->text(), "H2O");
 }

@@ -5,6 +5,8 @@
 
 #include "ui/painter.h"
 #include "ui/button.h"
+#include "ui/label.h"
+#include "ui/scroll_view.h"
 #include <utility>
 #include <vector>
 #include "ui/application.h"
@@ -182,6 +184,7 @@ bool FloatingPanel::paintBackdrop(Painter& painter)
 
 void FloatingPanel::configureCollapse(std::string label)
 {
+    m_panelLabel = label;
     m_expanded = addChild<Row>();
     m_expanded->setSpacing(5.);
     m_expanded->setLayoutHints({
@@ -210,6 +213,232 @@ void FloatingPanel::configureCollapse(std::string label)
     m_expandButton->onClicked = [this] {
         setCollapsed(false);
     };
+}
+
+void FloatingPanel::enableAdaptiveContent(
+    double maximumWidth,
+    double maximumHeight)
+{
+    if (!m_expanded ||
+        !std::isfinite(maximumWidth) ||
+        !std::isfinite(maximumHeight))
+        return;
+
+    m_maximumWidth =
+        std::max(80., maximumWidth);
+
+    m_maximumHeight =
+        std::max(48., maximumHeight);
+
+    if (!m_viewport) {
+        // Preserve ownership of all existing controls.
+        auto body = m_expanded->takeChild(m_body);
+
+        auto collapse =
+            m_expanded->takeChild(m_collapseButton);
+
+        auto oldExpanded =
+            takeChild(m_expanded);
+
+        m_expanded = addChild<Column>();
+
+        m_expanded->setSpacing(5.);
+
+        m_expanded->setLayoutHints({
+            .fillWidth = true
+        });
+
+        m_expanded->setVisible(!m_collapsed);
+
+        m_header = m_expanded->addChild<Row>();
+
+        m_header->setSpacing(5.);
+
+        m_header->setLayoutHints({
+            .fillWidth = true
+        });
+
+        auto* title =
+            m_header->addChild<Label>(
+                m_panelLabel);
+
+        title->setWeight(600);
+
+        title->setLayoutHints({
+            .fillWidth = true
+        });
+
+        m_header->addChild(std::move(collapse));
+
+        m_collapseButton->setLayoutHints({
+            .preferredWidth = 32.,
+            .preferredHeight = 28.
+        });
+
+        m_viewport =
+            m_expanded->addChild<ScrollView>();
+
+        m_viewport->setScrollDirections(
+            false, true);
+
+        m_viewport->setElastic(false);
+        m_viewport->setRevealFocusedChild(true);
+
+        m_viewport->setLayoutHints({
+            .fillWidth = true,
+            .fillHeight = true,
+            .preferredWidth = 0.,
+            .preferredHeight = 0.
+        });
+
+        m_viewport->setContentView(
+            std::move(body));
+
+        // Keep interactive controls clear of the
+        // floating vertical scrollbar.
+        auto padding = m_body->margins();
+        padding.right += 24.;
+        m_body->setMargins(padding);
+
+        // The collapse control remains in the
+        // stationary header above the viewport.
+    }
+
+    requestLayout();
+}
+
+FlowLayout* FloatingPanel::addControlGroup()
+{
+    if (!m_body)
+        return nullptr;
+
+    if (!m_viewport)
+        enableAdaptiveContent();
+
+    auto* group =
+        m_body->addChild<FlowLayout>();
+
+    group->setSpacing(5.);
+
+    group->setPreferredMaximumWidth(
+        m_maximumWidth);
+
+    group->setLayoutHints({
+        .fillWidth = true
+    });
+
+    return group;
+}
+
+double FloatingPanel::minimumAdaptiveWidth() const
+{
+    if (!m_viewport)
+        return preferredSize().width;
+
+    double contentWidth = 0.;
+
+    for (const auto& child : m_body->children()) {
+        if (!child->isVisible())
+            continue;
+
+        const auto& hints =
+            child->layoutHints();
+
+        double minimum =
+            child->preferredSize().width;
+
+        if (auto* flow =
+                dynamic_cast<FlowLayout*>(child.get()))
+            minimum = flow->minimumUsableWidth();
+
+        if (hints.minimumWidth >= 0.)
+            minimum = hints.minimumWidth;
+
+        contentWidth =
+            std::max(contentWidth, minimum);
+    }
+
+    return margins().horizontal() +
+        std::max(
+            m_header->preferredSize().width,
+            m_body->margins().horizontal() +
+                contentWidth);
+}
+
+double FloatingPanel::minimumAdaptiveHeight(
+    double width) const
+{
+    const double natural = heightForWidth(width);
+
+    const double innerWidth = std::max(
+        0., width - margins().horizontal());
+
+    const double minimum =
+        margins().vertical() +
+        m_header->heightForWidth(innerWidth) +
+        m_expanded->spacing() +
+        48.;
+
+    return std::min(natural, minimum);
+}
+
+SizeF FloatingPanel::sizeHint() const
+{
+    if (!m_viewport || m_collapsed)
+        return FrostedSurface::sizeHint();
+
+    const double chrome =
+        margins().horizontal();
+
+    const double naturalWidth = std::max(
+        m_header->preferredSize().width,
+        m_body->preferredSize().width);
+
+    const double width = std::max(
+        minimumAdaptiveWidth(),
+        std::min(
+            m_maximumWidth,
+            chrome + naturalWidth));
+
+    return {
+        width,
+        heightForWidth(width)
+    };
+}
+
+double FloatingPanel::heightForWidth(
+    double width) const
+{
+    if (!m_viewport || m_collapsed)
+        return FrostedSurface::heightForWidth(width);
+
+    const double contentWidth = std::max(
+        0., width - margins().horizontal());
+
+    const double chrome =
+        margins().vertical() +
+        m_header->heightForWidth(contentWidth) +
+        m_expanded->spacing();
+
+    const double naturalHeight =
+        m_body->heightForWidth(contentWidth);
+
+    const double availableHeight = std::max(
+        0., m_maximumHeight - chrome);
+
+    return chrome + std::min(
+        naturalHeight, availableHeight);
+}
+
+void FloatingPanel::layout()
+{
+    if (!m_viewport || m_collapsed) {
+        FrostedSurface::layout();
+        return;
+    }
+
+    m_expanded->setGeometry(
+        localRect().shrunk(margins()));
 }
 
 void FloatingPanel::setCollapsed(bool collapsed)
@@ -386,6 +615,296 @@ void FloatingCanvas::layout()
         if (!panel || !panel->requestedVisible())
             continue;
 
+        if (panel->hasAdaptiveContent() &&
+            !panel->isCollapsed()) {
+
+            const double minX = inset;
+            const double maxX =
+                bounds.width - inset;
+
+            const double minY = m_topInset;
+            const double maxY =
+                bounds.height - inset;
+
+            const double available =
+                std::max(0., maxX - minX);
+
+            const double preferredWidth =
+                panel->preferredSize().width;
+
+            const double minimumWidth =
+                panel->minimumAdaptiveWidth();
+
+            const double largestWidth =
+                std::min(
+                    available,
+                    preferredWidth);
+
+            std::optional<RectF> placement;
+
+            double bestSizeCost = 0.;
+            double bestPositionCost = 0.;
+
+            // Obstacle boundaries define useful
+            // horizontal positions and widths.
+            std::vector<double> edges{
+                minX, maxX
+            };
+
+            if (largestWidth >= minimumWidth &&
+                maxY > minY) {
+
+                for (const auto& obstacle :
+                     obstacles) {
+
+                    edges.push_back(std::clamp(
+                        obstacle.x, minX, maxX));
+
+                    edges.push_back(std::clamp(
+                        obstacle.right(),
+                        minX, maxX));
+                }
+
+                std::sort(
+                    edges.begin(), edges.end());
+
+                edges.erase(
+                    std::unique(
+                        edges.begin(), edges.end()),
+                    edges.end());
+
+                std::vector<double> widths{
+                    largestWidth,
+                    minimumWidth
+                };
+
+                for (size_t i = 0;
+                     i < edges.size(); ++i) {
+
+                    for (size_t j = i + 1;
+                         j < edges.size(); ++j) {
+
+                        const double width =
+                            std::min(
+                                largestWidth,
+                                edges[j] - edges[i]);
+
+                        if (width >= minimumWidth)
+                            widths.push_back(width);
+                    }
+                }
+
+                std::sort(
+                    widths.begin(), widths.end());
+
+                widths.erase(
+                    std::unique(
+                        widths.begin(), widths.end()),
+                    widths.end());
+
+                for (double width : widths) {
+                    if (width <= 0.)
+                        continue;
+
+                    const double desiredHeight =
+                        panel->heightForWidth(width);
+
+                    const double minimumHeight =
+                        panel->minimumAdaptiveHeight(
+                            width);
+
+                    if (desiredHeight <= 0.)
+                        continue;
+
+                    const double right =
+                        maxX - width;
+
+                    double anchorX = minX;
+                    bool bottomAnchor = false;
+
+                    switch (panel->anchor()) {
+                    case FloatingAnchor::TopRight:
+                    case FloatingAnchor::BottomRight:
+                        anchorX = right;
+                        break;
+
+                    case FloatingAnchor::TopCenter:
+                    case FloatingAnchor::BottomCenter:
+                        anchorX = (minX + right) / 2.;
+                        break;
+
+                    default:
+                        break;
+                    }
+
+                    switch (panel->anchor()) {
+                    case FloatingAnchor::BottomLeft:
+                    case FloatingAnchor::BottomCenter:
+                    case FloatingAnchor::BottomRight:
+                        bottomAnchor = true;
+                        break;
+
+                    default:
+                        break;
+                    }
+
+                    std::vector<double> positions{
+                        minX, right, anchorX
+                    };
+
+                    for (double edge : edges) {
+                        positions.push_back(
+                            std::clamp(
+                                edge, minX, right));
+
+                        positions.push_back(
+                            std::clamp(
+                                edge - width,
+                                minX, right));
+                    }
+
+                    std::sort(
+                        positions.begin(),
+                        positions.end());
+
+                    positions.erase(
+                        std::unique(
+                            positions.begin(),
+                            positions.end()),
+                        positions.end());
+
+                    for (double x : positions) {
+                        // Subtract obstacles from the
+                        // available vertical intervals.
+                        using Interval =
+                            std::pair<double, double>;
+
+                        std::vector<Interval> slots{
+                            {minY, maxY}
+                        };
+
+                        for (const auto& obstacle :
+                             obstacles) {
+
+                            if (x >= obstacle.right() ||
+                                x + width <= obstacle.x)
+                                continue;
+
+                            std::vector<Interval> next;
+
+                            for (const auto& slot :
+                                 slots) {
+
+                                if (obstacle.bottom()
+                                        <= slot.first ||
+                                    obstacle.y
+                                        >= slot.second) {
+
+                                    next.push_back(slot);
+                                    continue;
+                                }
+
+                                if (obstacle.y >
+                                    slot.first) {
+
+                                    next.emplace_back(
+                                        slot.first,
+                                        obstacle.y);
+                                }
+
+                                if (obstacle.bottom() <
+                                    slot.second) {
+
+                                    next.emplace_back(
+                                        obstacle.bottom(),
+                                        slot.second);
+                                }
+                            }
+
+                            slots = std::move(next);
+                        }
+
+                        for (const auto& slot : slots) {
+                            const double height =
+                                std::min(
+                                    desiredHeight,
+                                    slot.second -
+                                        slot.first);
+
+                            if (height < minimumHeight ||
+                                height <= 0.)
+                                continue;
+
+                            const double anchorY =
+                                bottomAnchor
+                                    ? maxY - height
+                                    : minY;
+
+                            const double y =
+                                std::clamp(
+                                    anchorY,
+                                    slot.first,
+                                    slot.second - height);
+
+                            // Prefer usable content area,
+                            // then proximity to the anchor.
+                            const double sizeCost =
+                                .45 * (1. -
+                                    width / preferredWidth)
+                                + .55 * (1. -
+                                    height / desiredHeight);
+
+                            const double dx =
+                                x - anchorX;
+
+                            const double dy =
+                                y - anchorY;
+
+                            const double positionCost =
+                                dx * dx + dy * dy;
+
+                            constexpr double epsilon =
+                                1.e-9;
+
+                            if (!placement ||
+                                sizeCost <
+                                    bestSizeCost - epsilon ||
+                                (std::abs(
+                                    sizeCost -
+                                        bestSizeCost)
+                                        <= epsilon &&
+                                 positionCost <
+                                    bestPositionCost)) {
+
+                                placement = RectF{
+                                    x, y, width, height
+                                };
+
+                                bestSizeCost = sizeCost;
+
+                                bestPositionCost =
+                                    positionCost;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (placement) {
+                panel->setPlacement(placement);
+
+                obstacles.push_back(
+                    placement->adjusted(
+                        -gap, -gap, gap, gap));
+
+                continue;
+            }
+
+            // Preserve the accessible collapsed
+            // control when expansion cannot fit.
+            panel->setCollapsed(true);
+        }
+
         const auto preferred = panel->preferredSize();
 
         const double width = preferred.width;
@@ -456,7 +975,8 @@ void FloatingCanvas::layout()
             ys.push_back(obstacle.bottom());
         }
 
-        if (panel->isCollapsed())
+        if (panel->isCollapsed() &&
+            !panel->hasAdaptiveContent())
             xs = {right};
 
         std::optional<RectF> best;

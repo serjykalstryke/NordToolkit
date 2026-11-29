@@ -63,6 +63,18 @@ public:
     void setScrollPosition(PointF position);
     // Scrolls as little as needed to show the rect, in content coordinates.
     void ensureVisible(const RectF& rect);
+
+    void setRevealFocusedChild(bool enabled)
+    {
+        m_revealFocusedChild = enabled;
+    }
+
+    bool revealsFocusedChild() const
+    {
+        return m_revealFocusedChild;
+    }
+
+    void ensureDescendantVisible(const View* view);
     SizeF contentSize() const { return m_contentSize; }
 
     std::function<void()> onScrolled;
@@ -88,6 +100,7 @@ private:
     ScrollBar* m_horizontalBar;
     PointF m_position;
     SizeF m_contentSize;
+    bool m_revealFocusedChild = false;
     bool m_horizontal = false;
     bool m_vertical = true;
     bool m_barsBelow = false;

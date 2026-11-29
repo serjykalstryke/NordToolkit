@@ -128,6 +128,8 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/softglass_palette.h
     ui/softglass_material.h
     ui/frosted_surface.h
+    ui/paper_surface.h
+    ui/paper_surface.h
     ui/floating_canvas.h
     ui/nord_appearance.h
     ui/toast.h
@@ -234,6 +236,8 @@ add_library(nord-toolkit SHARED
     ui/softglass_palette.cpp
     ui/softglass_material.cpp
     ui/frosted_surface.cpp
+    ui/paper_surface.cpp
+    ui/paper_surface.cpp
     ui/floating_canvas.cpp
     ui/toolkit_colors.cpp
     ui/thumbnail_cache.cpp
@@ -281,6 +285,33 @@ add_custom_command(OUTPUT ${CUTEFISH_TOOLKIT_EMBEDDED}
     DEPENDS ${CUTEFISH_TOOLKIT_ICONS} ${PROJECT_SOURCE_DIR}/cmake/EmbedFiles.cmake
     VERBATIM)
 target_sources(nord-toolkit PRIVATE ${CUTEFISH_TOOLKIT_EMBEDDED})
+
+# Nord Software typography assets.
+set(NORD_LORA_SOURCE
+    "${PROJECT_SOURCE_DIR}/data/fonts/lora")
+
+set(NORD_LORA_DESTINATION
+    "${CMAKE_INSTALL_DATADIR}/fonts/truetype/nord-lora")
+
+file(RELATIVE_PATH NORD_LORA_INSTALL_RELATIVE
+    "${CMAKE_INSTALL_FULL_LIBDIR}"
+    "${CMAKE_INSTALL_FULL_DATADIR}/fonts/truetype/nord-lora")
+
+file(COPY "${NORD_LORA_SOURCE}/"
+    DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/nord-fonts")
+
+target_compile_definitions(nord-toolkit PRIVATE
+    NORD_LORA_INSTALL_RELATIVE="${NORD_LORA_INSTALL_RELATIVE}")
+
+install(DIRECTORY "${NORD_LORA_SOURCE}/"
+    DESTINATION "${NORD_LORA_DESTINATION}"
+    FILES_MATCHING PATTERN "*.ttf")
+
+install(FILES
+    "${NORD_LORA_SOURCE}/OFL.txt"
+    "${NORD_LORA_SOURCE}/UPSTREAM_COMMIT"
+    "${NORD_LORA_SOURCE}/SHA256SUMS"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/nord-toolkit-sdk/lora")
 
 add_library(Nord::Toolkit ALIAS nord-toolkit)
 
