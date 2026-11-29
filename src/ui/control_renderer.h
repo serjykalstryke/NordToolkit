@@ -9,6 +9,7 @@ namespace nord::ui {
 class Painter;
 class ColorProvider;
 struct Theme;
+enum class BuiltinThemeId;
 
 // Interaction state independent of visual styling.
 struct ButtonRenderState
@@ -32,6 +33,17 @@ struct ControlRenderers
     bool recessedButtonLabel;
 };
 
+// Register an independent renderer collection for a theme.
+// Intended for UI-thread initialization before creating views.
+// Rejects incomplete or duplicate registrations.
+bool registerControlRenderers(
+    BuiltinThemeId id,
+    ControlRenderers renderers);
+
+// Restore the built-in renderer collection.
+bool unregisterControlRenderers(BuiltinThemeId id);
+
+// References must not be retained across registry changes.
 const ControlRenderers& controlRenderersFor(
     const Theme& theme);
 

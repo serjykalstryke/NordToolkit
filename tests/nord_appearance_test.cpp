@@ -8,6 +8,10 @@
 #include "ui/softglass_palette.h"
 #include "ui/color_provider.h"
 #include "ui/control_renderer.h"
+#include "ui/button.h"
+#include "ui/painter.h"
+#include "ui/window.h"
+#include "ui/image.h"
 
 using namespace nord::ui;
 
@@ -297,4 +301,102 @@ TEST_F(NordAppearanceTest, ControlRendererDispatch)
             EXPECT_EQ(&renderers, &expected);
         }
     }
+}
+
+
+TEST_F(NordAppearanceTest, ExternalControlRendererRegistration)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    const ControlRenderers external{
+        +[](Painter&, const RectF&,
+            const ButtonRenderState&,
+            const ColorProvider&) {},
+        false
+    };
+
+    EXPECT_FALSE(registerControlRenderers(
+        id, ControlRenderers{nullptr, false}));
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    EXPECT_FALSE(registerControlRenderers(id, external));
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintButton,
+        external.paintButton);
+
+    const auto boreal = makeBuiltinTheme(
+        BuiltinThemeId::Boreal, false);
+
+    EXPECT_NE(
+        controlRenderersFor(boreal).paintButton,
+        external.paintButton);
+
+    EXPECT_TRUE(unregisterControlRenderers(id));
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintButton,
+        original.paintButton);
+}
+
+TEST_F(NordAppearanceTest, ButtonInvokesExternalRenderer)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct RestoreTheme {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~RestoreTheme()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    static int calls = 0;
+    calls = 0;
+
+    const ControlRenderers external{
+        +[](Painter& painter,
+            const RectF& bounds,
+            const ButtonRenderState& state,
+            const ColorProvider&) {
+
+            ++calls;
+
+            painter.fillRoundedRect(
+                bounds, 4.,
+                state.enabled
+                    ? Color::rgb(0x7755AA)
+                    : Color::rgb(0x888888));
+        },
+        false
+    };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(makeBuiltinTheme(id, false));
+
+    Window window;
+    window.resize({220., 160.});
+
+    window.setContentView(
+        std::make_unique<Button>("External renderer"));
+
+    window.show();
+
+    const auto image = window.grab();
+
+    EXPECT_GT(image.width(), 0);
+    EXPECT_GT(calls, 0);
 }

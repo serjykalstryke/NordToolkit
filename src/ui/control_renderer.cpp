@@ -3,6 +3,9 @@
 
 #include "ui/control_renderer.h"
 
+#include <array>
+#include <optional>
+
 #include "ui/color_provider.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
@@ -77,12 +80,49 @@ const ControlRenderers softGlassRenderers{
     true
 };
 
+std::array<std::optional<ControlRenderers>, 4>
+    registeredRenderers;
+
 } // namespace
+
+bool registerControlRenderers(
+    BuiltinThemeId id,
+    ControlRenderers renderers)
+{
+    const auto index = static_cast<std::size_t>(id);
+
+    if (index >= registeredRenderers.size() ||
+        !renderers.paintButton ||
+        registeredRenderers[index])
+        return false;
+
+    registeredRenderers[index] = renderers;
+    return true;
+}
+
+bool unregisterControlRenderers(BuiltinThemeId id)
+{
+    const auto index = static_cast<std::size_t>(id);
+
+    if (index >= registeredRenderers.size() ||
+        !registeredRenderers[index])
+        return false;
+
+    registeredRenderers[index].reset();
+    return true;
+}
 
 const ControlRenderers& controlRenderersFor(
     const Theme& theme)
 {
-    switch (builtinThemeId(theme)) {
+    const auto id = builtinThemeId(theme);
+    const auto index = static_cast<std::size_t>(id);
+
+    if (index < registeredRenderers.size() &&
+        registeredRenderers[index])
+        return *registeredRenderers[index];
+
+    switch (id) {
     case BuiltinThemeId::Cutefish:
         return cutefishRenderers;
 
