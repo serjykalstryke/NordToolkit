@@ -680,3 +680,118 @@ TEST(WindowTest, PrepareFrameHandlerRunsBeforeTheFrameLaysOut)
     EXPECT_EQ(prepared, 1);
     EXPECT_EQ(child->geometry().width, 50);
 }
+
+#include "ui/window_controls.h"
+
+TEST(WindowTest, IndependentWindowControls)
+{
+    Window window;
+
+    auto root = std::make_unique<View>();
+
+    auto* controls = root->addChild<WindowControls>();
+    controls->setGeometry({8, 8, 150, 26});
+
+    int closed = 0;
+    int tiled = 0;
+
+    window.onCloseRequested = [&] { ++closed; };
+
+    controls->setTilingAction([&] { ++tiled; });
+
+    window.resize({400, 300});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    TestInput::click(window, {79, 21});
+    EXPECT_TRUE(window.states().maximized);
+
+    TestInput::click(window, {79, 21});
+    EXPECT_FALSE(window.states().maximized);
+
+    controls->setMaximizeEnabled(false);
+    TestInput::click(window, {79, 21});
+    EXPECT_FALSE(window.states().maximized);
+
+    TestInput::click(window, {114, 21});
+    EXPECT_EQ(tiled, 1);
+
+    controls->setTilingAction({});
+    window.grab();
+
+    TestInput::click(window, {114, 21});
+    EXPECT_EQ(tiled, 1);
+
+    TestInput::click(window, {21, 21});
+    EXPECT_EQ(closed, 1);
+}
+
+TEST(WindowTest, IndependentWindowDragRegion)
+{
+    Window window;
+
+    auto root = std::make_unique<View>();
+
+    auto* drag = root->addChild<WindowDragRegion>();
+    drag->setGeometry({100, 50, 200, 50});
+
+    window.resize({400, 300});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    TestInput::click(window, {150, 75});
+    EXPECT_EQ(TestInput::moveRequests(window), 1);
+
+    TestInput::click(window, {150, 150});
+    EXPECT_EQ(TestInput::moveRequests(window), 1);
+
+    window.setFullScreen(true);
+
+    TestInput::click(window, {150, 75});
+    EXPECT_EQ(TestInput::moveRequests(window), 1);
+}
+
+#include "ui/button.h"
+
+TEST(WindowTest, IntegratedTopDragRegion)
+{
+    Window window;
+    window.setTopDragHeight(42);
+
+    auto root = std::make_unique<View>();
+
+    auto* label = root->addChild<Label>("Application content");
+    label->setGeometry({120, 0, 150, 42});
+
+    auto* button = root->addChild<Button>("Action");
+    button->setGeometry({280, 8, 100, 26});
+
+    int clicks = 0;
+    button->onClicked = [&] { ++clicks; };
+
+    window.resize({400, 300});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    // Dragging works over non-interactive content.
+    TestInput::click(window, {160, 20});
+    EXPECT_EQ(TestInput::moveRequests(window), 1);
+
+    // Interactive controls retain priority.
+    TestInput::click(window, {320, 20});
+    EXPECT_EQ(clicks, 1);
+    EXPECT_EQ(TestInput::moveRequests(window), 1);
+
+    // Ordinary content outside the region is unaffected.
+    TestInput::click(window, {160, 100});
+    EXPECT_EQ(TestInput::moveRequests(window), 1);
+
+    // Fullscreen windows cannot be moved this way.
+    window.setFullScreen(true);
+
+    TestInput::click(window, {160, 20});
+    EXPECT_EQ(TestInput::moveRequests(window), 1);
+}

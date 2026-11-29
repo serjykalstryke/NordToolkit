@@ -1038,6 +1038,21 @@ void Window::handlePointerButton(MouseButton button, bool pressed, uint32_t modi
 
     // A second button while one is held goes to the view holding the first.
     View* target = m_pressed ? m_pressed : viewAt(m_pointer, true);
+
+    // Window dragging is a surface behavior, not a
+    // layout element. Interactive content takes priority.
+    if (!target &&
+        !m_pressed &&
+        button == MouseButton::Left &&
+        m_pointer.y >= 0. &&
+        m_pointer.y < m_topDragHeight &&
+        !states().fullScreen &&
+        !isPopup() &&
+        !blockedByModal()) {
+        startMove();
+        return;
+    }
+
     if (!m_pressed) {
         m_pressed = target;
         m_pressedButton = button;

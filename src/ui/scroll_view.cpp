@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/scroll_view.h"
+#include "ui/theme.h"
 
 #include <algorithm>
 
@@ -220,10 +221,45 @@ void ScrollView::layout()
         m_contentSize = {};
     }
 
-    m_verticalBar->setGeometry({bounds.width - barWidth, 0, barWidth,
-                                bounds.height});
-    m_horizontalBar->setGeometry({0, bounds.height - barWidth, bounds.width,
-                                  barWidth});
+    // SoftGlass scrollbars float inside the surface
+    // without reserving space in the content layout.
+    const bool softGlass =
+        Theme::current().palette.has_value();
+
+    const double edgeInset = softGlass ? 8. : 0.;
+    const double cornerGap = softGlass ? 6. : 0.;
+
+    const bool verticalNeeded =
+        m_vertical &&
+        m_verticalPolicy != BarPolicy::AlwaysOff &&
+        m_contentSize.height > bounds.height;
+
+    const bool horizontalNeeded =
+        m_horizontal &&
+        m_contentSize.width > bounds.width;
+
+    const bool bothNeeded =
+        softGlass && verticalNeeded && horizontalNeeded;
+
+    const double cornerClearance =
+        bothNeeded ? barWidth + cornerGap : 0.;
+
+    m_verticalBar->setGeometry({
+        std::max(0., bounds.width - barWidth - edgeInset),
+        edgeInset,
+        barWidth,
+        std::max(0., bounds.height -
+            2 * edgeInset - cornerClearance)
+    });
+
+    m_horizontalBar->setGeometry({
+        edgeInset,
+        std::max(0., bounds.height - barWidth - edgeInset),
+        std::max(0., bounds.width -
+            2 * edgeInset - cornerClearance),
+        barWidth
+    });
+
     m_verticalBar->setVisible(m_vertical && m_verticalPolicy != BarPolicy::AlwaysOff);
 
     // Where a handle's rounded end keeps the inset to a rounded corner.

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -33,7 +34,7 @@
 #include "ui/softglass_material.h"
 #include "ui/painter.h"
 #include "ui/window.h"
-#include "ui/window_header.h"
+#include "ui/window_controls.h"
 
 using namespace nord::ui;
 
@@ -60,9 +61,121 @@ namespace {
 // Every control of the toolkit on one page, for looking at and for pixel
 // regression captures.
 
-class MaterialHousing : public Row
+class MaterialHousing : public View
 {
+public:
+    void setMargins(const Margins& margins)
+    {
+        m_margins = margins;
+        requestLayout();
+    }
+
+    void setSpacing(double spacing)
+    {
+        m_spacing = spacing;
+        requestLayout();
+    }
+
+    SizeF sizeHint() const override
+    {
+        const double width =
+            6 * 88. + 5 * m_spacing +
+            m_margins.horizontal();
+
+        return {width, heightForWidth(width)};
+    }
+
+    double heightForWidth(double width) const override
+    {
+        if (children().empty())
+            return m_margins.vertical();
+
+        const auto metrics = measure(width);
+
+        const int rows =
+            (int(children().size()) +
+             metrics.columns - 1) / metrics.columns;
+
+        return m_margins.vertical() +
+            rows * metrics.rowHeight +
+            (rows - 1) * m_spacing;
+    }
+
+private:
+    struct Metrics
+    {
+        int columns;
+        double cellWidth;
+        double rowHeight;
+    };
+
+    Margins m_margins = Margins::all(16);
+    double m_spacing = 16.;
+
+    Metrics measure(double width) const
+    {
+        const double available = std::max(
+            0., width - m_margins.horizontal());
+
+        int columns = 1;
+
+        // Reflow before the samples become too narrow.
+        for (int candidate : {6, 3, 2, 1}) {
+            if (available >=
+                candidate * 72. +
+                (candidate - 1) * m_spacing) {
+                columns = candidate;
+                break;
+            }
+        }
+
+        const double cellWidth = std::clamp(
+            (available -
+             (columns - 1) * m_spacing) / columns,
+            0., 88.);
+
+        double rowHeight = 0.;
+
+        for (const auto& child : children())
+            rowHeight = std::max(
+                rowHeight,
+                child->heightForWidth(cellWidth));
+
+        return {columns, cellWidth, rowHeight};
+    }
+
 protected:
+    void layout() override
+    {
+        const auto metrics = measure(localRect().width);
+
+        const double usedWidth =
+            metrics.columns * metrics.cellWidth +
+            (metrics.columns - 1) * m_spacing;
+
+        const double left = std::max(
+            m_margins.left,
+            (localRect().width - usedWidth) / 2);
+
+        int i = 0;
+
+        for (const auto& child : children()) {
+            const int column = i % metrics.columns;
+            const int row = i / metrics.columns;
+
+            child->setGeometry({
+                left + column *
+                    (metrics.cellWidth + m_spacing),
+                m_margins.top + row *
+                    (metrics.rowHeight + m_spacing),
+                metrics.cellWidth,
+                metrics.rowHeight
+            });
+
+            ++i;
+        }
+    }
+
     void paint(Painter& painter) override
     {
         const auto& theme = Theme::current();
@@ -169,7 +282,7 @@ private:
     std::unique_ptr<ConfirmDialog> m_confirm;
     std::unique_ptr<DialogWindow> m_details;
     std::unique_ptr<View> m_root;
-    WindowHeader* m_header = nullptr;
+    Row* m_header = nullptr;
     Column* m_page = nullptr;
 };
 
@@ -179,13 +292,20 @@ Gallery::Gallery(Window& window)
     : m_window(window)
     , m_motion(&window)
 {
-    auto root = std::make_unique<Column>();
-    m_header = root->addChild<WindowHeader>();
-    m_header->setLayoutHints({.fillWidth = true});
-    Label* title = m_header->setContent<Label>("Nord Toolkit Gallery");
-    title->setWeight(600);
-    title->setTextAlignment(Label::TextAlignment::Center);
-    title->setVerticallyCentered(true);
+    auto root = std::make_unique<Row>();
+
+    m_window.setTopDragHeight(42);
+
+    m_header = root->addChild<Row>();
+
+    m_header->setLayoutHints({
+        .alignment = Alignment::Start
+    });
+
+    m_header->setMargins({12, 12, 4, 4});
+
+    m_header->addChild<WindowControls>();
+
     ScrollView* scroll = root->addChild<ScrollView>();
     scroll->setLayoutHints({.fillWidth = true, .fillHeight = true});
     Column* page = scroll->setContent<Column>();
@@ -205,8 +325,14 @@ Gallery::Gallery(Window& window)
                             bool focused = false) {
         Column* column = materials->addChild<Column>();
         column->setSpacing(6);
-        column->addChild<MaterialSample>(material, focused);
+        auto* tile =
+            column->addChild<MaterialSample>(
+                material, focused);
+
+        tile->setLayoutHints({.fillWidth = true});
+
         auto* label = column->addChild<Label>(name);
+        label->setLayoutHints({.fillWidth = true});
         label->setTextAlignment(
             Label::TextAlignment::Center);
     };
@@ -406,7 +532,11 @@ Gallery::Gallery(Window& window)
 
 double Gallery::contentHeight(double width) const
 {
-    return m_header->heightForWidth(width) + m_page->heightForWidth(width);
+    return std::max(
+        m_header->preferredSize().height,
+        m_page->heightForWidth(
+            std::max(0., width -
+                m_header->preferredSize().width)));
 }
 
 // Renders the gallery headless, light and dark, at the scales the desktop

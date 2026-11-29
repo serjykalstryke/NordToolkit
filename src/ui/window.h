@@ -324,6 +324,15 @@ public:
     void hide();
     bool isHidden() const { return m_hidden; }
     void startMove();
+
+    // Non-interactive content within this distance
+    // of the top edge can initiate a window move.
+    // Does not reserve any layout space.
+    void setTopDragHeight(double height)
+    {
+        m_topDragHeight = height > 0. ? height : 0.;
+    }
+
     void setMaximized(bool maximized);
     void setFullScreen(bool fullScreen);
     void minimize();
@@ -680,6 +689,7 @@ private:
     bool m_translucentSubpixel = true;
     bool m_hintedTextLayout = true;
     std::optional<bool> m_headerDarkMode;
+    double m_topDragHeight = 0.;
     RectF m_workArea;
     bool m_modal = false;
     std::vector<Shortcut> m_shortcuts;
