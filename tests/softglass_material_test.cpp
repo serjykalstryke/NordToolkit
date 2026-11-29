@@ -1682,3 +1682,105 @@ TEST(SoftGlassMaterialTest, FloatingGlassBackdrop)
 
     EXPECT_EQ(render(light), render(dark));
 }
+
+
+TEST(SoftGlassMaterialTest, FloatingPanelCollapse)
+{
+    Window window;
+
+    auto root = std::make_unique<FloatingCanvas>();
+    auto* canvas = root.get();
+
+    auto* panel = canvas->addCollapsiblePanel(
+        FloatingAnchor::TopCenter, "Tools");
+
+    panel->expandedContent()->addChild<View>()
+        ->setLayoutHints({
+            .preferredWidth = 220.,
+            .preferredHeight = 36.
+        });
+
+    window.resize({500, 300});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    const auto expanded = panel->geometry();
+    const auto content = canvas->content()->geometry();
+
+    panel->setCollapsed(true);
+    window.grab();
+
+    ASSERT_TRUE(panel->isCollapsed());
+    ASSERT_TRUE(panel->isVisible());
+
+    EXPECT_LT(
+        panel->geometry().width,
+        expanded.width);
+
+    EXPECT_EQ(panel->geometry().right(), 488.);
+    EXPECT_EQ(canvas->content()->geometry(), content);
+
+    EXPECT_EQ(
+        panel->anchor(),
+        FloatingAnchor::TopCenter);
+
+    // Click the compact button to reopen the panel.
+    TestInput::click(window, panel->mapToWindow({
+        panel->geometry().width / 2.,
+        panel->geometry().height / 2.
+    }));
+
+    window.grab();
+
+    EXPECT_FALSE(panel->isCollapsed());
+    EXPECT_EQ(panel->geometry(), expanded);
+    EXPECT_EQ(canvas->content()->geometry(), content);
+}
+
+TEST(SoftGlassMaterialTest, CollapsedPanelCaretAvoidance)
+{
+    Window window;
+
+    auto root = std::make_unique<FloatingCanvas>();
+    auto* canvas = root.get();
+
+    auto* panel = canvas->addCollapsiblePanel(
+        FloatingAnchor::TopCenter, "Tools");
+
+    panel->expandedContent()->addChild<Button>(
+        "Formatting");
+
+    panel->setCollapsed(true);
+
+    window.resize({500, 300});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    const auto original = panel->geometry();
+
+    canvas->setProtectedRect(original);
+    window.grab();
+
+    ASSERT_TRUE(panel->isVisible());
+
+    EXPECT_TRUE(panel->isCollapsed());
+
+    EXPECT_EQ(
+        panel->geometry().right(),
+        original.right());
+
+    EXPECT_NE(
+        panel->geometry().y,
+        original.y);
+
+    EXPECT_GE(
+        panel->geometry().y,
+        original.bottom());
+
+    canvas->setProtectedRect(std::nullopt);
+    window.grab();
+
+    EXPECT_EQ(panel->geometry(), original);
+}

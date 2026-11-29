@@ -318,6 +318,9 @@ void TextArea::layout()
     d->placeholderLabel->setGeometry({d->padding.left, d->padding.top,
                                       std::max(0.0, bounds.width - d->padding.horizontal()),
                                       std::max(0.0, bounds.height - d->padding.vertical())});
+
+    if (onCaretGeometryChanged)
+        onCaretGeometryChanged();
 }
 
 void TextArea::setReadOnly(bool readOnly)
@@ -966,12 +969,56 @@ bool TextArea::scroll(const ScrollEvent& event)
         return false;
     d->scrollY = scrolled;
     requestPaint();
+
+    if (onCaretGeometryChanged)
+        onCaretGeometryChanged();
+
     return true;
 }
 
 bool TextArea::acceptsTextInput() const
 {
     return !d->readOnly && isEnabled();
+}
+
+
+RectF TextArea::caretRectangle() const
+{
+    const double width = std::max(
+        0., geometry().width - d->padding.horizontal());
+
+    const double height = std::max(
+        0., geometry().height - d->padding.vertical());
+
+    d->layout(
+        width, currentScale(this), isEnabled());
+
+    const auto caret = d->caretDisplayOffset();
+
+    const auto& box =
+        d->lineBox(d->geometry.lineOf(caret));
+
+    double scroll = d->scrollY;
+
+    if (hasFocus()) {
+        if (box.top < scroll)
+            scroll = box.top;
+
+        if (box.top + box.height > scroll + height)
+            scroll = box.top + box.height - height;
+    }
+
+    scroll = std::clamp(
+        scroll, 0.,
+        std::max(0., d->textHeight() - height));
+
+    return {
+        d->padding.left + d->geometry.x(caret),
+        d->padding.top + box.top - scroll +
+            d->centring(height),
+        1.,
+        box.height
+    };
 }
 
 TextInputState TextArea::textInputState() const
@@ -1073,6 +1120,9 @@ void TextArea::moved()
         startBlinking();
     requestPaint();
     updateTextInput();
+
+    if (onCaretGeometryChanged)
+        onCaretGeometryChanged();
 }
 
 void TextArea::startBlinking()

@@ -4,6 +4,9 @@
 #include <cmath>
 
 #include "ui/painter.h"
+#include "ui/button.h"
+#include <utility>
+#include <vector>
 #include "ui/application.h"
 #include "ui/text_context.h"
 #include "ui/window.h"
@@ -176,6 +179,87 @@ bool FloatingPanel::paintBackdrop(Painter& painter)
     return true;
 }
 
+
+void FloatingPanel::configureCollapse(std::string label)
+{
+    m_expanded = addChild<Row>();
+    m_expanded->setSpacing(5.);
+    m_expanded->setLayoutHints({
+        .fillWidth = true
+    });
+
+    m_body = m_expanded->addChild<Column>();
+    m_body->setSpacing(5.);
+
+    m_collapseButton =
+        m_expanded->addChild<Button>("›");
+
+    m_collapseButton->setName("Collapse panel");
+    m_collapseButton->setToolTip("Collapse " + label);
+
+    m_collapseButton->onClicked = [this] {
+        setCollapsed(true);
+    };
+
+    m_expandButton = addChild<Button>(label);
+
+    m_expandButton->setName("Expand " + label);
+    m_expandButton->setToolTip("Expand " + label);
+    m_expandButton->setVisible(false);
+
+    m_expandButton->onClicked = [this] {
+        setCollapsed(false);
+    };
+}
+
+void FloatingPanel::setCollapsed(bool collapsed)
+{
+    if (!m_expanded || collapsed == m_collapsed)
+        return;
+
+    const bool transferFocus =
+        m_expandButton->hasFocus() ||
+        m_collapseButton->hasFocus();
+
+    m_collapsed = collapsed;
+
+    m_expanded->setVisible(!collapsed);
+    m_expandButton->setVisible(collapsed);
+
+    if (transferFocus) {
+        (collapsed
+            ? m_expandButton
+            : m_collapseButton)->setFocus();
+    }
+
+    requestLayout();
+}
+
+void FloatingPanel::setRequestedVisible(bool visible)
+{
+    m_suppressed = false;
+    View::setVisible(visible);
+
+    if (!visible)
+        stopWatching();
+
+    requestLayout();
+}
+
+void FloatingPanel::setPlacement(
+    std::optional<RectF> bounds)
+{
+    m_suppressed = !bounds.has_value();
+
+    if (bounds) {
+        setGeometry(*bounds);
+        View::setVisible(true);
+    } else {
+        View::setVisible(false);
+        stopWatching();
+    }
+}
+
 void FloatingPanel::setAnchor(FloatingAnchor anchor)
 {
     if (anchor == m_anchor)
@@ -225,6 +309,26 @@ FloatingPanel* FloatingCanvas::addPanel(
     return panel;
 }
 
+
+FloatingPanel* FloatingCanvas::addCollapsiblePanel(
+    FloatingAnchor anchor,
+    std::string label)
+{
+    auto* panel = addPanel(anchor);
+    panel->configureCollapse(std::move(label));
+    return panel;
+}
+
+void FloatingCanvas::setProtectedRect(
+    std::optional<RectF> rect)
+{
+    if (rect == m_protectedRect)
+        return;
+
+    m_protectedRect = rect;
+    requestLayout();
+}
+
 void FloatingCanvas::setTopInset(double inset)
 {
     if (!std::isfinite(inset))
@@ -249,44 +353,72 @@ double FloatingCanvas::heightForWidth(double width) const
     return m_content->heightForWidth(width);
 }
 
+
+static bool floatingOverlaps(RectF a, RectF b)
+{
+    return a.x < b.right() &&
+           a.right() > b.x &&
+           a.y < b.bottom() &&
+           a.bottom() > b.y;
+}
+
 void FloatingCanvas::layout()
 {
     const auto bounds = localRect();
 
-    // Overlay panels never reserve content space.
     m_content->setGeometry(bounds);
 
     constexpr double inset = 12.;
+    constexpr double gap = 8.;
+
+    std::vector<RectF> obstacles;
+
+    if (m_protectedRect) {
+        obstacles.push_back(
+            m_protectedRect->adjusted(
+                -12., -12., 12., 12.));
+    }
 
     for (const auto& child : children()) {
         auto* panel =
             dynamic_cast<FloatingPanel*>(child.get());
 
-        if (!panel || !panel->isVisible())
+        if (!panel || !panel->requestedVisible())
             continue;
 
         const auto preferred = panel->preferredSize();
 
-        const double width = std::min(
-            preferred.width,
-            std::max(0., bounds.width - 2. * inset));
+        const double width = preferred.width;
+        const double height = std::max(
+            preferred.height,
+            panel->heightForWidth(width));
 
-        const double height = std::min(
-            panel->heightForWidth(width),
-            std::max(0., bounds.height - 2. * inset));
+        const double left = inset;
+        const double right =
+            bounds.width - width - inset;
 
-        double x = inset;
-        double y = m_topInset;
+        const double top = m_topInset;
+        const double bottom =
+            bounds.height - height - inset;
+
+        if (width <= 0. || height <= 0. ||
+            right < left || bottom < top) {
+            panel->setPlacement(std::nullopt);
+            continue;
+        }
+
+        double preferredX = left;
+        double preferredY = top;
 
         switch (panel->anchor()) {
         case FloatingAnchor::TopCenter:
         case FloatingAnchor::BottomCenter:
-            x = (bounds.width - width) / 2.;
+            preferredX = (left + right) / 2.;
             break;
 
         case FloatingAnchor::TopRight:
         case FloatingAnchor::BottomRight:
-            x = bounds.width - width - inset;
+            preferredX = right;
             break;
 
         default:
@@ -297,21 +429,82 @@ void FloatingCanvas::layout()
         case FloatingAnchor::BottomLeft:
         case FloatingAnchor::BottomCenter:
         case FloatingAnchor::BottomRight:
-            y = bounds.height - height - inset;
+            preferredY = bottom;
             break;
 
         default:
             break;
         }
 
-        panel->setGeometry({
-            std::clamp(
-                x, 0., std::max(0., bounds.width - width)),
-            std::clamp(
-                y, 0., std::max(0., bounds.height - height)),
-            width,
-            height
-        });
+        if (panel->isCollapsed())
+            preferredX = right;
+
+        std::vector<double> xs{
+            preferredX, left, right,
+            (left + right) / 2.
+        };
+
+        std::vector<double> ys{
+            preferredY, top, bottom
+        };
+
+        for (const auto& obstacle : obstacles) {
+            xs.push_back(obstacle.x - width);
+            xs.push_back(obstacle.right());
+
+            ys.push_back(obstacle.y - height);
+            ys.push_back(obstacle.bottom());
+        }
+
+        if (panel->isCollapsed())
+            xs = {right};
+
+        std::optional<RectF> best;
+        double bestCost = 0.;
+
+        for (double x : xs) {
+            for (double y : ys) {
+                RectF candidate{
+                    std::clamp(x, left, right),
+                    std::clamp(y, top, bottom),
+                    width,
+                    height
+                };
+
+                const bool blocked = std::any_of(
+                    obstacles.begin(),
+                    obstacles.end(),
+                    [&](RectF obstacle) {
+                        return floatingOverlaps(
+                            candidate, obstacle);
+                    });
+
+                if (blocked)
+                    continue;
+
+                const double dx =
+                    candidate.x - preferredX;
+
+                const double dy =
+                    candidate.y - preferredY;
+
+                const double cost =
+                    dx * dx + dy * dy;
+
+                if (!best || cost < bestCost) {
+                    best = candidate;
+                    bestCost = cost;
+                }
+            }
+        }
+
+        panel->setPlacement(best);
+
+        if (best) {
+            obstacles.push_back(
+                best->adjusted(
+                    -gap, -gap, gap, gap));
+        }
     }
 }
 

@@ -66,7 +66,9 @@ public:
     // The selection stays drawn without the focus.
     void setPersistentSelection(bool persistent);
 
+
     size_t cursorPosition() const;
+    RectF caretRectangle() const;
     void setCursorPosition(size_t position);
     void select(size_t anchor, size_t cursor);
     void selectAll();
@@ -87,7 +89,9 @@ public:
     bool acceptsFocus() const override { return true; }
     CursorShape cursorShape() const override { return CursorShape::Text; }
 
+
     std::function<void()> onTextChanged;
+    std::function<void()> onCaretGeometryChanged;
 
 protected:
     void paint(Painter& painter) override;

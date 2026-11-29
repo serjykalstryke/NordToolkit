@@ -735,12 +735,32 @@ Gallery::Gallery(Window& window)
             "covered in a familiar mist.\\n\\n";
     }
 
+
     editor->setText(manuscript);
 
-    auto* tools =
-        canvas->addPanel(FloatingAnchor::TopCenter);
+    editor->onCaretGeometryChanged = [editor, canvas] {
+        if (!editor->hasFocus())
+            return;
 
-    auto* actions = tools->addChild<Row>();
+        auto caret = editor->caretRectangle();
+
+        const auto position = canvas->mapFromWindow(
+            editor->mapToWindow(caret.topLeft()));
+
+        caret.x = position.x;
+        caret.y = position.y;
+
+        canvas->setProtectedRect(caret);
+    };
+
+
+    auto* tools =
+        canvas->addCollapsiblePanel(
+            FloatingAnchor::TopCenter,
+            "Tools");
+
+    auto* actions =
+        tools->expandedContent()->addChild<Row>();
     actions->setSpacing(4.);
 
     auto* status =
@@ -753,7 +773,8 @@ Gallery::Gallery(Window& window)
         actions->addChild<Button>("Status");
 
     toggle->onClicked = [status] {
-        status->setVisible(!status->isVisible());
+        status->setRequestedVisible(
+            !status->requestedVisible());
     };
 
     auto* position =
