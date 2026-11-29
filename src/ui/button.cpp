@@ -11,8 +11,7 @@
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
-#include "ui/softglass_material.h"
-#include "ui/softglass_palette.h"
+#include "ui/control_renderer.h"
 
 namespace nord::ui {
 
@@ -26,7 +25,9 @@ Button::Button(std::string text)
     m_label->setVerticallyCentered(true);
     // A button colours its icon and label instead of fading them.
     m_label->setFadesWhenDisabled(false);
-    m_label->setRecessed(true);
+    m_label->setRecessed(
+        controlRenderersFor(
+            Theme::current()).recessedButtonLabel);
 }
 
 Button::~Button() = default;
@@ -47,6 +48,9 @@ SizeF Button::sizeHint() const
 void Button::layout()
 {
     const Theme& theme = Theme::current();
+    m_label->setRecessed(
+        controlRenderersFor(theme).recessedButtonLabel);
+
     const double padding = theme.largeSpacing;
     m_label->setGeometry(localRect().adjusted(padding, 0, -padding, 0));
     m_label->setColor(isEnabled() ? std::nullopt : std::optional<Color>(theme.disabledText));
@@ -60,38 +64,17 @@ void Button::enabledChanged()
 
 void Button::paint(Painter& painter)
 {
-    const Theme& theme = Theme::current();
-    const bool enabled = isEnabled();
-    if (theme.palette) {
-        auto material = SoftGlassMaterial::Resin;
+    const auto& colors = ColorProvider::current();
 
-        if (!enabled)
-            material = SoftGlassMaterial::Disabled;
-        else if (m_pressed)
-            material = SoftGlassMaterial::Pressed;
-        else if (m_hovered)
-            material = SoftGlassMaterial::Hovered;
+    const ButtonRenderState state{
+        .enabled = isEnabled(),
+        .hovered = m_hovered,
+        .pressed = m_pressed,
+        .focused = hasVisibleFocus()
+    };
 
-        paintSoftGlassMaterial(
-            painter, localRect(),
-            theme.mediumRadius, material, theme);
-
-        if (hasVisibleFocus())
-            paintSoftGlassFocus(
-                painter, localRect(),
-                theme.mediumRadius, theme);
-
-        return;
-    }
-
-    ColorId background = ColorId::ButtonBackground;
-    if (enabled && m_pressed)
-        background = ColorId::ButtonBackgroundPressed;
-    else if (enabled && m_hovered)
-        background = ColorId::ButtonBackgroundHovered;
-    painter.drawRoundedRect(localRect(), {theme.mediumRadius, 0, themeCorners()}, color(background),
-                            1 / painter.scale(),
-                            hasVisibleFocus() ? color(ColorId::ButtonFocusRing) : Color{0, 0, 0, 0});
+    controlRenderersFor(colors.theme()).paintButton(
+        painter, localRect(), state, colors);
 }
 
 void Button::pointerEnter()

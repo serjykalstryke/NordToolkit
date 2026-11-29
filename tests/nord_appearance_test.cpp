@@ -7,6 +7,7 @@
 #include "ui/nord_appearance.h"
 #include "ui/softglass_palette.h"
 #include "ui/color_provider.h"
+#include "ui/control_renderer.h"
 
 using namespace nord::ui;
 
@@ -259,4 +260,41 @@ TEST_F(NordAppearanceTest, ThemeSwitchUsesDefaultTypefaces)
         theme, BuiltinThemeId::Cutefish, true);
 
     EXPECT_TRUE(theme.fontFamily.empty());
+}
+
+
+TEST_F(NordAppearanceTest, ControlRendererDispatch)
+{
+    const auto cutefish = makeBuiltinTheme(
+        BuiltinThemeId::Cutefish, false);
+
+    const auto boreal = makeBuiltinTheme(
+        BuiltinThemeId::Boreal, false);
+
+    const auto& original = controlRenderersFor(cutefish);
+    const auto& softGlass = controlRenderersFor(boreal);
+
+    EXPECT_NE(original.paintButton, nullptr);
+    EXPECT_NE(softGlass.paintButton, nullptr);
+    EXPECT_NE(original.paintButton, softGlass.paintButton);
+
+    EXPECT_FALSE(original.recessedButtonLabel);
+    EXPECT_TRUE(softGlass.recessedButtonLabel);
+
+    for (const auto& definition : builtinThemes()) {
+        for (bool dark : {false, true}) {
+            const auto theme =
+                makeBuiltinTheme(definition.id, dark);
+
+            const auto& renderers =
+                controlRenderersFor(theme);
+
+            const auto& expected =
+                definition.id == BuiltinThemeId::Cutefish
+                    ? original
+                    : softGlass;
+
+            EXPECT_EQ(&renderers, &expected);
+        }
+    }
 }
