@@ -1384,3 +1384,117 @@ TEST(SoftGlassMaterialTest, WindowPerimeterConstrainedStates)
             image.pixel(80, 50));
     }
 }
+
+#include "ui/dialog_window.h"
+
+TEST(SoftGlassMaterialTest, DialogActionMaterials)
+{
+    struct RestoreTheme {
+        Theme original = Theme::current();
+
+        ~RestoreTheme()
+        {
+            Theme::setCurrent(original);
+        }
+    } restore;
+
+    Theme::setCurrent(
+        softGlassTheme(
+            Theme::dark(),
+            SoftGlassPalette::Boreal,
+            true));
+
+    Window window;
+
+    auto root = std::make_unique<Row>();
+    root->setMargins(Margins::all(10));
+    root->setSpacing(12);
+
+    auto* secondary =
+        root->addChild<DialogButton>("", false);
+
+    auto* primary =
+        root->addChild<DialogButton>("", true);
+
+    auto* destructive =
+        root->addChild<DialogButton>("", true);
+
+    destructive->setDestructive(true);
+
+    window.resize({300, 80});
+    window.setContentView(std::move(root));
+    window.show();
+
+    const auto image = window.grab();
+
+    const auto sample = [&](DialogButton* button) {
+        const auto point = button->mapToWindow({
+            button->geometry().width / 2.,
+            button->geometry().height / 2.
+        });
+
+        return image.pixel(
+            int(point.x), int(point.y));
+    };
+
+    EXPECT_NE(sample(primary), sample(secondary));
+
+    const auto red = sample(destructive);
+
+    EXPECT_GT(red.r, red.g);
+    EXPECT_GT(red.r, red.b);
+}
+
+TEST(SoftGlassMaterialTest, DialogGlassAvailability)
+{
+    struct Restore {
+        Theme original = Theme::current();
+
+        ~Restore()
+        {
+            Theme::setCurrent(original);
+            TestInput::setGlassAvailable(false);
+        }
+    } restore;
+
+    TestInput::setGlassAvailable(true);
+
+    auto theme = softGlassTheme(
+        Theme::dark(),
+        SoftGlassPalette::Boreal,
+        true);
+
+    Theme::setCurrent(theme);
+
+    Window parent;
+    parent.resize({600, 400});
+    parent.show();
+
+    {
+        ConfirmDialog dialog(
+            &parent, "Save changes?",
+            "Your document has unsaved changes.");
+
+        dialog.show();
+        dialog.window()->grab();
+
+        EXPECT_TRUE(
+            TestInput::backgroundGlass(
+                *dialog.window()).has_value());
+    }
+
+    theme.reduceTransparency = true;
+    Theme::setCurrent(theme);
+
+    {
+        ConfirmDialog dialog(
+            &parent, "Save changes?");
+
+        dialog.show();
+        dialog.window()->grab();
+
+        EXPECT_FALSE(
+            TestInput::backgroundGlass(
+                *dialog.window()).has_value());
+    }
+}

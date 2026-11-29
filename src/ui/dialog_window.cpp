@@ -19,6 +19,11 @@
 #include "ui/window.h"
 #include "ui/window_controls.h"
 #include "ui/window_header.h"
+#include "ui/frosted_surface.h"
+#include "ui/softglass_material.h"
+#include "ui/softglass_palette.h"
+#include <optional>
+
 
 namespace nord::ui {
 
@@ -52,6 +57,101 @@ static void release(std::unique_ptr<Window>& window)
     Application::instance()->loop().post([doomed] {});
 }
 
+namespace {
+
+class DialogFrost
+{
+public:
+    void update(Window* window, RectF bounds)
+    {
+        if (!window)
+            return;
+
+        const auto& theme = Theme::current();
+
+        const bool available =
+            theme.palette.has_value() &&
+            !theme.reduceTransparency &&
+            window->backgroundGlassAvailable();
+
+        if (available != m_available) {
+            m_available = available;
+
+            if (available) {
+                window->setBackgroundColor(
+                    Color::rgb(0x000000).withAlpha(0));
+
+                window->setTranslucentSubpixelText(false);
+            } else {
+                window->setBackgroundGlass(std::nullopt);
+                window->setBackgroundColor(
+                    ColorId::SecondBackground);
+
+                window->setTranslucentSubpixelText(true);
+
+                m_bounds.reset();
+                m_glass.reset();
+            }
+        }
+
+        if (!available ||
+            bounds.width <= 0 ||
+            bounds.height <= 0)
+            return;
+
+        const auto roles = softGlassColors(
+            *theme.palette, theme.darkMode);
+
+        GlassMaterial glass;
+
+        glass.blurSigma = 20.;
+        glass.bevel = 8.;
+        glass.depth = 10.;
+        glass.displacement = 3.;
+        glass.chroma = .01;
+        glass.saturation = .85;
+
+        glass.tintRed = roles.surface.r / 255.;
+        glass.tintGreen = roles.surface.g / 255.;
+        glass.tintBlue = roles.surface.b / 255.;
+        glass.tintAlpha = .15;
+
+        if (!m_glass || *m_glass != glass) {
+            window->setBackgroundGlass(glass);
+            m_glass = glass;
+        }
+
+        if (!m_bounds || *m_bounds != bounds) {
+            window->setBackgroundBlur(bounds, 14.);
+            m_bounds = bounds;
+        }
+    }
+
+    void paint(Painter& painter, RectF bounds)
+    {
+        const auto& theme = Theme::current();
+
+        if (!theme.palette)
+            return;
+
+        paintFrostedSurface(
+            painter,
+            bounds,
+            14.,
+            FrostedRole::Floating,
+            .78,
+            m_available,
+            theme);
+    }
+
+private:
+    bool m_available = false;
+    std::optional<RectF> m_bounds;
+    std::optional<GlassMaterial> m_glass;
+};
+
+}
+
 DialogButton::DialogButton(std::string text, bool primary)
     : m_label(addChild<Label>(std::move(text)))
     , m_primary(primary)
@@ -73,12 +173,16 @@ void DialogButton::setPrimary(bool primary)
 {
     m_primary = primary;
     m_label->setColor(primary ? std::optional<ColorRecipe>(ColorId::DialogButtonProminentText) : std::nullopt);
+    if (Theme::current().palette)
+        requestLayout();
     requestPaint();
 }
 
 void DialogButton::setDestructive(bool destructive)
 {
     m_destructive = destructive;
+    if (Theme::current().palette)
+        requestLayout();
     requestPaint();
 }
 
@@ -96,6 +200,31 @@ SizeF DialogButton::sizeHint() const
 void DialogButton::layout()
 {
     m_label->setGeometry(localRect());
+
+    const auto& theme = Theme::current();
+
+    m_label->setRecessed(
+        theme.palette.has_value());
+
+    if (!theme.palette)
+        return;
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    const auto ink =
+        !isEnabled() ? theme.disabledText :
+        m_primary && m_destructive
+            ? Color::rgb(0xFFF4EF) :
+        m_pressed && theme.reduceTransparency
+            ? theme.text :
+        m_primary || m_pressed
+            ? roles.engraved :
+        theme.darkMode
+            ? roles.navText
+            : roles.engraved;
+
+    m_label->setColor(ink);
 }
 
 Color DialogButton::actionColor() const
@@ -107,6 +236,66 @@ void DialogButton::paint(Painter& painter)
 {
     const RectF bounds = localRect();
     const double radius = bounds.height / 2;
+
+    const auto& theme = Theme::current();
+
+    if (theme.palette) {
+        const auto roles = softGlassColors(
+            *theme.palette, theme.darkMode);
+
+        const auto material =
+            !isEnabled() ? SoftGlassMaterial::Disabled :
+            m_pressed ? SoftGlassMaterial::Pressed :
+            m_primary ? SoftGlassMaterial::Engaged :
+            m_hovered ? SoftGlassMaterial::Hovered :
+            SoftGlassMaterial::Resin;
+
+        const double corner = 9.;
+
+        paintSoftGlassMaterial(
+            painter, bounds, corner,
+            material, theme,
+            SoftGlassProfile::Compact);
+
+        // Destructive actions carry their own
+        // semantic pigmentation.
+        if (m_primary && m_destructive &&
+            isEnabled()) {
+
+            const auto face = bounds.adjusted(
+                2., m_pressed ? 4. : 2.,
+                -2., -2.);
+
+            const auto upper = Color::rgb(
+                m_hovered ? 0xC15C56 : 0xAC514B);
+
+            const auto lower =
+                Color::rgb(0x713530);
+
+            if (theme.reduceTransparency) {
+                painter.fillRoundedRect(
+                    face, 7., lower);
+            } else {
+                painter.fillRoundedRect(
+                    face, 7.,
+                    LinearGradient::vertical(
+                        face, upper, lower));
+
+                painter.strokeRoundedRect(
+                    face, 7.,
+                    Color::rgb(0xECA19A)
+                        .withAlpha(.65));
+            }
+        }
+
+        if (hasVisibleFocus()) {
+            paintSoftGlassFocus(
+                painter, bounds, corner, theme);
+        }
+
+        return;
+    }
+
     const Color surface = m_primary ? actionColor() : color(ColorId::DialogButtonBackground);
     Color fill = surface;
     if (isEnabled() && m_pressed)
@@ -133,7 +322,14 @@ void DialogButton::paint(Painter& painter)
 // A dialog button fades as a whole when disabled.
 void DialogButton::enabledChanged()
 {
-    setOpacity(isEnabled() ? 1 : 0.5);
+    if (Theme::current().palette) {
+        m_pressed = false;
+        setOpacity(1.);
+        requestLayout();
+        requestPaint();
+    } else {
+        setOpacity(isEnabled() ? 1 : 0.5);
+    }
 }
 
 void DialogButton::pointerEnter()
@@ -153,6 +349,8 @@ void DialogButton::pointerPress(const PointerEvent& event)
     if (event.button != MouseButton::Left)
         return;
     m_pressed = true;
+    if (Theme::current().palette)
+        requestLayout();
     requestPaint();
 }
 
@@ -161,6 +359,8 @@ void DialogButton::pointerRelease(const PointerEvent& event)
     if (!m_pressed)
         return;
     m_pressed = false;
+    if (Theme::current().palette)
+        requestLayout();
     requestPaint();
     if (localRect().contains(event.position) && onClicked)
         onClicked();
@@ -172,6 +372,8 @@ bool DialogButton::keyPress(const KeyEvent& event)
     if (event.key != key::Space || event.modifiers != NoModifier)
         return false;
     m_pressed = true;
+    if (Theme::current().palette)
+        requestLayout();
     requestPaint();
     return true;
 }
@@ -181,6 +383,8 @@ bool DialogButton::keyRelease(const KeyEvent& event)
     if (event.key != key::Space || !m_pressed)
         return false;
     m_pressed = false;
+    if (Theme::current().palette)
+        requestLayout();
     requestPaint();
     if (onClicked)
         onClicked();
@@ -243,8 +447,15 @@ public:
     bool acceptsPointer() const override { return true; }
 
 protected:
+    void paint(Painter& painter) override
+    {
+        m_frost.paint(painter, localRect());
+    }
+
     void layout() override
     {
+        m_frost.update(window(), localRect());
+
         const double width = geometry().width;
         // The title is centred on the buttons' line.
         const double header = headerHeight();
@@ -279,6 +490,8 @@ protected:
     }
 
 private:
+    DialogFrost m_frost;
+
     double headerHeight() const { return m_controlsVisible ? kControlsHeaderHeight : kHeaderHeight; }
     double contentTop() const { return m_controlsVisible ? kControlsHeaderHeight + kControlsContentGap : kHeaderHeight; }
 
@@ -431,8 +644,15 @@ public:
     bool acceptsPointer() const override { return true; }
 
 protected:
+    void paint(Painter& painter) override
+    {
+        m_frost.paint(painter, localRect());
+    }
+
     void layout() override
     {
+        m_frost.update(window(), localRect());
+
         const RectF bounds = localRect();
         m_content->setGeometry(bounds);
         if (m_header)
@@ -447,6 +667,8 @@ protected:
     }
 
 private:
+    DialogFrost m_frost;
+
     View* m_content;
     WindowHeader* m_header = nullptr;
 };
