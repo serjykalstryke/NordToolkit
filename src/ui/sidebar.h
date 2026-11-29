@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "ui/layout.h"
+#include "ui/frosted_surface.h"
 
 namespace nord::ui {
 
@@ -103,7 +103,7 @@ private:
     bool m_containsSelection = false;
 };
 
-class Sidebar : public Column
+class Sidebar : public FrostedSurface
 {
 public:
     Sidebar();
@@ -123,9 +123,6 @@ public:
     int currentIndex() const { return m_current; }
 
     std::function<void(int)> onCurrentChanged;
-
-protected:
-    void paint(Painter& painter) override;
 
 private:
     friend class NavigationGroup;

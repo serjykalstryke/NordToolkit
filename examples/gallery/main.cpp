@@ -292,11 +292,108 @@ private:
 
 } // namespace
 
+class GallerySplitView final : public SplitView
+{
+public:
+    void setSidebar(Sidebar* sidebar)
+    {
+        m_sidebar = sidebar;
+    }
+
+protected:
+    void layout() override
+    {
+        SplitView::layout();
+
+        auto* owner = window();
+
+        if (!owner || !m_sidebar)
+            return;
+
+        const auto& theme = Theme::current();
+
+        const bool available =
+            theme.palette.has_value() &&
+            !theme.reduceTransparency &&
+            owner->backgroundGlassAvailable();
+
+        m_sidebar->setBackdropAvailable(available);
+
+        if (available != m_glassActive) {
+            m_glassActive = available;
+
+            if (available) {
+                owner->setBackgroundColor(
+                    Color::rgb(0x000000).withAlpha(0));
+
+                owner->setTranslucentSubpixelText(false);
+            } else {
+                owner->setBackgroundGlass(std::nullopt);
+                owner->setBackgroundColor(std::nullopt);
+                owner->setTranslucentSubpixelText(true);
+
+                m_lastGlass.reset();
+                m_lastBounds.reset();
+            }
+        }
+
+        if (!available)
+            return;
+
+        const auto roles = softGlassColors(
+            *theme.palette, theme.darkMode);
+
+        GlassMaterial glass;
+
+        glass.blurSigma = 18.;
+        glass.bevel = 8.;
+        glass.depth = 10.;
+        glass.displacement = 4.;
+        glass.chroma = .01;
+        glass.saturation = .85;
+
+        glass.tintRed = roles.navigation.r / 255.;
+        glass.tintGreen = roles.navigation.g / 255.;
+        glass.tintBlue = roles.navigation.b / 255.;
+
+        glass.tintAlpha = .16;
+
+        if (!m_lastGlass || *m_lastGlass != glass) {
+            owner->setBackgroundGlass(glass);
+            m_lastGlass = glass;
+        }
+
+        const auto bounds = localRect();
+
+        if (!m_lastBounds || *m_lastBounds != bounds) {
+            owner->setBackgroundBlur(bounds, 14.);
+            m_lastBounds = bounds;
+        }
+    }
+
+    void paint(Painter& painter) override
+    {
+        // Working surfaces are opaque even when the
+        // surrounding window housing is translucent.
+        painter.fillRect(
+            contentPane()->geometry(),
+            Theme::current().background);
+    }
+
+private:
+    Sidebar* m_sidebar = nullptr;
+
+    bool m_glassActive = false;
+
+    std::optional<GlassMaterial> m_lastGlass;
+    std::optional<RectF> m_lastBounds;
+};
+
 Gallery::Gallery(Window& window)
     : m_window(window)
     , m_motion(&window)
 {
-    auto root = std::make_unique<SplitView>();
+    auto root = std::make_unique<GallerySplitView>();
 
     m_split = root.get();
 
@@ -304,6 +401,8 @@ Gallery::Gallery(Window& window)
 
     m_header =
         root->leadingPane()->addChild<Sidebar>();
+
+    root->setSidebar(m_header);
 
     m_header->setLayoutHints({
         .fillWidth = true,
@@ -651,9 +750,7 @@ double Gallery::contentHeight(double width) const
         m_split->leadingWidthFor(width);
 
     const double content = std::max(
-        0., width - leading -
-            (m_split->isCollapsed()
-                ? 0. : SplitView::dividerWidth));
+        0., width - leading);
 
     return std::max(
         m_header->heightForWidth(leading),

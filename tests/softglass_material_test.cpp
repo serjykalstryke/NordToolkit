@@ -924,9 +924,9 @@ TEST(SoftGlassMaterialTest, SplitViewResizeAndCollapse)
         split->leadingPane()->geometry().width,
         180.);
 
-    TestInput::press(window, {184, 250});
-    TestInput::movePointer(window, {244, 250});
-    TestInput::release(window, {244, 250});
+    TestInput::press(window, {180, 250});
+    TestInput::movePointer(window, {240, 250});
+    TestInput::release(window, {240, 250});
 
     window.grab();
 
@@ -1175,4 +1175,122 @@ TEST(SoftGlassMaterialTest, NavigationGroupInteraction)
 
     EXPECT_FALSE(group->isExpanded());
     EXPECT_TRUE(chapter->isSelected());
+}
+
+#include "ui/frosted_surface.h"
+
+namespace {
+
+class FrostedTestView : public View
+{
+public:
+    FrostedTestView(
+        Theme theme,
+        FrostedRole role,
+        bool backdrop)
+        : m_theme(std::move(theme))
+        , m_role(role)
+        , m_backdrop(backdrop)
+    {}
+
+protected:
+    void paint(Painter& painter) override
+    {
+        paintFrostedSurface(
+            painter, localRect(), 12.,
+            m_role, .72, m_backdrop, m_theme);
+    }
+
+private:
+    Theme m_theme;
+    FrostedRole m_role;
+    bool m_backdrop;
+};
+
+Image renderFrosted(
+    Theme theme,
+    Color background,
+    bool backdrop,
+    FrostedRole role = FrostedRole::Navigation)
+{
+    Window window;
+
+    window.resize({160, 100});
+    window.setBackgroundColor(background);
+
+    window.setContentView(
+        std::make_unique<FrostedTestView>(
+            theme, role, backdrop));
+
+    window.show();
+
+    return window.grab();
+}
+
+}
+
+TEST(SoftGlassMaterialTest, FrostedSurfaceTransmitsBackdrop)
+{
+    auto theme = softGlassTheme(
+        Theme::dark(),
+        SoftGlassPalette::Boreal,
+        true);
+
+    const auto light = Color::rgb(0xFFFFFF);
+    const auto dark = Color::rgb(0x000000);
+
+    auto a = renderFrosted(theme, light, true);
+    auto b = renderFrosted(theme, dark, true);
+
+    EXPECT_GT(
+        int(a.pixel(80, 50).r) -
+        int(b.pixel(80, 50).r),
+        20);
+
+    auto fallbackA =
+        renderFrosted(theme, light, false);
+
+    auto fallbackB =
+        renderFrosted(theme, dark, false);
+
+    EXPECT_EQ(
+        fallbackA.pixel(80, 50),
+        fallbackB.pixel(80, 50));
+
+    theme.reduceTransparency = true;
+
+    auto reducedA =
+        renderFrosted(theme, light, true);
+
+    auto reducedB =
+        renderFrosted(theme, dark, true);
+
+    EXPECT_EQ(
+        reducedA.pixel(80, 50),
+        reducedB.pixel(80, 50));
+}
+
+TEST(SoftGlassMaterialTest, FrostedSurfacePalettePigmentation)
+{
+    const auto background = Color::rgb(0x808080);
+
+    const auto renderPalette = [&](SoftGlassPalette palette) {
+        return renderFrosted(
+            softGlassTheme(Theme::dark(), palette, true),
+            background,
+            true);
+    };
+
+    const auto boreal =
+        renderPalette(SoftGlassPalette::Boreal);
+
+    const auto arctic =
+        renderPalette(SoftGlassPalette::Arctic);
+
+    const auto tundra =
+        renderPalette(SoftGlassPalette::Tundra);
+
+    EXPECT_NE(boreal.pixel(80, 50), arctic.pixel(80, 50));
+    EXPECT_NE(boreal.pixel(80, 50), tundra.pixel(80, 50));
+    EXPECT_NE(arctic.pixel(80, 50), tundra.pixel(80, 50));
 }

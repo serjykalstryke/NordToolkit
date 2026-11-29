@@ -435,6 +435,7 @@ void NavigationGroup::setContainsSelection(
 }
 
 Sidebar::Sidebar()
+    : FrostedSurface(FrostedRole::Navigation)
 {
     setMargins(Margins::all(12));
     setSpacing(5);
@@ -564,18 +565,6 @@ void Sidebar::setCurrentIndex(int index)
         onCurrentChanged(m_current);
 }
 
-void Sidebar::paint(Painter& painter)
-{
-    const auto& theme = Theme::current();
 
-    if (theme.palette) {
-        paintSoftGlassMaterial(
-            painter, localRect(), 12,
-            SoftGlassMaterial::Rail, theme);
-    } else {
-        painter.fillRect(
-            localRect(), theme.secondBackground);
-    }
-}
 
 } // namespace nord::ui

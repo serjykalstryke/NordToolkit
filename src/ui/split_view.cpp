@@ -126,7 +126,7 @@ protected:
         const double maximum = std::max(
             kMinimumLeading,
             m_owner->geometry().width -
-                dividerWidth - kMinimumContent);
+                kMinimumContent);
 
         m_owner->setLeadingWidth(
             std::clamp(
@@ -229,7 +229,7 @@ double SplitView::leadingWidthFor(
     double available) const
 {
     available = std::max(
-        0., available - dividerWidth);
+        0., available);
 
     if (m_collapsed)
         return 0.;
@@ -252,7 +252,7 @@ SizeF SplitView::sizeHint() const
         m_leading->preferredSize();
 
     return {
-        (m_collapsed ? 0. : m_width + dividerWidth) +
+        (m_collapsed ? 0. : m_width) +
             std::max(kMinimumContent, content.width),
         m_collapsed ? content.height
                     : std::max(leading.height, content.height)
@@ -277,13 +277,17 @@ void SplitView::layout()
     });
 
     m_divider->setGeometry({
-        leading, 0, divider, bounds.height
+        std::clamp(
+            leading - divider / 2.,
+            0.,
+            std::max(0., bounds.width - divider)),
+        0, divider, bounds.height
     });
 
     m_content->setGeometry({
-        leading + divider, 0,
+        leading, 0,
         std::max(
-            0., bounds.width - leading - divider),
+            0., bounds.width - leading),
         bounds.height
     });
 
