@@ -8,6 +8,7 @@
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
+#include "ui/window.h"
 #include "ui/softglass_material.h"
 #include "ui/softglass_palette.h"
 
@@ -20,6 +21,7 @@ NavigationItem::NavigationItem(
 {
     m_label->setVerticallyCentered(true);
     m_label->setFadesWhenDisabled(false);
+    m_label->setRecessed(true);
     m_label->setElide(Label::Elide::Right);
 
     m_icon->setVisible(!m_icon->iconName().empty());
@@ -51,6 +53,16 @@ void NavigationItem::setCompact(bool compact)
     setToolTip(compact ? m_label->text() : "");
 
     requestLayout();
+    requestPaint();
+}
+
+void NavigationItem::setBranchActive(bool active)
+{
+    if (m_branchActive == active)
+        return;
+
+    m_branchActive = active;
+    updateColors();
     requestPaint();
 }
 
@@ -112,18 +124,26 @@ void NavigationItem::updateColors()
             *theme.palette, theme.darkMode);
 
         if (!isEnabled())
-            ink = roles.navMuted.withAlpha(.65);
+            ink = theme.darkMode
+                ? roles.navMuted.withAlpha(.75)
+                : theme.disabledText;
         else if (m_selected || m_pressed)
             ink = theme.reduceTransparency
-                ? roles.navText : roles.engraved;
+                ? (m_selected && !m_pressed
+                    ? roles.navText
+                    : theme.text)
+                : roles.engraved;
         else
-            ink = roles.navText;
+            ink = theme.darkMode
+                ? roles.navText
+                : roles.engraved;
     }
 
     m_label->setColor(ink);
     m_icon->setColor(ink);
 
-    m_label->setWeight(m_selected ? 600 : 400);
+    m_label->setWeight(
+        m_selected || m_branchActive ? 600 : 400);
 }
 
 void NavigationItem::paint(Painter& painter)
@@ -138,37 +158,32 @@ void NavigationItem::paint(Painter& painter)
         const auto roles = softGlassColors(
             *theme.palette, theme.darkMode);
 
-        if (enabled && m_pressed) {
-            paintSoftGlassMaterial(
-                painter, bounds, radius,
-                SoftGlassMaterial::Pressed, theme);
-        } else if (enabled && m_selected) {
-            paintSoftGlassMaterial(
-                painter, bounds, radius,
-                SoftGlassMaterial::NavEngaged, theme);
-        } else {
-            // Available destinations remain flush with
-            // the navigation surface.
-            if (enabled && m_hovered) {
-                painter.fillRoundedRect(
-                    bounds, radius,
-                    roles.rim.withAlpha(.12));
-            }
+        const auto material =
+            !enabled ? SoftGlassMaterial::Disabled :
+            m_pressed ? SoftGlassMaterial::Pressed :
+            m_selected ? SoftGlassMaterial::NavEngaged :
+            m_hovered ? SoftGlassMaterial::Hovered :
+            SoftGlassMaterial::Resin;
 
-            // Small availability light, rather than
-            // illuminating the entire unselected item.
-            if (enabled) {
-                painter.fillRoundedRect(
-                    {4, bounds.height / 2 - 4, 3, 8},
-                    1.5,
-                    softGlassValueLight(1., theme)
-                        .withAlpha(m_hovered ? .44 : .32));
-            }
+        // Every destination has a physical optical body.
+        // Illumination communicates its interaction state.
+        paintSoftGlassMaterial(
+            painter, bounds, radius,
+            material, theme,
+            SoftGlassProfile::Compact);
 
-            if (!enabled && m_selected) {
-                painter.strokeRoundedRect(
-                    bounds, radius, roles.navMuted);
-            }
+        // Collapsed groups containing the active
+        // destination retain their branch indicator.
+        if (enabled && m_branchActive) {
+            painter.fillRoundedRect(
+                {5., bounds.height / 2 - 5., 3., 10.},
+                1.5,
+                softGlassValueLight(1., theme));
+        }
+
+        if (!enabled && m_selected) {
+            painter.strokeRoundedRect(
+                bounds, radius, roles.navMuted);
         }
 
         if (enabled && hasVisibleFocus()) {
@@ -305,6 +320,120 @@ bool NavigationItem::keyRelease(
     return true;
 }
 
+namespace {
+
+class DisclosureItem final : public NavigationItem
+{
+public:
+    DisclosureItem(
+        NavigationGroup* group,
+        std::string text)
+        : NavigationItem(
+            std::move(text), "chevron-down")
+        , m_group(group)
+    {}
+
+protected:
+    bool keyPress(const KeyEvent& event) override
+    {
+        if (isEnabled() &&
+            event.modifiers == NoModifier) {
+
+            if (event.key == key::Left) {
+                m_group->setExpanded(false);
+                return true;
+            }
+
+            if (event.key == key::Right) {
+                m_group->setExpanded(true);
+                return true;
+            }
+        }
+
+        return NavigationItem::keyPress(event);
+    }
+
+private:
+    NavigationGroup* m_group;
+};
+
+}
+
+NavigationGroup::NavigationGroup(
+    Sidebar* sidebar, std::string text)
+    : m_sidebar(sidebar)
+    , m_header(addChild<DisclosureItem>(
+        this, std::move(text)))
+    , m_body(addChild<Column>())
+{
+    setSpacing(3);
+    setLayoutHints({.fillWidth = true});
+
+    m_body->setMargins({12, 0, 0, 0});
+    m_body->setSpacing(3);
+    m_body->setLayoutHints({.fillWidth = true});
+
+    m_header->onActivated = [this] {
+        setExpanded(!m_expanded);
+    };
+}
+
+NavigationItem* NavigationGroup::addDestination(
+    std::string text, std::string icon)
+{
+    return m_sidebar->addDestinationTo(
+        m_body, std::move(text), std::move(icon));
+}
+
+NavigationGroup* NavigationGroup::addGroup(
+    std::string text, bool expanded)
+{
+    return m_sidebar->addGroupTo(
+        m_body, std::move(text), expanded);
+}
+
+void NavigationGroup::setExpanded(bool expanded)
+{
+    if (expanded == m_expanded)
+        return;
+
+    // Restore keyboard focus to the disclosure control
+    // if a focused descendant is about to be hidden.
+    if (!expanded && window()) {
+        for (auto* view = window()->focusView();
+             view; view = view->parent()) {
+
+            if (view == m_body) {
+                m_header->setFocus(
+                    FocusReason::Keyboard);
+                break;
+            }
+        }
+    }
+
+    m_expanded = expanded;
+    m_body->setVisible(expanded);
+
+    m_header->m_icon->setIconName(
+        expanded ? "chevron-down"
+                 : "chevron-right");
+
+    m_header->setBranchActive(
+        !expanded && m_containsSelection);
+
+    requestLayout();
+    requestPaint();
+}
+
+void NavigationGroup::setContainsSelection(
+    bool selected)
+{
+    m_containsSelection = selected;
+
+    m_header->setBranchActive(
+        !m_expanded && selected);
+}
+
 Sidebar::Sidebar()
 {
     setMargins(Margins::all(12));
@@ -314,9 +443,18 @@ Sidebar::Sidebar()
 NavigationItem* Sidebar::addDestination(
     std::string text, std::string icon)
 {
+    return addDestinationTo(
+        this, std::move(text), std::move(icon));
+}
+
+NavigationItem* Sidebar::addDestinationTo(
+    Column* parent,
+    std::string text,
+    std::string icon)
+{
     const int index = int(m_items.size());
 
-    auto* item = addChild<NavigationItem>(
+    auto* item = parent->addChild<NavigationItem>(
         std::move(text), std::move(icon));
 
     m_items.push_back(item);
@@ -327,6 +465,52 @@ NavigationItem* Sidebar::addDestination(
     };
 
     return item;
+}
+
+NavigationGroup* Sidebar::addGroup(
+    std::string text, bool expanded)
+{
+    return addGroupTo(
+        this, std::move(text), expanded);
+}
+
+NavigationGroup* Sidebar::addGroupTo(
+    Column* parent,
+    std::string text,
+    bool expanded)
+{
+    auto group = std::unique_ptr<NavigationGroup>(
+        new NavigationGroup(this, std::move(text)));
+
+    auto* result = group.get();
+
+    parent->addChild(std::move(group));
+    m_groups.push_back(result);
+
+    result->setExpanded(expanded);
+
+    return result;
+}
+
+void Sidebar::refreshGroupIndicators()
+{
+    for (auto* group : m_groups) {
+        bool containsSelection = false;
+
+        if (m_current >= 0) {
+            for (View* view = m_items[m_current];
+                 view; view = view->parent()) {
+
+                if (view == group) {
+                    containsSelection = true;
+                    break;
+                }
+            }
+        }
+
+        group->setContainsSelection(
+            containsSelection);
+    }
 }
 
 void Sidebar::setCompact(bool compact)
@@ -358,8 +542,23 @@ void Sidebar::setCurrentIndex(int index)
 
     m_current = index;
 
-    if (m_current >= 0)
-        m_items[m_current]->setSelected(true);
+    if (m_current >= 0) {
+        auto* item = m_items[m_current];
+
+        item->setSelected(true);
+
+        // Programmatic selection reveals the
+        // destination's ancestor groups.
+        for (View* view = item->parent();
+             view; view = view->parent()) {
+
+            if (auto* group =
+                    dynamic_cast<NavigationGroup*>(view))
+                group->setExpanded(true);
+        }
+    }
+
+    refreshGroupIndicators();
 
     if (onCurrentChanged)
         onCurrentChanged(m_current);

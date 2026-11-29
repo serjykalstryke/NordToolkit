@@ -10,6 +10,8 @@ namespace nord::ui {
 
 class Label;
 class Icon;
+class Sidebar;
+class NavigationGroup;
 
 class NavigationItem : public View
 {
@@ -46,6 +48,9 @@ protected:
     bool keyRelease(const KeyEvent&) override;
 
 private:
+    friend class NavigationGroup;
+
+    void setBranchActive(bool active);
     void updateColors();
     void setPressed(bool pressed);
     void activate();
@@ -55,9 +60,47 @@ private:
 
     bool m_compact = false;
     bool m_selected = false;
+    bool m_branchActive = false;
     bool m_hovered = false;
     bool m_pressed = false;
     bool m_keyboardPressed = false;
+};
+
+// A collapsible branch in the sidebar hierarchy.
+class NavigationGroup : public Column
+{
+public:
+    NavigationItem* addDestination(
+        std::string text,
+        std::string icon = {});
+
+    NavigationGroup* addGroup(
+        std::string text,
+        bool expanded = true);
+
+    void setExpanded(bool expanded);
+    bool isExpanded() const { return m_expanded; }
+
+    bool containsCurrentDestination() const
+    {
+        return m_containsSelection;
+    }
+
+    NavigationItem* header() const { return m_header; }
+
+private:
+    friend class Sidebar;
+
+    NavigationGroup(Sidebar* sidebar, std::string text);
+
+    void setContainsSelection(bool selected);
+
+    Sidebar* m_sidebar;
+    NavigationItem* m_header;
+    Column* m_body;
+
+    bool m_expanded = true;
+    bool m_containsSelection = false;
 };
 
 class Sidebar : public Column
@@ -72,6 +115,10 @@ public:
         std::string text,
         std::string icon = {});
 
+    NavigationGroup* addGroup(
+        std::string text,
+        bool expanded = true);
+
     void setCurrentIndex(int index);
     int currentIndex() const { return m_current; }
 
@@ -81,6 +128,21 @@ protected:
     void paint(Painter& painter) override;
 
 private:
+    friend class NavigationGroup;
+
+    NavigationItem* addDestinationTo(
+        Column* parent,
+        std::string text,
+        std::string icon);
+
+    NavigationGroup* addGroupTo(
+        Column* parent,
+        std::string text,
+        bool expanded);
+
+    void refreshGroupIndicators();
+
+    std::vector<NavigationGroup*> m_groups;
     std::vector<NavigationItem*> m_items;
     int m_current = -1;
     bool m_compact = false;

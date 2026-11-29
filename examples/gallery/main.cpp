@@ -324,7 +324,18 @@ Gallery::Gallery(Window& window)
     collapse->setToolTip("Hide sidebar");
 
     m_header->addDestination("Controls", "folder");
-    m_header->addDestination("About toolkit", "info");
+
+    auto* toolkit =
+        m_header->addGroup("Toolkit");
+
+    toolkit->addDestination(
+        "About", "info");
+
+    auto* examples =
+        toolkit->addGroup("Examples");
+
+    examples->addDestination(
+        "Navigation", "folder");
 
     ScrollView* scroll =
         root->contentPane()->addChild<ScrollView>();
@@ -572,9 +583,30 @@ Gallery::Gallery(Window& window)
     description->setWrap(true);
     description->setLayoutHints({.fillWidth = true});
 
+    auto* navigation =
+        root->contentPane()->addChild<Column>();
+
+    navigation->setLayoutHints({
+        .fillWidth = true,
+        .fillHeight = true
+    });
+
+    navigation->setMargins(Margins::all(24));
+    navigation->setSpacing(14);
+
+    heading(navigation, "Hierarchical navigation");
+
+    auto* explanation =
+        navigation->addChild<Label>(
+            "Expand and collapse navigation groups "
+            "without interrupting the active content.");
+
+    explanation->setWrap(true);
+    explanation->setLayoutHints({.fillWidth = true});
+
     collapse->onClicked = [
         split = root.get(),
-        collapse, page, about
+        collapse, page, about, navigation
     ] {
         const bool collapsed = !split->isCollapsed();
 
@@ -597,11 +629,15 @@ Gallery::Gallery(Window& window)
 
         page->setMargins(padding);
         about->setMargins(padding);
+        navigation->setMargins(padding);
     };
 
-    m_header->onCurrentChanged = [scroll, about](int index) {
+    m_header->onCurrentChanged = [
+        scroll, about, navigation
+    ](int index) {
         scroll->setVisible(index == 0);
         about->setVisible(index == 1);
+        navigation->setVisible(index == 2);
     };
 
     m_header->setCurrentIndex(0);

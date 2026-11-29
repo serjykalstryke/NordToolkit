@@ -1061,3 +1061,118 @@ TEST(SoftGlassMaterialTest, SplitViewFixedWindowControls)
         controls->mapToWindow({0, 0}),
         position);
 }
+
+TEST(SoftGlassMaterialTest, NestedNavigationSelection)
+{
+    Sidebar sidebar;
+
+    auto* home = sidebar.addDestination("Home");
+    auto* manuscript = sidebar.addGroup("Manuscript");
+    auto* chapters = manuscript->addGroup("Chapters");
+
+    auto* chapter = chapters->addDestination(
+        "Chapter One");
+
+    int changes = 0;
+
+    sidebar.onCurrentChanged = [&](int) {
+        ++changes;
+    };
+
+    sidebar.setCurrentIndex(1);
+
+    EXPECT_TRUE(chapter->isSelected());
+    EXPECT_FALSE(home->isSelected());
+
+    EXPECT_TRUE(
+        manuscript->containsCurrentDestination());
+
+    EXPECT_TRUE(
+        chapters->containsCurrentDestination());
+
+    chapters->setExpanded(false);
+    manuscript->setExpanded(false);
+
+    EXPECT_TRUE(chapter->isSelected());
+    EXPECT_EQ(sidebar.currentIndex(), 1);
+    EXPECT_EQ(changes, 1);
+
+    manuscript->setExpanded(true);
+
+    EXPECT_FALSE(chapters->isExpanded());
+    EXPECT_TRUE(chapter->isSelected());
+
+    sidebar.setCurrentIndex(0);
+
+    EXPECT_TRUE(home->isSelected());
+    EXPECT_FALSE(chapter->isSelected());
+
+    EXPECT_FALSE(
+        manuscript->containsCurrentDestination());
+
+    EXPECT_FALSE(
+        chapters->containsCurrentDestination());
+
+    manuscript->setExpanded(false);
+
+    sidebar.setCurrentIndex(1);
+
+    EXPECT_TRUE(manuscript->isExpanded());
+    EXPECT_TRUE(chapters->isExpanded());
+    EXPECT_TRUE(chapter->isSelected());
+
+    EXPECT_EQ(changes, 3);
+}
+
+TEST(SoftGlassMaterialTest, NavigationGroupInteraction)
+{
+    Window window;
+
+    auto root = std::make_unique<Sidebar>();
+    auto* sidebar = root.get();
+
+    sidebar->addDestination("Overview");
+
+    auto* group =
+        sidebar->addGroup("Manuscript");
+
+    auto* chapter =
+        group->addDestination("Chapter One");
+
+    sidebar->setCurrentIndex(0);
+
+    window.resize({240, 500});
+    window.setContentView(std::move(root));
+    window.show();
+    window.grab();
+
+    TestInput::click(
+        window, chapter->mapToWindow({50, 18}));
+
+    EXPECT_EQ(sidebar->currentIndex(), 1);
+    EXPECT_TRUE(chapter->isSelected());
+
+    TestInput::click(
+        window,
+        group->header()->mapToWindow({50, 18}));
+
+    window.grab();
+
+    EXPECT_FALSE(group->isExpanded());
+    EXPECT_TRUE(chapter->isSelected());
+    EXPECT_EQ(sidebar->currentIndex(), 1);
+
+    TestInput::setKeyboardFocus(window, true);
+
+    group->header()->setFocus(
+        FocusReason::Keyboard);
+
+    TestInput::typeKey(window, key::Right);
+
+    EXPECT_TRUE(group->isExpanded());
+
+    TestInput::typeKey(window, key::Left);
+
+    EXPECT_FALSE(group->isExpanded());
+    EXPECT_TRUE(chapter->isSelected());
+}
