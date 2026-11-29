@@ -1200,6 +1200,113 @@ MenuItemTextStyle softGlassMenuItemText(
     };
 }
 
+void paintCutefishNavigation(
+    Painter& painter, const RectF& bounds,
+    const NavigationRenderState& state,
+    const Theme& theme)
+{
+    constexpr double radius = 9.;
+
+    if (state.enabled && state.selected) {
+        painter.fillRoundedRect(
+            bounds, radius, theme.highlight);
+    } else if (state.enabled && state.hovered) {
+        painter.fillRoundedRect(
+            bounds, radius,
+            theme.text.withAlpha(.08));
+    }
+
+    if (state.enabled && state.focused)
+        painter.strokeRoundedRect(
+            bounds, radius, theme.highlight, 2);
+}
+
+void paintSoftGlassNavigation(
+    Painter& painter, const RectF& bounds,
+    const NavigationRenderState& state,
+    const Theme& theme)
+{
+    constexpr double radius = 9.;
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    const auto material =
+        !state.enabled ? SoftGlassMaterial::Disabled :
+        state.pressed ? SoftGlassMaterial::Pressed :
+        state.selected ? SoftGlassMaterial::NavEngaged :
+        state.hovered ? SoftGlassMaterial::Hovered :
+        SoftGlassMaterial::Resin;
+
+    paintSoftGlassMaterial(
+        painter, bounds, radius,
+        material, theme,
+        SoftGlassProfile::Compact);
+
+    if (state.enabled && state.branchActive) {
+        painter.fillRoundedRect(
+            {5., bounds.height / 2 - 5., 3., 10.},
+            1.5,
+            softGlassValueLight(1., theme));
+    }
+
+    if (!state.enabled && state.selected)
+        painter.strokeRoundedRect(
+            bounds, radius, roles.navMuted);
+
+    if (state.enabled && state.focused)
+        paintSoftGlassFocus(
+            painter, bounds, radius, theme);
+}
+
+NavigationTextStyle cutefishNavigationText(
+    const NavigationRenderState& state,
+    const Theme& theme)
+{
+    const Color ink = !state.enabled
+        ? theme.disabledText
+        : state.selected
+            ? theme.highlightedText
+            : theme.text;
+
+    return {
+        ink,
+        state.selected || state.branchActive ? 600 : 400,
+        false
+    };
+}
+
+NavigationTextStyle softGlassNavigationText(
+    const NavigationRenderState& state,
+    const Theme& theme)
+{
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    Color ink;
+
+    if (!state.enabled)
+        ink = theme.darkMode
+            ? roles.navMuted.withAlpha(.75)
+            : theme.disabledText;
+    else if (state.selected || state.pressed)
+        ink = theme.reduceTransparency
+            ? (state.selected && !state.pressed
+                ? roles.navText
+                : theme.text)
+            : roles.engraved;
+    else
+        ink = theme.darkMode
+            ? roles.navText
+            : roles.engraved;
+
+    return {
+        ink,
+        state.selected || state.branchActive ? 600 : 400,
+        true
+    };
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -1221,7 +1328,9 @@ const ControlRenderers cutefishRenderers{
     cutefishPopupMaterial,
     paintCutefishMenuItem,
     paintStandardMenuSeparator,
-    cutefishMenuItemText
+    cutefishMenuItemText,
+    paintCutefishNavigation,
+    cutefishNavigationText
 };
 
 const ControlRenderers softGlassRenderers{
@@ -1245,7 +1354,9 @@ const ControlRenderers softGlassRenderers{
     softGlassPopupMaterial,
     paintSoftGlassMenuItem,
     paintStandardMenuSeparator,
-    softGlassMenuItemText
+    softGlassMenuItemText,
+    paintSoftGlassNavigation,
+    softGlassNavigationText
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -1282,7 +1393,9 @@ bool registerControlRenderers(
         !renderers.popupGlassMaterial &&
         !renderers.paintMenuItem &&
         !renderers.paintMenuSeparator &&
-        !renderers.menuItemTextStyle)
+        !renderers.menuItemTextStyle &&
+        !renderers.paintNavigation &&
+        !renderers.navigationTextStyle)
         return false;
 
     if (!std::isfinite(renderers.progressBarHeight) ||
@@ -1360,6 +1473,14 @@ bool registerControlRenderers(
     if (!renderers.menuItemTextStyle)
         renderers.menuItemTextStyle =
             fallback.menuItemTextStyle;
+
+    if (!renderers.paintNavigation)
+        renderers.paintNavigation =
+            fallback.paintNavigation;
+
+    if (!renderers.navigationTextStyle)
+        renderers.navigationTextStyle =
+            fallback.navigationTextStyle;
 
     registeredRenderers[index] = renderers;
     return true;

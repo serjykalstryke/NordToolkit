@@ -8,6 +8,7 @@
 #include "ui/softglass_palette.h"
 #include "ui/color_provider.h"
 #include "ui/control_renderer.h"
+#include "ui/sidebar.h"
 #include "ui/button.h"
 #include "ui/check_box.h"
 #include "ui/switch.h"
@@ -778,4 +779,113 @@ TEST_F(NordAppearanceTest, ExternalSegmentedRenderers)
     EXPECT_GT(segmentedCalls, 0);
     EXPECT_GT(tabCalls, 0);
     EXPECT_GT(labelCalls, 0);
+}
+
+
+TEST_F(NordAppearanceTest, ExternalNavigationRenderers)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            unregisterControlRenderers(
+                BuiltinThemeId::Arctic);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    static int paintCalls = 0;
+    static int textCalls = 0;
+
+    static bool sawSelected = false;
+    static bool sawDisabled = false;
+    static bool sawArctic = false;
+
+    paintCalls = textCalls = 0;
+    sawSelected = sawDisabled = sawArctic = false;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    ControlRenderers external{};
+
+    external.paintNavigation =
+        +[](Painter& painter, const RectF& bounds,
+            const NavigationRenderState& state,
+            const Theme& effectiveTheme) {
+
+            ++paintCalls;
+
+            sawSelected |= state.selected;
+            sawDisabled |= !state.enabled;
+
+            sawArctic |= effectiveTheme.palette ==
+                SoftGlassPalette::Arctic;
+
+            painter.fillRoundedRect(
+                bounds, 4., Color::rgb(0x7755AA));
+        };
+
+    external.navigationTextStyle =
+        +[](const NavigationRenderState& state,
+            const Theme&) -> NavigationTextStyle {
+
+            ++textCalls;
+
+            return {
+                Color::rgb(0xFFFFFF),
+                state.selected ? 600 : 400,
+                false
+            };
+        };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    ASSERT_TRUE(registerControlRenderers(
+        BuiltinThemeId::Arctic, external));
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintMenuItem,
+        original.paintMenuItem);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    Window window;
+    window.resize({320., 260.});
+
+    auto controls = std::make_unique<Column>();
+
+    controls->addChild<NavigationItem>(
+        "Selected", "folder")->setSelected(true);
+
+    controls->addChild<NavigationItem>(
+        "Disabled", "folder")->setEnabled(false);
+
+    controls->addChild<NavigationItem>(
+        "Arctic", "folder")->setPaletteOverride(
+            SoftGlassPalette::Arctic);
+
+    window.setContentView(std::move(controls));
+    window.show();
+
+    const auto image = window.grab();
+
+    EXPECT_GT(image.width(), 0);
+    EXPECT_GT(paintCalls, 0);
+    EXPECT_GT(textCalls, 0);
+
+    EXPECT_TRUE(sawSelected);
+    EXPECT_TRUE(sawDisabled);
+    EXPECT_TRUE(sawArctic);
 }

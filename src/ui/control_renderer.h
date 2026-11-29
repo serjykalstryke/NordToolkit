@@ -235,6 +235,33 @@ using MenuItemTextStyleFunction = MenuItemTextStyle (*)(
     const MenuItemRenderState&,
     const ColorProvider&);
 
+struct NavigationRenderState
+{
+    bool enabled;
+    bool selected;
+    bool hovered;
+    bool pressed;
+    bool focused;
+    bool branchActive;
+    bool compact;
+};
+
+struct NavigationTextStyle
+{
+    Color ink;
+    int weight;
+    bool recessed;
+};
+
+using NavigationPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const NavigationRenderState&,
+    const Theme&);
+
+using NavigationTextStyleFunction = NavigationTextStyle (*)(
+    const NavigationRenderState&,
+    const Theme&);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -259,6 +286,8 @@ struct ControlRenderers
     MenuItemPaintFunction paintMenuItem = nullptr;
     MenuSeparatorPaintFunction paintMenuSeparator = nullptr;
     MenuItemTextStyleFunction menuItemTextStyle = nullptr;
+    NavigationPaintFunction paintNavigation = nullptr;
+    NavigationTextStyleFunction navigationTextStyle = nullptr;
 };
 
 // Register an independent renderer collection for a theme.

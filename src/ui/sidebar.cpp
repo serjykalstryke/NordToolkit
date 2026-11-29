@@ -10,7 +10,7 @@
 #include "ui/painter.h"
 #include "ui/theme.h"
 #include "ui/window.h"
-#include "ui/softglass_material.h"
+#include "ui/control_renderer.h"
 #include "ui/softglass_palette.h"
 
 namespace nord::ui {
@@ -22,7 +22,6 @@ NavigationItem::NavigationItem(
 {
     m_label->setVerticallyCentered(true);
     m_label->setFadesWhenDisabled(false);
-    m_label->setRecessed(true);
     m_label->setElide(Label::Elide::Right);
 
     m_icon->setVisible(!m_icon->iconName().empty());
@@ -126,40 +125,28 @@ void NavigationItem::updateColors()
     const auto& base = Theme::current();
 
     const auto theme = m_paletteOverride
-        ? softGlassTheme(base, *m_paletteOverride, base.darkMode)
+        ? softGlassTheme(
+            base, *m_paletteOverride, base.darkMode)
         : base;
 
-    Color ink = !isEnabled()
-        ? theme.disabledText
-        : m_selected
-            ? theme.highlightedText
-            : theme.text;
+    const NavigationRenderState state{
+        .enabled = isEnabled(),
+        .selected = m_selected,
+        .hovered = m_hovered,
+        .pressed = m_pressed,
+        .focused = hasVisibleFocus(),
+        .branchActive = m_branchActive,
+        .compact = m_compact
+    };
 
-    if (theme.palette) {
-        const auto roles = softGlassColors(
-            *theme.palette, theme.darkMode);
+    const auto style =
+        controlRenderersFor(theme)
+            .navigationTextStyle(state, theme);
 
-        if (!isEnabled())
-            ink = theme.darkMode
-                ? roles.navMuted.withAlpha(.75)
-                : theme.disabledText;
-        else if (m_selected || m_pressed)
-            ink = theme.reduceTransparency
-                ? (m_selected && !m_pressed
-                    ? roles.navText
-                    : theme.text)
-                : roles.engraved;
-        else
-            ink = theme.darkMode
-                ? roles.navText
-                : roles.engraved;
-    }
-
-    m_label->setColor(ink);
-    m_icon->setColor(ink);
-
-    m_label->setWeight(
-        m_selected || m_branchActive ? 600 : 400);
+    m_label->setColor(style.ink);
+    m_icon->setColor(style.ink);
+    m_label->setWeight(style.weight);
+    m_label->setRecessed(style.recessed);
 }
 
 void NavigationItem::paint(Painter& painter)
@@ -167,67 +154,22 @@ void NavigationItem::paint(Painter& painter)
     const auto& base = Theme::current();
 
     const auto theme = m_paletteOverride
-        ? softGlassTheme(base, *m_paletteOverride, base.darkMode)
+        ? softGlassTheme(
+            base, *m_paletteOverride, base.darkMode)
         : base;
-    const auto bounds = localRect();
-    const bool enabled = isEnabled();
 
-    constexpr double radius = 9.;
+    const NavigationRenderState state{
+        .enabled = isEnabled(),
+        .selected = m_selected,
+        .hovered = m_hovered,
+        .pressed = m_pressed,
+        .focused = hasVisibleFocus(),
+        .branchActive = m_branchActive,
+        .compact = m_compact
+    };
 
-    if (theme.palette) {
-        const auto roles = softGlassColors(
-            *theme.palette, theme.darkMode);
-
-        const auto material =
-            !enabled ? SoftGlassMaterial::Disabled :
-            m_pressed ? SoftGlassMaterial::Pressed :
-            m_selected ? SoftGlassMaterial::NavEngaged :
-            m_hovered ? SoftGlassMaterial::Hovered :
-            SoftGlassMaterial::Resin;
-
-        // Every destination has a physical optical body.
-        // Illumination communicates its interaction state.
-        paintSoftGlassMaterial(
-            painter, bounds, radius,
-            material, theme,
-            SoftGlassProfile::Compact);
-
-        // Collapsed groups containing the active
-        // destination retain their branch indicator.
-        if (enabled && m_branchActive) {
-            painter.fillRoundedRect(
-                {5., bounds.height / 2 - 5., 3., 10.},
-                1.5,
-                softGlassValueLight(1., theme));
-        }
-
-        if (!enabled && m_selected) {
-            painter.strokeRoundedRect(
-                bounds, radius, roles.navMuted);
-        }
-
-        if (enabled && hasVisibleFocus()) {
-            paintSoftGlassFocus(
-                painter, bounds, radius, theme);
-        }
-
-        return;
-    }
-
-    // Preserve compatibility with the original themes.
-    if (enabled && m_selected) {
-        painter.fillRoundedRect(
-            bounds, radius, theme.highlight);
-    } else if (enabled && m_hovered) {
-        painter.fillRoundedRect(
-            bounds, radius,
-            theme.text.withAlpha(.08));
-    }
-
-    if (enabled && hasVisibleFocus()) {
-        painter.strokeRoundedRect(
-            bounds, radius, theme.highlight, 2);
-    }
+    controlRenderersFor(theme).paintNavigation(
+        painter, localRect(), state, theme);
 }
 
 void NavigationItem::setPressed(bool pressed)
