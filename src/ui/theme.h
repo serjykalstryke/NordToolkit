@@ -62,7 +62,17 @@ struct Theme
     static Theme light();
     static Theme dark();
 
+    // Underlying theme before application overrides.
+    static const Theme& baseTheme();
+
+    // Effective application theme.
     static const Theme& current();
+
+    static void setApplicationPaletteOverride(
+        std::optional<SoftGlassPalette> palette);
+
+    static std::optional<SoftGlassPalette>
+        applicationPaletteOverride();
     // Every window lays out and paints again.
     static void setCurrent(const Theme& theme);
     // Counts the changes, for caches of what the theme decides.
@@ -70,6 +80,9 @@ struct Theme
     // After setCurrent has reached the windows: for what takes the theme
     // outside them.
     static base::Signal<>& changed();
+
+private:
+    static void refreshEffectiveTheme();
 };
 
 namespace accent {

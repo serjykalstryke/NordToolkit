@@ -4,11 +4,16 @@
 #include "ui/theme.h"
 
 #include "ui/application.h"
+#include "ui/softglass_palette.h"
 #include "ui/text_context.h"
 
 namespace nord::ui {
 
-static Theme s_current = Theme::light();
+static Theme s_base = Theme::light();
+static Theme s_current = s_base;
+
+static std::optional<SoftGlassPalette>
+    s_applicationPalette;
 static uint64_t s_generation = 0;
 
 Theme Theme::light()
@@ -44,8 +49,42 @@ const Theme& Theme::current()
     return s_current;
 }
 
+const Theme& Theme::baseTheme()
+{
+    return s_base;
+}
+
+void Theme::setApplicationPaletteOverride(
+    std::optional<SoftGlassPalette> palette)
+{
+    if (s_applicationPalette == palette)
+        return;
+
+    s_applicationPalette = palette;
+    refreshEffectiveTheme();
+}
+
+std::optional<SoftGlassPalette>
+Theme::applicationPaletteOverride()
+{
+    return s_applicationPalette;
+}
+
 void Theme::setCurrent(const Theme& theme)
 {
+    s_base = theme;
+    refreshEffectiveTheme();
+}
+
+void Theme::refreshEffectiveTheme()
+{
+    const auto theme = s_applicationPalette
+        ? softGlassTheme(
+            s_base,
+            *s_applicationPalette,
+            s_base.darkMode)
+        : s_base;
+
     const bool fontChanged = theme.fontFamily != s_current.fontFamily;
     s_current = theme;
     if (Application* application = Application::instance(); application && fontChanged)

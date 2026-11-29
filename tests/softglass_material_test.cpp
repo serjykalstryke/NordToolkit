@@ -2019,3 +2019,63 @@ TEST(SoftGlassMaterialTest, SidebarSpaceSelectorUpdates)
     selector.setSpaces({});
     EXPECT_TRUE(selector.currentSpace().empty());
 }
+
+
+TEST(SoftGlassMaterialTest, ApplicationPaletteOverride)
+{
+    const auto original = Theme::baseTheme();
+    const auto originalOverride =
+        Theme::applicationPaletteOverride();
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+
+    auto base = softGlassTheme(
+        Theme::light(),
+        SoftGlassPalette::Boreal,
+        false);
+
+    base.reduceMotion = true;
+    base.reduceTransparency = true;
+
+    Theme::setCurrent(base);
+
+    Theme::setApplicationPaletteOverride(
+        SoftGlassPalette::Arctic);
+
+    EXPECT_EQ(Theme::current().palette,
+              SoftGlassPalette::Arctic);
+
+    EXPECT_EQ(Theme::baseTheme().palette,
+              SoftGlassPalette::Boreal);
+
+    EXPECT_TRUE(Theme::current().reduceMotion);
+    EXPECT_TRUE(Theme::current().reduceTransparency);
+    EXPECT_FALSE(Theme::current().darkMode);
+
+    // Underlying appearance changes must preserve
+    // the active application palette.
+    base = softGlassTheme(
+        base, SoftGlassPalette::Tundra, true);
+
+    Theme::setCurrent(base);
+
+    EXPECT_EQ(Theme::current().palette,
+              SoftGlassPalette::Arctic);
+
+    EXPECT_TRUE(Theme::current().darkMode);
+
+    // Removing the override restores the latest base.
+    Theme::setApplicationPaletteOverride(std::nullopt);
+
+    EXPECT_EQ(Theme::current().palette,
+              SoftGlassPalette::Tundra);
+
+    EXPECT_EQ(Theme::current().background,
+              base.background);
+
+    EXPECT_TRUE(Theme::current().darkMode);
+
+    Theme::setCurrent(original);
+    Theme::setApplicationPaletteOverride(
+        originalOverride);
+}
