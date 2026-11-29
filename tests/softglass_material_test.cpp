@@ -1294,3 +1294,93 @@ TEST(SoftGlassMaterialTest, FrostedSurfacePalettePigmentation)
     EXPECT_NE(boreal.pixel(80, 50), tundra.pixel(80, 50));
     EXPECT_NE(arctic.pixel(80, 50), tundra.pixel(80, 50));
 }
+
+#include "ui/window_perimeter.h"
+
+namespace {
+
+class PerimeterTestView : public View
+{
+public:
+    PerimeterTestView(bool active, WindowStates states)
+        : m_active(active)
+        , m_states(states)
+    {}
+
+protected:
+    void paint(Painter& painter) override
+    {
+        paintWindowPerimeter(
+            painter,
+            localRect(),
+            14.,
+            m_active,
+            m_states,
+            softGlassTheme(
+                Theme::dark(),
+                SoftGlassPalette::Boreal,
+                true));
+    }
+
+private:
+    bool m_active;
+    WindowStates m_states;
+};
+
+Image renderPerimeter(
+    bool active,
+    WindowStates states = {})
+{
+    Window window;
+
+    window.resize({160, 100});
+    window.setBackgroundColor(Color::rgb(0x202B25));
+
+    window.setContentView(
+        std::make_unique<PerimeterTestView>(
+            active, states));
+
+    window.show();
+
+    return window.grab();
+}
+
+}
+
+TEST(SoftGlassMaterialTest, WindowPerimeterActivation)
+{
+    const auto active = renderPerimeter(true);
+    const auto inactive = renderPerimeter(false);
+
+    EXPECT_EQ(
+        active.pixel(80, 50),
+        inactive.pixel(80, 50));
+
+    EXPECT_NE(
+        active.pixel(80, 2),
+        inactive.pixel(80, 2));
+
+    EXPECT_GT(
+        active.pixel(80, 2).g,
+        inactive.pixel(80, 2).g);
+}
+
+TEST(SoftGlassMaterialTest, WindowPerimeterConstrainedStates)
+{
+    for (const auto states : {
+        WindowStates{.maximized = true},
+        WindowStates{.fullScreen = true},
+        WindowStates{.tiled = true}
+    }) {
+        const auto image =
+            renderPerimeter(true, states);
+
+        EXPECT_EQ(
+            image.pixel(80, 2),
+            image.pixel(80, 50));
+
+        EXPECT_EQ(
+            image.pixel(2, 50),
+            image.pixel(80, 50));
+    }
+}

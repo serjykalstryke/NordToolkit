@@ -135,6 +135,7 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/view.h
     ui/window.h
     ui/window_controls.h
+    ui/window_perimeter.h
     ui/window_header.h
     ui/window_tab_bar.h
 )
@@ -241,6 +242,7 @@ add_library(nord-toolkit SHARED
     ui/window.cpp
     ui/window_compositing.cpp
     ui/window_controls.cpp
+    ui/window_perimeter.cpp
     ui/window_restore.cpp
     ui/window_header.cpp
     ui/window_tab_bar.cpp

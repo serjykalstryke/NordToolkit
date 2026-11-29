@@ -35,6 +35,7 @@
 #include "ui/painter.h"
 #include "ui/window.h"
 #include "ui/window_controls.h"
+#include "ui/window_perimeter.h"
 #include "ui/header_button.h"
 #include "ui/sidebar.h"
 #include "ui/split_view.h"
@@ -771,6 +772,7 @@ static int capture(const std::string& directory)
             Gallery gallery(window);
             window.setScale(scale);
             window.setContentView(gallery.takeRoot());
+            window.overlay()->addChild<WindowPerimeter>();
             // Measured in the window, at its scale.
             window.resize({width, std::ceil(gallery.contentHeight(width))});
             window.show();
@@ -829,6 +831,7 @@ int main(int argc, char** argv)
     window.addShortcut(ControlModifier, key::letter('q'), [&application] { application.quit(); });
     Gallery gallery(window);
     window.setContentView(gallery.takeRoot());
+    window.overlay()->addChild<WindowPerimeter>();
     window.show();
 
     if (quitAfter > 0) {
