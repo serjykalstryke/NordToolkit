@@ -1057,6 +1057,149 @@ GlassMaterial softGlassPopupMaterial(
     return glass;
 }
 
+void paintCutefishMenuItem(
+    Painter& painter, const RectF& bounds,
+    const MenuItemRenderState& state,
+    const ColorProvider& colors)
+{
+    if (!state.current || !state.enabled)
+        return;
+
+    const auto& theme = colors.theme();
+
+    const auto corners = theme.continuousCorners
+        ? Corners::Continuous
+        : Corners::Circular;
+
+    painter.drawRoundedRect(
+        bounds,
+        {theme.windowRadius - 5., 0, corners},
+        colors.get(ColorId::MenuHighlight));
+}
+
+void paintSoftGlassMenuItem(
+    Painter& painter, const RectF& bounds,
+    const MenuItemRenderState& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    const auto rect =
+        bounds.adjusted(1., 1., -1., -1.);
+
+    if (state.dropDown) {
+        if (state.enabled && state.checked) {
+            paintSoftGlassMaterial(
+                painter, rect, rect.height / 2,
+                SoftGlassMaterial::Engaged, theme);
+        } else {
+            const double illumination =
+                !state.enabled ? 0. :
+                state.current ? .65 : .20;
+
+            paintSoftGlassDewdrop(
+                painter, rect, rect.height / 2,
+                illumination, theme);
+        }
+
+        return;
+    }
+
+    const bool active = state.enabled &&
+        (state.current || state.submenuOpen);
+
+    const auto material =
+        !state.enabled
+            ? SoftGlassMaterial::Disabled
+        : state.checked
+            ? SoftGlassMaterial::Engaged
+        : active
+            ? SoftGlassMaterial::Hovered
+            : SoftGlassMaterial::Resin;
+
+    paintSoftGlassMaterial(
+        painter, rect, 8., material, theme,
+        SoftGlassProfile::Compact);
+
+    if (active && state.checked)
+        paintSoftGlassFocus(
+            painter, rect, 8., theme);
+}
+
+void paintStandardMenuSeparator(
+    Painter& painter, const RectF& bounds,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+    const double height = 1 / painter.scale();
+
+    painter.drawRoundedRect(
+        {
+            bounds.x + theme.largeSpacing,
+            bounds.y + (bounds.height - height) / 2,
+            bounds.width - 2 * theme.largeSpacing,
+            height
+        },
+        {0}, colors.get(ColorId::MenuSeparator));
+}
+
+MenuItemTextStyle cutefishMenuItemText(
+    const MenuItemRenderState& state,
+    const ColorProvider&)
+{
+    const bool active = state.enabled &&
+        (state.current || state.submenuOpen);
+
+    const std::optional<ColorRecipe> text =
+        !state.enabled
+            ? std::optional<ColorRecipe>(
+                ColorId::MenuDisabledText)
+        : active
+            ? std::optional<ColorRecipe>(
+                ColorId::HighlightedText)
+            : std::nullopt;
+
+    return {
+        text,
+        !state.enabled
+            ? ColorId::MenuDisabledText
+        : active
+            ? ColorId::HighlightedText
+            : ColorId::MenuShortcutText,
+        active
+            ? ColorId::HighlightedText
+        : state.enabled
+            ? ColorId::MenuArrow
+            : ColorId::MenuArrowDisabled,
+        false
+    };
+}
+
+MenuItemTextStyle softGlassMenuItemText(
+    const MenuItemRenderState& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    const Color ink =
+        !state.enabled
+            ? theme.disabledText
+        : state.checked
+            ? roles.engraved
+        : state.dropDown
+            ? theme.text
+        : theme.darkMode
+            ? roles.navText
+            : roles.engraved;
+
+    return {
+        ink, ink, ink, !state.dropDown
+    };
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -1075,7 +1218,10 @@ const ControlRenderers cutefishRenderers{
     paintCutefishSegmented,
     cutefishSegmentLabel,
     paintCutefishPopup,
-    cutefishPopupMaterial
+    cutefishPopupMaterial,
+    paintCutefishMenuItem,
+    paintStandardMenuSeparator,
+    cutefishMenuItemText
 };
 
 const ControlRenderers softGlassRenderers{
@@ -1096,7 +1242,10 @@ const ControlRenderers softGlassRenderers{
     paintSoftGlassSegmented,
     softGlassSegmentLabel,
     paintSoftGlassPopup,
-    softGlassPopupMaterial
+    softGlassPopupMaterial,
+    paintSoftGlassMenuItem,
+    paintStandardMenuSeparator,
+    softGlassMenuItemText
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -1130,7 +1279,10 @@ bool registerControlRenderers(
         !renderers.paintSegmented &&
         !renderers.segmentLabelStyle &&
         !renderers.paintPopup &&
-        !renderers.popupGlassMaterial)
+        !renderers.popupGlassMaterial &&
+        !renderers.paintMenuItem &&
+        !renderers.paintMenuSeparator &&
+        !renderers.menuItemTextStyle)
         return false;
 
     if (!std::isfinite(renderers.progressBarHeight) ||
@@ -1196,6 +1348,18 @@ bool registerControlRenderers(
     if (!renderers.popupGlassMaterial)
         renderers.popupGlassMaterial =
             fallback.popupGlassMaterial;
+
+    if (!renderers.paintMenuItem)
+        renderers.paintMenuItem =
+            fallback.paintMenuItem;
+
+    if (!renderers.paintMenuSeparator)
+        renderers.paintMenuSeparator =
+            fallback.paintMenuSeparator;
+
+    if (!renderers.menuItemTextStyle)
+        renderers.menuItemTextStyle =
+            fallback.menuItemTextStyle;
 
     registeredRenderers[index] = renderers;
     return true;

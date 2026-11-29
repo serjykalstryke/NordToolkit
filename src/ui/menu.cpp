@@ -19,11 +19,8 @@
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/popup_glass.h"
-#include "ui/frosted_surface.h"
 #include "ui/scroll_view.h"
 #include "ui/theme.h"
-#include "ui/softglass_material.h"
-#include "ui/softglass_palette.h"
 #include "ui/view.h"
 #include "ui/window.h"
 
@@ -329,80 +326,23 @@ protected:
 
     void paint(Painter& painter) override
     {
-        const Theme& theme = Theme::current();
+        const auto& colors = ColorProvider::current();
+
+        const auto& renderers =
+            controlRenderersFor(colors.theme());
+
         for (size_t i = 0; i < m_rows.size(); ++i) {
             const Row& row = m_rows[i];
+
             if (!row.label) {
-                // One device pixel, centred, kept on the pixel grid.
-                const Color line = color(ColorId::MenuSeparator);
-                const double height = 1 / painter.scale();
-                painter.drawRoundedRect({row.rect.x + theme.largeSpacing, row.rect.y + (kSeparatorHeight - height) / 2,
-                                         row.rect.width - 2 * theme.largeSpacing, height},
-                                        {0}, line);
-                continue;
-            }
-            if (theme.palette && m_menu->m_dropDown) {
-                const auto& item = m_menu->m_items[row.index];
-
-                const auto rect = row.rect.adjusted(
-                    1, 1, -1, -1);
-
-                if (item.enabled && item.checked) {
-                    paintSoftGlassMaterial(
-                        painter, rect, rect.height / 2,
-                        SoftGlassMaterial::Engaged, theme);
-                } else {
-                    const double illumination =
-                        !item.enabled ? 0. :
-                        int(i) == m_current ? .65 : .20;
-
-                    paintSoftGlassDewdrop(
-                        painter, rect, rect.height / 2,
-                        illumination, theme);
-                }
-
+                renderers.paintMenuSeparator(
+                    painter, row.rect, colors);
                 continue;
             }
 
-            if (theme.palette) {
-                const auto& item =
-                    m_menu->m_items[row.index];
-
-                const bool active = item.enabled &&
-                    (int(i) == m_current ||
-                     (m_menu->m_openSubmenu &&
-                      item.submenu.get() ==
-                          m_menu->m_openSubmenu));
-
-                const auto material =
-                    !item.enabled
-                        ? SoftGlassMaterial::Disabled
-                    : item.checked
-                        ? SoftGlassMaterial::Engaged
-                    : active
-                        ? SoftGlassMaterial::Hovered
-                        : SoftGlassMaterial::Resin;
-
-                const auto rect =
-                    row.rect.adjusted(1., 1., -1., -1.);
-
-                paintSoftGlassMaterial(
-                    painter, rect, 8.,
-                    material, theme,
-                    SoftGlassProfile::Compact);
-
-                if (active && item.checked) {
-                    paintSoftGlassFocus(
-                        painter, rect, 8., theme);
-                }
-
-                continue;
-            }
-
-            if (int(i) == m_current && m_menu->m_items[row.index].enabled) {
-                painter.drawRoundedRect(row.rect, {theme.windowRadius - kContentMargin, 0, themeCorners()},
-                                        color(ColorId::MenuHighlight));
-            }
+            renderers.paintMenuItem(
+                painter, row.rect,
+                renderState(i), colors);
         }
     }
 
@@ -695,96 +635,55 @@ private:
         requestPaint();
     }
 
+    MenuItemRenderState renderState(size_t index) const
+    {
+        const auto& item =
+            m_menu->m_items[m_rows[index].index];
+
+        return {
+            .dropDown = m_menu->m_dropDown,
+            .enabled = item.enabled,
+            .checked = item.checked,
+            .current = int(index) == m_current,
+            .submenuOpen = m_menu->m_openSubmenu &&
+                item.submenu.get() ==
+                    m_menu->m_openSubmenu
+        };
+    }
+
     void updateColors()
     {
+        const auto& colors = ColorProvider::current();
+
+        const auto& renderers =
+            controlRenderersFor(colors.theme());
+
         for (size_t i = 0; i < m_rows.size(); ++i) {
             const Row& row = m_rows[i];
+
             if (!row.label)
                 continue;
-            const bool enabled = m_menu->m_items[row.index].enabled;
-            const bool active = enabled && (int(i) == m_current
-                                            || (m_menu->m_openSubmenu
-                                                && m_menu->m_items[row.index].submenu.get() == m_menu->m_openSubmenu));
-            const auto& theme = Theme::current();
 
-            if (theme.palette && m_menu->m_dropDown) {
-                const auto roles = softGlassColors(
-                    *theme.palette, theme.darkMode);
+            const auto style =
+                renderers.menuItemTextStyle(
+                    renderState(i), colors);
 
-                const Color text = !enabled
-                    ? theme.disabledText
-                    : m_menu->m_items[row.index].checked
-                        ? roles.engraved
-                        : theme.text;
+            row.label->setColor(style.text);
+            row.label->setRecessed(style.recessed);
 
-                row.label->setColor(text);
-
-                if (row.check)
-                    row.check->setColor(text);
-                if (row.glyph)
-                    row.glyph->setColor(text);
-                if (row.shortcut)
-                    row.shortcut->setColor(text);
-                if (row.arrow)
-                    row.arrow->setColor(text);
-
-                continue;
-            }
-
-            if (theme.palette) {
-                const auto roles = softGlassColors(
-                    *theme.palette, theme.darkMode);
-
-                const bool checked =
-                    m_menu->m_items[row.index].checked;
-
-                const Color ink =
-                    !enabled ? theme.disabledText :
-                    checked ? roles.engraved :
-                    theme.darkMode ? roles.navText :
-                    roles.engraved;
-
-                row.label->setRecessed(true);
-                row.label->setColor(ink);
-
-                if (row.check)
-                    row.check->setColor(ink);
-
-                if (row.glyph)
-                    row.glyph->setColor(ink);
-
-                if (row.shortcut) {
-                    row.shortcut->setRecessed(true);
-                    row.shortcut->setColor(ink);
-                }
-
-                if (row.arrow)
-                    row.arrow->setColor(ink);
-
-                continue;
-            }
-
-            row.label->setRecessed(false);
-
-            if (row.shortcut)
-                row.shortcut->setRecessed(false);
-
-            const std::optional<ColorRecipe> text = !enabled ? std::optional<ColorRecipe>(ColorId::MenuDisabledText)
-                                                    : active ? std::optional<ColorRecipe>(ColorId::HighlightedText)
-                                                             : std::nullopt;
-            row.label->setColor(text);
             if (row.check)
-                row.check->setColor(text);
+                row.check->setColor(style.text);
+
             if (row.glyph)
-                row.glyph->setColor(text);
-            if (row.shortcut)
-                row.shortcut->setColor(!enabled ? ColorId::MenuDisabledText
-                                       : active ? ColorId::HighlightedText
-                                                : ColorId::MenuShortcutText);
+                row.glyph->setColor(style.text);
+
+            if (row.shortcut) {
+                row.shortcut->setColor(style.shortcut);
+                row.shortcut->setRecessed(style.recessed);
+            }
+
             if (row.arrow)
-                row.arrow->setColor(active    ? ColorId::HighlightedText
-                                    : enabled ? ColorId::MenuArrow
-                                              : ColorId::MenuArrowDisabled);
+                row.arrow->setColor(style.arrow);
         }
     }
 

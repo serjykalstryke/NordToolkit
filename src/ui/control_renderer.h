@@ -205,6 +205,36 @@ using PopupPaintFunction = void (*)(
 using PopupGlassFunction = GlassMaterial (*)(
     const ColorProvider&);
 
+struct MenuItemRenderState
+{
+    bool dropDown;
+    bool enabled;
+    bool checked;
+    bool current;
+    bool submenuOpen;
+};
+
+struct MenuItemTextStyle
+{
+    std::optional<ColorRecipe> text;
+    std::optional<ColorRecipe> shortcut;
+    std::optional<ColorRecipe> arrow;
+    bool recessed;
+};
+
+using MenuItemPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const MenuItemRenderState&,
+    const ColorProvider&);
+
+using MenuSeparatorPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const ColorProvider&);
+
+using MenuItemTextStyleFunction = MenuItemTextStyle (*)(
+    const MenuItemRenderState&,
+    const ColorProvider&);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -226,6 +256,9 @@ struct ControlRenderers
     SegmentLabelStyleFunction segmentLabelStyle = nullptr;
     PopupPaintFunction paintPopup = nullptr;
     PopupGlassFunction popupGlassMaterial = nullptr;
+    MenuItemPaintFunction paintMenuItem = nullptr;
+    MenuSeparatorPaintFunction paintMenuSeparator = nullptr;
+    MenuItemTextStyleFunction menuItemTextStyle = nullptr;
 };
 
 // Register an independent renderer collection for a theme.

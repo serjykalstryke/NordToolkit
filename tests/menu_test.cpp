@@ -18,6 +18,9 @@
 #include "ui/test_input.h"
 #include "ui/text_field.h"
 #include "ui/theme.h"
+#include "ui/control_renderer.h"
+#include "ui/color_provider.h"
+#include "ui/painter.h"
 #include "ui/softglass_palette.h"
 #include "ui/window.h"
 
@@ -650,4 +653,117 @@ TEST(MenuTest, SoftGlassKeyboardNavigation)
         (std::vector<std::string>{"Quit"}));
 
     EXPECT_FALSE(f.menu.isOpen());
+}
+
+
+TEST(MenuTest, ExternalMenuItemRenderers)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    static int itemCalls = 0;
+    static int separatorCalls = 0;
+    static int textCalls = 0;
+
+    static bool sawDisabled = false;
+    static bool sawChecked = false;
+    static bool sawDropDown = false;
+
+    itemCalls = separatorCalls = textCalls = 0;
+    sawDisabled = sawChecked = sawDropDown = false;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    ControlRenderers external{};
+
+    external.paintMenuItem =
+        +[](Painter& painter, const RectF& bounds,
+            const MenuItemRenderState& state,
+            const ColorProvider&) {
+
+            ++itemCalls;
+
+            sawDisabled |= !state.enabled;
+            sawChecked |= state.checked;
+            sawDropDown |= state.dropDown;
+
+            painter.fillRoundedRect(
+                bounds, 4., Color::rgb(0x7755AA));
+        };
+
+    external.paintMenuSeparator =
+        +[](Painter&, const RectF&,
+            const ColorProvider&) {
+            ++separatorCalls;
+        };
+
+    external.menuItemTextStyle =
+        +[](const MenuItemRenderState& state,
+            const ColorProvider&) -> MenuItemTextStyle {
+
+            ++textCalls;
+
+            const Color ink = state.enabled
+                ? Color::rgb(0xFFFFFF)
+                : Color::rgb(0xBBBBBB);
+
+            return {ink, ink, ink, false};
+        };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintPopup,
+        original.paintPopup);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    for (bool dropDown : {false, true}) {
+        Fixture f;
+
+        f.menu.setDropDown(dropDown);
+        f.menu.setItemChecked(0, true);
+
+        f.menu.popup(&f.window, {20, 20});
+
+        ASSERT_TRUE(f.menu.isOpen());
+
+        auto* popup = f.menu.window();
+        popup->grab();
+
+        if (!dropDown) {
+            TestInput::setKeyboardFocus(*popup, true);
+            TestInput::typeKey(*popup, key::Down);
+            TestInput::typeKey(*popup, key::Down);
+            TestInput::typeKey(*popup, key::Return);
+
+            EXPECT_EQ(
+                f.chosen,
+                (std::vector<std::string>{"Quit"}));
+        }
+    }
+
+    EXPECT_GT(itemCalls, 0);
+    EXPECT_GT(separatorCalls, 0);
+    EXPECT_GT(textCalls, 0);
+
+    EXPECT_TRUE(sawDisabled);
+    EXPECT_TRUE(sawChecked);
+    EXPECT_TRUE(sawDropDown);
 }
