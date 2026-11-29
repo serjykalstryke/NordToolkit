@@ -707,3 +707,114 @@ TEST(SoftGlassMaterialTest, DewdropPreservesTextSurface)
         }
     }
 }
+
+#include "ui/scroll_bar.h"
+
+TEST(SoftGlassMaterialTest, DewdropScrollbarIllumination)
+{
+    struct RestoreTheme {
+        Theme original = Theme::current();
+        ~RestoreTheme() { Theme::setCurrent(original); }
+    } restore;
+
+    for (auto palette : {
+        SoftGlassPalette::Boreal,
+        SoftGlassPalette::Arctic,
+        SoftGlassPalette::Tundra
+    }) {
+        const auto theme =
+            softGlassTheme(Theme::light(), palette, true);
+
+        Theme::setCurrent(theme);
+
+        for (bool vertical : {false, true}) {
+            Window window;
+            window.setScale(1);
+            window.resize({200, 200});
+            window.setBackgroundColor(theme.background);
+
+            auto root = std::make_unique<View>();
+
+            auto* bar = root->addChild<ScrollBar>(
+                vertical
+                    ? ScrollBar::Orientation::Vertical
+                    : ScrollBar::Orientation::Horizontal);
+
+            bar->setGeometry(vertical
+                ? RectF{20, 20, 14, 140}
+                : RectF{20, 20, 140, 14});
+
+            bar->setPadding(0, 0);
+            bar->setRange(50, 100, 0);
+
+            double position = 0;
+
+            bar->onPositionRequested = [&](double value) {
+                position = value;
+                bar->setRange(50, 100, value);
+            };
+
+            window.setContentView(std::move(root));
+            window.show();
+            window.grab();
+
+            TestInput::movePointer(window, {190, 190});
+
+            const auto brightness = [&](int along) {
+                const auto image = window.grab();
+
+                double total = 0;
+
+                for (int cross = 1; cross < 13; ++cross) {
+                    const auto c = vertical
+                        ? image.pixel(20 + cross, along)
+                        : image.pixel(along, 20 + cross);
+
+                    total += .2126 * c.r +
+                             .7152 * c.g +
+                             .0722 * c.b;
+                }
+
+                return total / 12.;
+            };
+
+            const double resting = brightness(55);
+
+            // Position must not influence illumination.
+            bar->setRange(50, 100, 50);
+
+            EXPECT_NEAR(
+                resting, brightness(125), 2.);
+
+            bar->setRange(50, 100, 0);
+
+            const PointF grab = vertical
+                ? PointF{27, 55}
+                : PointF{55, 27};
+
+            TestInput::movePointer(window, grab);
+
+            const double hovered = brightness(55);
+
+            TestInput::press(window, grab);
+
+            const double dragging = brightness(55);
+
+            EXPECT_GT(hovered, resting);
+            EXPECT_GT(dragging, hovered);
+
+            const PointF destination = vertical
+                ? PointF{27, 125}
+                : PointF{125, 27};
+
+            TestInput::movePointer(window, destination);
+            TestInput::release(window, destination);
+
+            EXPECT_NEAR(position, 50., .01);
+
+            bar->setEnabled(false);
+
+            EXPECT_LT(brightness(125), resting);
+        }
+    }
+}

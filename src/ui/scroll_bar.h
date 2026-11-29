@@ -25,6 +25,7 @@ public:
 
     // Across the bar, padding included.
     static constexpr double thickness = 8;
+    static double preferredThickness();
     // The handle's gap to the bar's sides and, unless padded, its track ends.
     static constexpr double inset = 1;
 
@@ -51,6 +52,7 @@ public:
 
 protected:
     void paint(Painter& painter) override;
+    void enabledChanged() override { requestPaint(); }
     void pointerEnter() override;
     void pointerLeave() override;
     void pointerPress(const PointerEvent& event) override;

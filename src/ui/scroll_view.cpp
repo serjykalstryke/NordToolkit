@@ -204,6 +204,8 @@ void ScrollView::updateBars()
 void ScrollView::layout()
 {
     const RectF bounds = localRect();
+    const double barWidth =
+        ScrollBar::preferredThickness();
     if (m_content) {
         const LayoutHints& hints = m_content->layoutHints();
         const SizeF preferred = m_content->preferredSize();
@@ -218,14 +220,14 @@ void ScrollView::layout()
         m_contentSize = {};
     }
 
-    m_verticalBar->setGeometry({bounds.width - ScrollBar::thickness, 0, ScrollBar::thickness,
+    m_verticalBar->setGeometry({bounds.width - barWidth, 0, barWidth,
                                 bounds.height});
-    m_horizontalBar->setGeometry({0, bounds.height - ScrollBar::thickness, bounds.width,
-                                  ScrollBar::thickness});
+    m_horizontalBar->setGeometry({0, bounds.height - barWidth, bounds.width,
+                                  barWidth});
     m_verticalBar->setVisible(m_vertical && m_verticalPolicy != BarPolicy::AlwaysOff);
 
     // Where a handle's rounded end keeps the inset to a rounded corner.
-    const double corner = std::max(ScrollBar::inset, m_cornerRadius - ScrollBar::thickness / 2 + ScrollBar::inset);
+    const double corner = std::max(ScrollBar::inset, m_cornerRadius - barWidth / 2 + ScrollBar::inset);
     m_verticalBar->setPadding(std::max(m_verticalBarTop, corner), std::max(m_verticalBarBottom, corner));
     m_horizontalBar->setPadding(corner, corner);
     m_horizontalBar->setVisible(m_horizontal);

@@ -12,6 +12,8 @@
 #include "ui/application.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
+#include "ui/softglass_palette.h"
 
 namespace nord::ui {
 
@@ -27,6 +29,11 @@ ScrollBar::ScrollBar(Orientation orientation)
 {
 }
 
+double ScrollBar::preferredThickness()
+{
+    return Theme::current().palette ? 14. : thickness;
+}
+
 ScrollBar::~ScrollBar()
 {
     if (m_hideTimer)
@@ -40,7 +47,7 @@ void ScrollBar::setRange(double viewport, double content, double position)
     m_viewport = viewport;
     m_content = content;
     m_position = position;
-    if (m_opacity > 0)
+    if (Theme::current().palette || m_opacity > 0)
         requestPaint();
     updateShown();
 }
@@ -60,7 +67,11 @@ void ScrollBar::setAlwaysShown(bool shown)
 
 void ScrollBar::setMoving(bool moving)
 {
+    if (m_moving == moving)
+        return;
+
     m_moving = moving;
+    requestPaint();
     updateShown();
 }
 
@@ -101,9 +112,117 @@ void ScrollBar::setDarkMode(std::optional<bool> dark)
 
 void ScrollBar::paint(Painter& painter)
 {
-    if (m_opacity <= 0 || !isNeeded())
+    if (!isNeeded())
         return;
+
     const Theme& theme = Theme::current();
+
+    if (theme.palette) {
+        const auto appearance = softGlassTheme(
+            theme, *theme.palette,
+            m_darkMode.value_or(theme.darkMode));
+
+        const auto roles = softGlassColors(
+            *appearance.palette, appearance.darkMode);
+
+        const bool vertical =
+            m_orientation == Orientation::Vertical;
+
+        const auto bounds = localRect();
+
+        const double cross =
+            vertical ? bounds.width : bounds.height;
+
+        const double thumbWidth = cross - 2 * inset;
+        const double channelWidth = std::min(6., thumbWidth);
+
+        if (thumbWidth < 2. || trackLength() < 2.)
+            return;
+
+        const double channelOffset =
+            (cross - channelWidth) / 2;
+
+        const RectF channel = vertical
+            ? RectF{
+                channelOffset, m_startPadding,
+                channelWidth, trackLength()
+              }
+            : RectF{
+                m_startPadding, channelOffset,
+                trackLength(), channelWidth
+              };
+
+        // Recessed channel behind the travelling droplet.
+        if (appearance.reduceTransparency) {
+            painter.fillRoundedRect(
+                channel, channelWidth / 2, roles.well);
+        } else {
+            painter.fillRoundedRect(
+                channel, channelWidth / 2,
+                LinearGradient{
+                    channel.topLeft(),
+                    vertical
+                        ? PointF{channel.right(), channel.y}
+                        : PointF{channel.x, channel.bottom()},
+                    {
+                        {0., roles.shadow.withAlpha(.85)},
+                        {.55, roles.well.withAlpha(.75)},
+                        {1., roles.rim.withAlpha(.35)}
+                    }
+                });
+        }
+
+        painter.strokeRoundedRect(
+            channel, channelWidth / 2,
+            roles.border.withAlpha(.75));
+
+        const RectF thumb = vertical
+            ? RectF{
+                inset, handleStart(),
+                thumbWidth, handleLength()
+              }
+            : RectF{
+                handleStart(), inset,
+                handleLength(), thumbWidth
+              };
+
+        const double illumination =
+            !isEnabled() ? 0. :
+            m_dragging ? 1. :
+            m_hovered || m_moving ? .44 : .32;
+
+        // Use the same curved optics in both orientations.
+        painter.save();
+
+        if (vertical) {
+            const PointF center{
+                thumb.x + thumb.width / 2,
+                thumb.y + thumb.height / 2
+            };
+
+            painter.rotate(90., center);
+
+            paintSoftGlassDewdrop(
+                painter,
+                {
+                    center.x - thumb.height / 2,
+                    center.y - thumb.width / 2,
+                    thumb.height, thumb.width
+                },
+                thumbWidth / 2,
+                illumination, appearance);
+        } else {
+            paintSoftGlassDewdrop(
+                painter, thumb, thumbWidth / 2,
+                illumination, appearance);
+        }
+
+        painter.restore();
+        return;
+    }
+
+    if (m_opacity <= 0)
+        return;
     const ColorProvider& colors = ColorProvider::forMode(m_darkMode.value_or(theme.darkMode));
     const Color thumb = colors.get(m_dragging ? ColorId::ScrollBarThumbDragging : ColorId::ScrollBarThumb);
     const Color color = thumb.withAlpha(thumb.a / 255.0 * m_opacity);
@@ -119,12 +238,14 @@ void ScrollBar::paint(Painter& painter)
 void ScrollBar::pointerEnter()
 {
     m_hovered = true;
+    requestPaint();
     updateShown();
 }
 
 void ScrollBar::pointerLeave()
 {
     m_hovered = false;
+    requestPaint();
     updateShown();
 }
 
