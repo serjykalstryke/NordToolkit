@@ -12,6 +12,8 @@
 
 #include "ui/keys.h"
 #include "ui/painter.h"
+#include "ui/softglass_material.h"
+#include "ui/softglass_palette.h"
 #include "ui/smooth_rectangle.h"
 #include "ui/window.h"
 
@@ -131,7 +133,15 @@ RectF Slider::handleRect() const
 {
     const RectF bounds = localRect();
     const double travel = std::max(0.0, bounds.width - kHandle);
-    return {travel * visualPosition(), (bounds.height - kHandle) / 2, kHandle, kHandle};
+    const double height = Theme::current().palette
+        ? std::min(30., bounds.height)
+        : kHandle;
+
+    return {
+        travel * visualPosition(),
+        (bounds.height - height) / 2,
+        kHandle, height
+    };
 }
 
 void Slider::paint(Painter& painter)
@@ -139,6 +149,72 @@ void Slider::paint(Painter& painter)
     const RectF bounds = localRect();
     const RectF handle = handleRect();
     const double centreY = bounds.height / 2;
+
+    const auto& theme = Theme::current();
+
+    if (theme.palette) {
+        const auto roles = softGlassColors(
+            *theme.palette, theme.darkMode);
+
+        const double value = visualPosition();
+        const double trackHeight = 10.;
+        const double travel =
+            std::max(0., bounds.width - kHandle);
+
+        const RectF track{
+            kHandle / 2 - trackHeight / 2,
+            centreY - trackHeight / 2,
+            travel + trackHeight,
+            trackHeight
+        };
+
+        paintSoftGlassValueTrack(
+            painter, track, value, value,
+            isEnabled(), theme);
+
+        if (m_stepped && m_step > 0 && m_to != m_from) {
+            const int intervals = int(std::ceil(
+                std::abs(m_to - m_from) / m_step));
+
+            if (intervals > 0 &&
+                intervals <= int(travel / 6)) {
+
+                for (int i = 0; i <= intervals; ++i) {
+                    const double x =
+                        kHandle / 2 +
+                        travel * double(i) / intervals;
+
+                    painter.drawRoundedRect(
+                        {x - .5, centreY + 12, 1, 3},
+                        {.5}, roles.secondary);
+                }
+            }
+        }
+
+        // Availability at zero, maximum light at full value.
+        paintSoftGlassValueHandle(
+            painter, handle, 7,
+            .15 + .85 * value,
+            isEnabled(), theme);
+
+        // Recessed grip marks.
+        const double cx = handle.x + handle.width / 2;
+
+        for (double offset : {-3., 0., 3.}) {
+            painter.drawLine(
+                {cx + offset, centreY - 5},
+                {cx + offset, centreY + 5},
+                roles.engraved.withAlpha(.75),
+                1);
+        }
+
+        if (hasVisibleFocus())
+            paintSoftGlassFocus(
+                painter, handle, 7, theme);
+
+        return;
+    }
+
     // The track runs between the handle's centres at both ends, its round
     // caps reaching a little past them.
     const double start = kHandle / 2 - kTrack / 2;

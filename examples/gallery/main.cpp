@@ -22,6 +22,7 @@
 #include "ui/scroll_view.h"
 #include "ui/segmented_control.h"
 #include "ui/slider.h"
+#include "ui/rotary_knob.h"
 #include "ui/switch.h"
 #include "ui/text_area.h"
 #include "ui/text_field.h"
@@ -264,7 +265,36 @@ Gallery::Gallery(Window& window)
     ProgressBar* progress = page->addChild<ProgressBar>();
     progress->setValue(0.65);
     progress->setLayoutHints({.fillWidth = true});
-    slider->onMoved = [progress](double value) { progress->setValue(value); };
+    heading(page, "Rotary controls");
+
+    Row* dials = row(page);
+
+    auto* knob = dials->addChild<RotaryKnob>();
+    knob->setValue(slider->value());
+
+    auto* minimum = dials->addChild<RotaryKnob>();
+    minimum->setValue(0.);
+
+    auto* maximum = dials->addChild<RotaryKnob>();
+    maximum->setValue(1.);
+
+    auto* unavailableKnob =
+        dials->addChild<RotaryKnob>();
+
+    unavailableKnob->setValue(.65);
+    unavailableKnob->setEnabled(false);
+
+    progress->setValue(slider->value());
+
+    slider->onMoved = [progress, knob](double value) {
+        progress->setValue(value);
+        knob->setValue(value);
+    };
+
+    knob->onMoved = [progress, slider](double value) {
+        progress->setValue(value);
+        slider->setValue(value);
+    };
     Row* busy = row(page);
     busy->addChild<BusyIndicator>();
     busy->addChild<Label>("Working");
@@ -275,6 +305,15 @@ Gallery::Gallery(Window& window)
     choices->addChild<ComboBox>(std::vector<std::string>{"Automatic", "Light", "Dark"});
     TabBar* tabs = page->addChild<TabBar>(std::vector<std::string>{"General", "Display", "Sound"});
     tabs->setLayoutHints({.fillWidth = true});
+
+    auto* disabledSegments =
+        page->addChild<SegmentedControl>(
+            std::vector<std::string>{
+                "Day", "Week", "Month"
+            });
+
+    disabledSegments->setCurrentIndex(1);
+    disabledSegments->setEnabled(false);
 
     heading(page, "Text");
     TextField* field = page->addChild<TextField>();

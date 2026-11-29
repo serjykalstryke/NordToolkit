@@ -26,6 +26,39 @@ void paintSoftGlassMaterial(
     SoftGlassMaterial material,
     const Theme& theme = Theme::current());
 
+enum class SoftGlassProfile {
+    Automatic,
+    Compact
+};
+
+void paintSoftGlassMaterial(
+    Painter& painter,
+    RectF rect,
+    double radius,
+    SoftGlassMaterial material,
+    const Theme& theme,
+    SoftGlassProfile profile);
+
+// Continuous-value illumination.
+Color softGlassValueLight(double value, const Theme& theme);
+
+void paintSoftGlassValueTrack(
+    Painter& painter,
+    RectF rect,
+    double fraction,
+    double intensity,
+    bool enabled,
+    const Theme& theme,
+    double start = 0.);
+
+void paintSoftGlassValueHandle(
+    Painter& painter,
+    RectF rect,
+    double radius,
+    double illumination,
+    bool enabled,
+    const Theme& theme);
+
 void paintSoftGlassFocus(
     Painter& painter,
     RectF rect,

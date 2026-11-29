@@ -113,6 +113,7 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/search_field.h
     ui/segmented_control.h
     ui/slider.h
+    ui/rotary_knob.h
     ui/status_item.h
     ui/styled_label.h
     ui/subsurface.h
@@ -211,6 +212,7 @@ add_library(nord-toolkit SHARED
     ui/search_field.cpp
     ui/segmented_control.cpp
     ui/slider.cpp
+    ui/rotary_knob.cpp
     ui/status_item.cpp
     ui/styled_label.cpp
     ui/subsurface.cpp

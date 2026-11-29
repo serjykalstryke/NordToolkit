@@ -14,6 +14,8 @@
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
+#include "ui/softglass_palette.h"
 
 namespace nord::ui {
 
@@ -36,6 +38,8 @@ public:
         m_label->setFadesWhenDisabled(false);
         m_label->setTextAlignment(Label::TextAlignment::Center);
         m_label->setVerticallyCentered(true);
+        m_label->setRecessed(true);
+        setTracksHover(true);
     }
 
     Label* label() const { return m_label; }
@@ -61,8 +65,19 @@ protected:
         return true;
     }
 
+    void hoverChanged() override
+    {
+        m_control->requestPaint();
+    }
+
+    void focusIn(FocusReason) override
+    {
+        m_control->requestPaint();
+    }
+
     void focusOut() override
     {
+        m_control->requestPaint();
         if (m_control->m_pressed == index())
             m_control->setPressed(-1);
     }
@@ -112,6 +127,7 @@ void SegmentedControl::setCurrentIndex(int index)
     if (index < 0 || index >= int(m_segments.size()) || index == m_current)
         return;
     m_current = index;
+    updateColors();
     requestPaint();
 }
 
@@ -178,12 +194,64 @@ void SegmentedControl::layout()
 {
     for (size_t i = 0; i < m_segments.size(); ++i)
         m_segments[i]->setGeometry(itemRect(i));
+
+    if (Theme::current().palette)
+        updateColors();
 }
 
 void SegmentedControl::paint(Painter& painter)
 {
     const Theme& theme = Theme::current();
     const RectF bounds = localRect();
+
+    if (theme.palette) {
+        const double radius = theme.mediumRadius;
+
+        paintSoftGlassMaterial(
+            painter, bounds, radius,
+            SoftGlassMaterial::Toolbar, theme);
+
+        if (m_trackColor)
+            painter.fillRoundedRect(
+                bounds, radius, m_trackColor->resolve());
+
+        for (size_t i = 0; i < m_segments.size(); ++i) {
+            const auto rect = itemRect(i).adjusted(
+                2, 2, -2, -2);
+
+            const bool selected = int(i) == m_current;
+
+            auto material = SoftGlassMaterial::Resin;
+
+            if (!isEnabled())
+                material = SoftGlassMaterial::Disabled;
+            else if (int(i) == m_pressed)
+                material = SoftGlassMaterial::Pressed;
+            else if (selected)
+                material = SoftGlassMaterial::Engaged;
+            else if (m_segments[i]->isHovered())
+                material = SoftGlassMaterial::Hovered;
+
+            paintSoftGlassMaterial(
+                painter, rect, radius, material, theme,
+                SoftGlassProfile::Compact);
+
+            // Retain the selected-state indication
+            // without illuminating disabled resin.
+            if (!isEnabled() && selected)
+                painter.strokeRoundedRect(
+                    rect, radius,
+                    theme.disabledText.withAlpha(.65));
+
+            if (isEnabled() &&
+                m_segments[i]->hasVisibleFocus())
+                paintSoftGlassFocus(
+                    painter, rect, radius, theme);
+        }
+
+        return;
+    }
+
     const Color plate = color(ColorId::SegmentedControlPlate);
     const double tabRadius = theme.smallRadius + 2;
     if (m_style == Style::Segmented) {
@@ -216,6 +284,7 @@ void SegmentedControl::paint(Painter& painter)
 void SegmentedControl::enabledChanged()
 {
     updateColors();
+    requestPaint();
 }
 
 void SegmentedControl::updateColors()
@@ -223,6 +292,23 @@ void SegmentedControl::updateColors()
     for (size_t i = 0; i < m_segments.size(); ++i) {
         // The disabled text colour, half the text colour while pressed.
         Label* label = m_segments[i]->label();
+        const auto& theme = Theme::current();
+
+        if (theme.palette) {
+            const auto roles = softGlassColors(
+                *theme.palette, theme.darkMode);
+
+            if (!isEnabled())
+                label->setColor(theme.disabledText);
+            else if (int(i) == m_pressed ||
+                     int(i) == m_current)
+                label->setColor(roles.engraved);
+            else
+                label->setColor(std::nullopt);
+
+            continue;
+        }
+
         if (!isEnabled())
             label->setColor(ColorId::DisabledText);
         else if (int(i) == m_pressed && m_pressShown)
@@ -237,6 +323,7 @@ void SegmentedControl::setPressed(int index)
     if (index == m_pressed)
         return;
     m_pressed = index;
+    requestPaint();
     // A quick click shows no pressed label; a held press does.
     m_pressShown = false;
     if (m_pressTimer) {
@@ -258,6 +345,7 @@ void SegmentedControl::pick(int index)
     if (index < 0 || index >= int(m_segments.size()) || index == m_current)
         return;
     m_current = index;
+    updateColors();
     requestPaint();
     if (onCurrentChanged)
         onCurrentChanged(index);

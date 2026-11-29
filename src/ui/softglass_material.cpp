@@ -298,6 +298,16 @@ void paintSoftGlassMaterial(
     Painter& p, RectF rect, double radius,
     SoftGlassMaterial kind, const Theme& theme)
 {
+    paintSoftGlassMaterial(
+        p, rect, radius, kind, theme,
+        SoftGlassProfile::Automatic);
+}
+
+void paintSoftGlassMaterial(
+    Painter& p, RectF rect, double radius,
+    SoftGlassMaterial kind, const Theme& theme,
+    SoftGlassProfile profile)
+{
     if (rect.width < 2 || rect.height < 2)
         return;
 
@@ -408,7 +418,9 @@ void paintSoftGlassMaterial(
     const int deviceRadius =
         std::max(1, p.toDevice(radius - seam));
 
-    const bool compact = rect.height <= 24.;
+    const bool compact =
+        profile == SoftGlassProfile::Compact ||
+        rect.height <= 24.;
 
     const CacheKey key{
         palette, theme.darkMode,
@@ -452,6 +464,156 @@ void paintSoftGlassMaterial(
     p.restore();
 
     p.drawImage(it->second, body);
+}
+
+Color softGlassValueLight(
+    double value, const Theme& theme)
+{
+    value = std::clamp(value, 0., 1.);
+
+    const auto palette =
+        theme.palette.value_or(SoftGlassPalette::Boreal);
+
+    return emissionLight(palette).withAlpha(
+        value > 0. ? .12 + .88 * value : 0.);
+}
+
+void paintSoftGlassValueTrack(
+    Painter& p, RectF rect,
+    double fraction, double intensity,
+    bool enabled, const Theme& theme,
+    double start)
+{
+    if (rect.width <= 0 || rect.height <= 0)
+        return;
+
+    start = std::clamp(start, 0., 1.);
+    fraction = std::clamp(fraction, 0., 1. - start);
+    intensity = std::clamp(intensity, 0., 1.);
+
+    const auto palette =
+        theme.palette.value_or(SoftGlassPalette::Boreal);
+
+    const auto roles =
+        softGlassColors(palette, theme.darkMode);
+
+    const double radius = rect.height / 2;
+
+    const auto upper =
+        mix(roles.well, roles.shadow, .55);
+
+    const auto lower =
+        mix(roles.well, roles.rim, .18);
+
+    // Molded receiving well.
+    p.fillRoundedRect(rect, radius,
+        LinearGradient::vertical(rect, upper, lower));
+
+    p.strokeRoundedRect(
+        rect, radius, roles.border);
+
+    if (fraction <= 0.)
+        return;
+
+    const double inset =
+        std::min(1.5, rect.height * .18);
+
+    const auto inner = rect.adjusted(
+        inset, inset, -inset, -inset);
+
+    if (inner.width <= 0 || inner.height <= 0)
+        return;
+
+    const RectF fill{
+        inner.x + inner.width * start,
+        inner.y,
+        inner.width * fraction,
+        inner.height
+    };
+
+    const double fillRadius =
+        std::min(fill.width, fill.height) / 2;
+
+    // Disabled controls preserve the indicated value
+    // without emitting any internal light.
+    if (!enabled) {
+        p.fillRoundedRect(
+            fill, fillRadius, roles.border);
+        return;
+    }
+
+    const auto light =
+        softGlassValueLight(intensity, theme);
+
+    if (theme.reduceTransparency) {
+        p.fillRoundedRect(fill, fillRadius,
+            mix(roles.well, emissionLight(palette),
+                intensity > 0. ? .12 + .88 * intensity : 0.));
+        return;
+    }
+
+    p.save();
+    p.clipRoundedRect(rect, radius);
+
+    // Diffused light within the recessed housing.
+    p.fillRoundedRect(fill, fillRadius,
+        light.withAlpha(.30 * intensity));
+
+    const double coreInset = fill.height * .12;
+
+    const auto core = fill.adjusted(
+        0, coreInset, 0, -coreInset);
+
+    p.fillRoundedRect(
+        core, std::min(core.width, core.height) / 2,
+        light);
+
+    p.restore();
+}
+
+void paintSoftGlassValueHandle(
+    Painter& p, RectF rect, double radius,
+    double illumination, bool enabled,
+    const Theme& theme)
+{
+    // The physical resin remains present without power.
+    paintSoftGlassMaterial(
+        p, rect, radius,
+        SoftGlassMaterial::Disabled, theme);
+
+    if (!enabled || illumination <= 0.)
+        return;
+
+    illumination = std::clamp(illumination, 0., 1.);
+
+    const auto palette =
+        theme.palette.value_or(SoftGlassPalette::Boreal);
+
+    const auto light = emissionLight(palette);
+
+    const auto face = rect.adjusted(3, 3, -3, -3);
+
+    if (face.width <= 0 || face.height <= 0)
+        return;
+
+    const double faceRadius =
+        std::max(0., radius - 3);
+
+    const auto roles =
+        softGlassColors(palette, theme.darkMode);
+
+    if (theme.reduceTransparency) {
+        p.fillRoundedRect(face, faceRadius,
+            mix(roles.surface, light, illumination));
+        return;
+    }
+
+    p.fillRoundedRect(
+        face, faceRadius,
+        LinearGradient::vertical(
+            face,
+            light.withAlpha(illumination * .45),
+            light.withAlpha(illumination)));
 }
 
 void paintSoftGlassFocus(

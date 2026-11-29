@@ -424,3 +424,206 @@ TEST(SoftGlassMaterialTest, NativeSwitchIlluminatesOnPress)
 {
     verifySoftGlassToggle<Switch>({70, 40});
 }
+
+#include "ui/segmented_control.h"
+
+namespace {
+
+void verifySoftGlassSegments(SegmentedControl::Style style)
+{
+    struct RestoreTheme {
+        Theme original = Theme::current();
+        ~RestoreTheme() { Theme::setCurrent(original); }
+    } restore;
+
+    for (auto palette : {
+        SoftGlassPalette::Boreal,
+        SoftGlassPalette::Arctic,
+        SoftGlassPalette::Tundra
+    }) {
+        const auto theme =
+            softGlassTheme(Theme::light(), palette, true);
+
+        Theme::setCurrent(theme);
+
+        Window window;
+        window.setScale(1);
+        window.resize({220, 100});
+        window.setBackgroundColor(theme.background);
+
+        auto root = std::make_unique<View>();
+
+        auto* control = root->addChild<SegmentedControl>(
+            std::vector<std::string>{"", ""}, style);
+
+        control->setGeometry({20, 20, 180, 40});
+
+        int changes = 0;
+
+        control->onCurrentChanged = [&](int) {
+            ++changes;
+        };
+
+        window.setContentView(std::move(root));
+        window.show();
+        window.grab();
+
+        const auto brightness = [](Color c) {
+            return .2126 * c.r +
+                   .7152 * c.g +
+                   .0722 * c.b;
+        };
+
+        const PointF second{155, 40};
+
+        TestInput::movePointer(window, second);
+
+        const auto hovered = window.grab();
+
+        TestInput::press(window, second);
+
+        const auto pressed = window.grab();
+
+        EXPECT_GT(
+            brightness(pressed.pixel(155, 40)),
+            brightness(hovered.pixel(155, 40)));
+
+        EXPECT_EQ(control->currentIndex(), 0);
+        EXPECT_EQ(changes, 0);
+
+        TestInput::release(window, second);
+        TestInput::movePointer(window, {210, 90});
+
+        EXPECT_EQ(control->currentIndex(), 1);
+        EXPECT_EQ(changes, 1);
+
+        const auto selected = window.grab();
+
+        EXPECT_GT(
+            brightness(selected.pixel(155, 40)),
+            brightness(selected.pixel(65, 40)));
+
+        control->setEnabled(false);
+
+        const auto disabled = window.grab();
+
+        EXPECT_LT(
+            brightness(disabled.pixel(155, 40)),
+            brightness(selected.pixel(155, 40)));
+
+        // Available, unselected segments must remain
+        // brighter than their unpowered counterparts.
+        EXPECT_GT(
+            brightness(selected.pixel(65, 40)),
+            brightness(disabled.pixel(65, 40)));
+
+        TestInput::click(window, {65, 40});
+
+        EXPECT_EQ(control->currentIndex(), 1);
+        EXPECT_EQ(changes, 1);
+    }
+}
+
+}
+
+TEST(SoftGlassMaterialTest, SegmentedControlIllumination)
+{
+    verifySoftGlassSegments(
+        SegmentedControl::Style::Segmented);
+}
+
+TEST(SoftGlassMaterialTest, TabBarIllumination)
+{
+    verifySoftGlassSegments(
+        SegmentedControl::Style::Tabs);
+}
+
+#include "ui/slider.h"
+#include "ui/progress_bar.h"
+#include "ui/rotary_knob.h"
+
+namespace {
+
+template<typename Control>
+void verifyContinuousIllumination(
+    RectF geometry, PointF sample)
+{
+    struct RestoreTheme {
+        Theme original = Theme::current();
+        ~RestoreTheme() { Theme::setCurrent(original); }
+    } restore;
+
+    for (auto palette : {
+        SoftGlassPalette::Boreal,
+        SoftGlassPalette::Arctic,
+        SoftGlassPalette::Tundra
+    }) {
+        const auto theme =
+            softGlassTheme(Theme::light(), palette, true);
+
+        Theme::setCurrent(theme);
+
+        Window window;
+        window.setScale(1);
+        window.resize({240, 140});
+        window.setBackgroundColor(theme.background);
+
+        auto root = std::make_unique<View>();
+        auto* control = root->addChild<Control>();
+        control->setGeometry(geometry);
+
+        window.setContentView(std::move(root));
+        window.show();
+
+        const auto brightness = [&]() {
+            const auto image = window.grab();
+
+            const auto c = image.pixel(
+                int(sample.x), int(sample.y));
+
+            return .2126 * c.r +
+                   .7152 * c.g +
+                   .0722 * c.b;
+        };
+
+        control->setValue(0.);
+        const auto zero = brightness();
+
+        control->setValue(.25);
+        const auto quarter = brightness();
+
+        control->setValue(.50);
+        const auto half = brightness();
+
+        control->setValue(1.);
+        const auto full = brightness();
+
+        EXPECT_LT(zero, quarter);
+        EXPECT_LT(quarter, half);
+        EXPECT_LT(half, full);
+
+        control->setEnabled(false);
+
+        EXPECT_LT(brightness(), full);
+    }
+}
+
+}
+
+TEST(SoftGlassMaterialTest, SliderProportionalIllumination)
+{
+    verifyContinuousIllumination<Slider>(
+        {20, 20, 160, 40}, {40, 40});
+}
+
+TEST(SoftGlassMaterialTest, ProgressProportionalIllumination)
+{
+    verifyContinuousIllumination<ProgressBar>(
+        {20, 20, 160, 16}, {40, 28});
+}
+
+TEST(SoftGlassMaterialTest, RotaryProportionalIllumination)
+{
+    verifyContinuousIllumination<RotaryKnob>(
+        {20, 20, 80, 80}, {25, 60});
+}

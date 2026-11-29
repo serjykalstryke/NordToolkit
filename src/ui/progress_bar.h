@@ -26,7 +26,7 @@ public:
     double value() const { return m_value; }
     void setIndeterminate(bool indeterminate);
 
-    SizeF sizeHint() const override { return {200, 6}; }
+    SizeF sizeHint() const override;
 
 protected:
     void paint(Painter& painter) override;
