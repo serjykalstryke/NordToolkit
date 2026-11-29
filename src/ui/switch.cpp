@@ -9,20 +9,11 @@
 
 #include "ui/animation.h"
 #include "ui/painter.h"
-#include "ui/softglass_material.h"
-#include "ui/softglass_palette.h"
+#include "ui/control_renderer.h"
 
 namespace nord::ui {
 
 static constexpr SizeF kIndicator = {38, 20};
-static constexpr double kHandle = 16;
-static constexpr double kHandleMargin = 2;
-
-static Color mix(Color from, Color to, double t)
-{
-    const auto channel = [t](uint8_t a, uint8_t b) { return uint8_t(a + (b - a) * t + 0.5); };
-    return {channel(from.r, to.r), channel(from.g, to.g), channel(from.b, to.b), channel(from.a, to.a)};
-}
 
 Switch::Switch(std::string text)
     : ToggleControl(std::move(text), kIndicator, 8, Kind::Switch)
@@ -63,66 +54,21 @@ void Switch::checkedChanged(bool animated)
 
 void Switch::paintIndicator(Painter& painter, const RectF& rect)
 {
-    const auto& theme = Theme::current();
+    const auto& colors = ColorProvider::current();
 
-    if (theme.palette) {
-        const auto roles = softGlassColors(
-            *theme.palette, theme.darkMode);
+    const ToggleRenderState state{
+        .enabled = isEnabled(),
+        .hovered = isHovered(),
+        .pressed = isPressed(),
+        .focused = hasVisibleFocus(),
+        .checked = isChecked()
+    };
 
-        paintSoftGlassMaterial(
-            painter, rect, rect.height / 2,
-            softGlassMaterial(), theme);
+    const auto& renderers =
+        controlRenderersFor(colors.theme());
 
-        const double travel =
-            rect.width - kHandle - 2 * kHandleMargin;
-
-        const RectF handle{
-            rect.x + kHandleMargin + travel * m_handle,
-            rect.y + (rect.height - kHandle) / 2,
-            kHandle, kHandle
-        };
-
-        // A contrasting molded actuator remains visible
-        // against both illuminated and unlit tracks.
-        const auto upper = isEnabled()
-            ? roles.rim
-            : mix(roles.rim, roles.surface, .35);
-
-        const auto lower =
-            mix(upper, roles.shadow, .45);
-
-        if (!theme.reduceTransparency)
-            painter.drawShadow(
-                handle, kHandle / 2, .8,
-                roles.shadow.withAlpha(.55), {0, .5});
-
-        painter.fillRoundedRect(
-            handle, kHandle / 2,
-            LinearGradient::vertical(
-                handle, upper, lower));
-
-        painter.strokeRoundedRect(
-            handle, kHandle / 2, roles.border);
-
-        if (hasVisibleFocus())
-            paintSoftGlassFocus(
-                painter, rect, rect.height / 2, theme);
-
-        return;
-    }
-
-
-    painter.save();
-    if (!isEnabled())
-        painter.multiplyOpacity(0.5);
-    // Plain antialiased rectangles, not snapped.
-    painter.drawSmoothRectangle(rect, rect.height / 2,
-                                mix(color(ColorId::SwitchTrack), color(ColorId::SwitchTrackOn), m_color));
-    const double travel = rect.width - kHandle - 2 * kHandleMargin;
-    const RectF handle = {rect.x + kHandleMargin + travel * m_handle,
-                          rect.y + (rect.height - kHandle) / 2, kHandle, kHandle};
-    painter.drawSmoothRectangle(handle, kHandle / 2, color(ColorId::SwitchHandle));
-    painter.restore();
+    renderers.paintSwitch(
+        painter, rect, state, m_handle, m_color, colors);
 }
 
 } // namespace nord::ui

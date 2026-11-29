@@ -11,34 +11,13 @@
 #include "ui/painter.h"
 #include "ui/cell_layout.h"
 #include "ui/theme.h"
-#include "ui/softglass_material.h"
-#include "ui/softglass_palette.h"
+#include "ui/control_renderer.h"
 
 namespace nord::ui {
 
 static constexpr SizeF kIndicator = {20, 20};
 static constexpr double kPadding = 4;
-static constexpr double kRadius = 6;
 static constexpr double kCheckSize = 14;
-// The focus ring, three pixels outside the indicator.
-static constexpr double kRingInset = 3;
-
-// The indicator plate: the accent colour when on, the second background
-// with a faint border when off; a focus ring and, for check boxes, an inner
-// light edge, both concentric through RoundedRectangle's inset.
-static void paintPlate(Painter& painter, const RectF& rect, double radius, bool on, bool focused, bool innerEdge)
-{
-    if (focused) {
-        painter.drawRoundedRect(rect.adjusted(-kRingInset, -kRingInset, kRingInset, kRingInset), {radius, -kRingInset},
-                                Color{0, 0, 0, 0}, 2, color(ColorId::ToggleFocusRing));
-    }
-    painter.drawRoundedRect(rect, {radius}, color(on ? ColorId::ToggleBackgroundChecked : ColorId::ToggleBackground),
-                            1, color(on ? ColorId::ToggleBorderChecked : ColorId::ToggleBorder));
-    if (innerEdge) {
-        painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), {radius, 1}, Color{0, 0, 0, 0}, 1,
-                                color(on ? ColorId::CheckBoxInnerEdgeChecked : ColorId::CheckBoxInnerEdge));
-    }
-}
 
 CheckBox::CheckBox(std::string text)
     : ToggleControl(std::move(text), kIndicator, kPadding)
@@ -53,18 +32,13 @@ void CheckBox::layout()
     ToggleControl::layout();
     m_check->setGeometry(indicatorRect());
 
-    const auto& theme = Theme::current();
+    const auto& colors = ColorProvider::current();
 
-    if (theme.palette) {
-        const auto roles = softGlassColors(
-            *theme.palette, theme.darkMode);
+    const auto style =
+        controlRenderersFor(colors.theme()).checkMarkStyle(
+            isEnabled(), colors);
 
-        m_check->setColor(isEnabled()
-            ? roles.engraved : theme.disabledText);
-    } else {
-        m_check->setColor(ColorId::ToggleMark);
-    }
-
+    m_check->setColor(style.color);
 }
 
 void CheckBox::checkedChanged(bool)
@@ -74,29 +48,25 @@ void CheckBox::checkedChanged(bool)
 
 void CheckBox::paintIndicator(Painter& painter, const RectF& rect)
 {
-    const auto& theme = Theme::current();
+    const auto& colors = ColorProvider::current();
 
-    if (theme.palette) {
-        paintSoftGlassMaterial(
-            painter, rect, kRadius,
-            softGlassMaterial(), theme);
+    const ToggleRenderState state{
+        .enabled = isEnabled(),
+        .hovered = isHovered(),
+        .pressed = isPressed(),
+        .focused = hasVisibleFocus(),
+        .checked = isChecked()
+    };
 
-        if (hasVisibleFocus())
-            paintSoftGlassFocus(
-                painter, rect.adjusted(-2, -2, 2, 2),
-                kRadius + 2, theme);
+    const auto& renderers =
+        controlRenderersFor(colors.theme());
 
-        m_check->setOpacity(1);
-        return;
-    }
+    renderers.paintCheckBox(
+        painter, rect, state, colors);
 
-
-    painter.save();
-    if (!isEnabled())
-        painter.multiplyOpacity(0.45);
-    paintPlate(painter, rect, kRadius, isChecked(), hasVisibleFocus(), true);
-    painter.restore();
-    m_check->setOpacity(isEnabled() ? 1 : 0.45);
+    m_check->setOpacity(
+        renderers.checkMarkStyle(
+            state.enabled, colors).opacity);
 }
 
 ButtonGroup::~ButtonGroup()
@@ -189,52 +159,21 @@ void RadioButton::checkedChanged(bool animated)
 
 void RadioButton::paintIndicator(Painter& painter, const RectF& rect)
 {
-    const auto& theme = Theme::current();
+    const auto& colors = ColorProvider::current();
 
-    if (theme.palette) {
-        const auto roles = softGlassColors(
-            *theme.palette, theme.darkMode);
+    const ToggleRenderState state{
+        .enabled = isEnabled(),
+        .hovered = isHovered(),
+        .pressed = isPressed(),
+        .focused = hasVisibleFocus(),
+        .checked = isChecked()
+    };
 
-        paintSoftGlassMaterial(
-            painter, rect, rect.width / 2,
-            softGlassMaterial(), theme);
+    const auto& renderers =
+        controlRenderersFor(colors.theme());
 
-        if (hasVisibleFocus())
-            paintSoftGlassFocus(
-                painter, rect.adjusted(-2, -2, 2, 2),
-                rect.width / 2 + 2, theme);
-
-        if (isChecked()) {
-            const double dot = 8;
-
-            const RectF mark{
-                rect.x + (rect.width - dot) / 2,
-                rect.y + (rect.height - dot) / 2,
-                dot, dot
-            };
-
-            painter.fillEllipse(mark,
-                isEnabled()
-                    ? roles.engraved
-                    : theme.disabledText);
-        }
-
-        return;
-    }
-
-
-    painter.save();
-    if (!isEnabled())
-        painter.multiplyOpacity(0.45);
-    paintPlate(painter, rect, rect.width / 2, isChecked(), hasVisibleFocus(), false);
-    if (isChecked()) {
-        // A plain rectangle, centred in the plate.
-        const double dot = 8;
-        painter.drawSmoothRectangle({rect.x + rounding::centeredStart(rect.width, dot),
-                                    rect.y + rounding::centeredStart(rect.height, dot), dot, dot},
-                                   dot / 2, color(ColorId::ToggleMark));
-    }
-    painter.restore();
+    renderers.paintRadioButton(
+        painter, rect, state, colors);
 }
 
 } // namespace nord::ui

@@ -9,6 +9,9 @@
 #include "ui/color_provider.h"
 #include "ui/control_renderer.h"
 #include "ui/button.h"
+#include "ui/check_box.h"
+#include "ui/switch.h"
+#include "ui/layout.h"
 #include "ui/painter.h"
 #include "ui/window.h"
 #include "ui/image.h"
@@ -399,4 +402,87 @@ TEST_F(NordAppearanceTest, ButtonInvokesExternalRenderer)
 
     EXPECT_GT(image.width(), 0);
     EXPECT_GT(calls, 0);
+}
+
+
+TEST_F(NordAppearanceTest, PartialToggleRendererRegistration)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    static int checkCalls = 0;
+    static int radioCalls = 0;
+    static int switchCalls = 0;
+
+    checkCalls = radioCalls = switchCalls = 0;
+
+    ControlRenderers external{};
+
+    external.paintCheckBox =
+        +[](Painter&, const RectF&,
+            const ToggleRenderState&,
+            const ColorProvider&) {
+            ++checkCalls;
+        };
+
+    external.paintRadioButton =
+        +[](Painter&, const RectF&,
+            const ToggleRenderState&,
+            const ColorProvider&) {
+            ++radioCalls;
+        };
+
+    external.paintSwitch =
+        +[](Painter&, const RectF&,
+            const ToggleRenderState&,
+            double, double,
+            const ColorProvider&) {
+            ++switchCalls;
+        };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    const auto& resolved = controlRenderersFor(theme);
+
+    EXPECT_EQ(resolved.paintButton, original.paintButton);
+    EXPECT_EQ(resolved.checkMarkStyle, original.checkMarkStyle);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    Window window;
+    window.resize({300., 220.});
+
+    auto controls = std::make_unique<Column>();
+
+    controls->addChild<CheckBox>("Check")->setChecked(true);
+    controls->addChild<RadioButton>("Radio")->setChecked(true);
+    controls->addChild<Switch>("Switch")->setChecked(true);
+
+    window.setContentView(std::move(controls));
+    window.show();
+
+    const auto image = window.grab();
+
+    EXPECT_GT(image.width(), 0);
+    EXPECT_GT(checkCalls, 0);
+    EXPECT_GT(radioCalls, 0);
+    EXPECT_GT(switchCalls, 0);
 }
