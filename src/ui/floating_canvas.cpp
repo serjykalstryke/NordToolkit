@@ -1,4 +1,5 @@
 #include "ui/floating_canvas.h"
+#include "ui/control_renderer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -66,7 +67,14 @@ bool FloatingPanel::paintBackdrop(Painter& painter)
     auto* owner = window();
     auto* canvas = dynamic_cast<FloatingCanvas*>(parent());
 
-    if (!theme.palette ||
+    const auto style =
+        controlRenderersFor(theme)
+            .floatingPanelBackdropStyle.value_or(
+                FloatingPanelBackdropStyle{
+                    false, 24., 8.
+                });
+
+    if (!style.enabled ||
         theme.reduceTransparency ||
         !owner || !canvas) {
         stopWatching();
@@ -88,8 +96,8 @@ bool FloatingPanel::paintBackdrop(Painter& painter)
     if (bounds.width < 2. || bounds.height < 2.)
         return false;
 
-    constexpr double padding = 24.;
-    constexpr double sigma = 8.;
+    const double padding = style.padding;
+    const double sigma = style.blurSigma;
 
     const double scale = painter.scale();
 
@@ -508,15 +516,9 @@ void FloatingPanel::paint(Painter& painter)
 {
     const auto& theme = Theme::current();
 
-    if (theme.palette && !theme.reduceTransparency) {
-        painter.drawOuterShadow(
-            localRect(),
-            12.,
-            Corners::Circular,
-            6.,
-            Color::rgb(0x000000).withAlpha(.38),
-            {0., 4.});
-    }
+    controlRenderersFor(theme)
+        .paintFloatingPanelShadow(
+            painter, localRect(), theme);
 
     paintSurface(painter, paintBackdrop(painter));
 }

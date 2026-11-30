@@ -22,6 +22,7 @@ struct State;
 }
 class Path;
 struct GlassMaterial;
+struct WindowStates;
 enum class FrostedRole;
 struct PaperStyle;
 class ColorProvider;
@@ -414,6 +415,20 @@ using TextAreaSelectionPaintFunction = void (*)(
     SkCanvas&, const SkRect&, double,
     Color, double, const ColorProvider&);
 
+struct FloatingPanelBackdropStyle
+{
+    bool enabled;
+    double padding;
+    double blurSigma;
+};
+
+using FloatingPanelShadowPaintFunction = void (*)(
+    Painter&, const RectF&, const Theme&);
+
+using WindowPerimeterPaintFunction = void (*)(
+    Painter&, RectF, double, bool,
+    const WindowStates&, const Theme&);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -460,6 +475,9 @@ struct ControlRenderers
     TextAreaPaintFunction paintTextArea = nullptr;
     TextAreaSelectionStyleFunction textAreaSelectionStyle = nullptr;
     TextAreaSelectionPaintFunction paintTextAreaSelection = nullptr;
+    FloatingPanelShadowPaintFunction paintFloatingPanelShadow = nullptr;
+    std::optional<FloatingPanelBackdropStyle> floatingPanelBackdropStyle;
+    WindowPerimeterPaintFunction paintWindowPerimeter = nullptr;
 };
 
 // Register an independent renderer collection for a theme.

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/control_renderer.h"
+#include "ui/window.h"
 #include "ui/paper_surface.h"
 #include "include/core/SkImage.h"
 #include "ui/icon_loader.h"
@@ -2023,6 +2024,117 @@ void paintSoftGlassTextAreaSelection(
         colors.theme(), radius);
 }
 
+void paintCutefishFloatingPanelShadow(
+    Painter&, const RectF&, const Theme&)
+{
+    // Classic floating panels have no optical shadow.
+}
+
+void paintSoftGlassFloatingPanelShadow(
+    Painter& painter, const RectF& bounds,
+    const Theme& theme)
+{
+    if (theme.reduceTransparency)
+        return;
+
+    painter.drawOuterShadow(
+        bounds,
+        12.,
+        Corners::Circular,
+        6.,
+        Color::rgb(0x000000).withAlpha(.38),
+        {0., 4.});
+}
+
+void paintCutefishWindowPerimeter(
+    Painter&, RectF, double, bool,
+    const WindowStates&, const Theme&)
+{
+    // Classic windows have no additional optical edge.
+}
+
+void paintSoftGlassWindowPerimeter(
+    Painter& painter,
+    RectF bounds,
+    double radius,
+    bool active,
+    const WindowStates& states,
+    const Theme& theme)
+{
+    if (!theme.palette ||
+        states.maximized ||
+        states.fullScreen ||
+        states.tiled)
+        return;
+
+    if (bounds.width < 8. ||
+        bounds.height < 8.)
+        return;
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    radius = std::clamp(
+        radius, 0.,
+        std::min(bounds.width, bounds.height) / 2.);
+
+    // The perimeter is an optical edge inside
+    // the window, not an additional frame.
+    const auto outer =
+        bounds.adjusted(1., 1., -1., -1.);
+
+    const auto inner =
+        bounds.adjusted(3., 3., -3., -3.);
+
+    const double outerRadius =
+        std::max(0., radius - 1.);
+
+    const double innerRadius =
+        std::max(0., radius - 3.);
+
+    Path edge;
+
+    edge.setFillRule(Path::FillRule::EvenOdd);
+
+    edge.addRoundedRect(
+        outer, outerRadius, outerRadius);
+
+    edge.addRoundedRect(
+        inner, innerRadius, innerRadius);
+
+    if (theme.reduceTransparency) {
+        painter.fillPath(
+            edge,
+            active ? roles.border : roles.well);
+
+        return;
+    }
+
+    // Ambient light reflects off the upper glass
+    // shoulder and falls into shadow at the base.
+    const double strength = active ? 1. : .40;
+
+    painter.fillPath(
+        edge,
+        LinearGradient{
+            outer.topLeft(),
+            {outer.right(), outer.bottom()},
+            {
+                {0., roles.rim.withAlpha(.68 * strength)},
+                {.20, roles.rim.withAlpha(.42 * strength)},
+                {.52, roles.rim.withAlpha(.15 * strength)},
+                {.82, roles.shadow.withAlpha(.24 * strength)},
+                {1., roles.shadow.withAlpha(.50 * strength)}
+            }
+        });
+
+    // Fine inner reflection suggests thickness.
+    painter.strokeRoundedRect(
+        inner,
+        innerRadius,
+        roles.rim.withAlpha(.11 * strength));
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -2066,7 +2178,10 @@ const ControlRenderers cutefishRenderers{
     ScrollViewStyle{0., 0., false},
     paintCutefishTextArea,
     cutefishTextAreaSelectionStyle,
-    paintCutefishTextAreaSelection
+    paintCutefishTextAreaSelection,
+    paintCutefishFloatingPanelShadow,
+    FloatingPanelBackdropStyle{false, 24., 8.},
+    paintCutefishWindowPerimeter
 };
 
 const ControlRenderers softGlassRenderers{
@@ -2112,7 +2227,10 @@ const ControlRenderers softGlassRenderers{
     ScrollViewStyle{8., 6., true},
     paintSoftGlassTextArea,
     softGlassTextAreaSelectionStyle,
-    paintSoftGlassTextAreaSelection
+    paintSoftGlassTextAreaSelection,
+    paintSoftGlassFloatingPanelShadow,
+    FloatingPanelBackdropStyle{true, 24., 8.},
+    paintSoftGlassWindowPerimeter
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -2171,8 +2289,22 @@ bool registerControlRenderers(
         !renderers.scrollViewStyle.has_value() &&
         !renderers.paintTextArea &&
         !renderers.textAreaSelectionStyle &&
-        !renderers.paintTextAreaSelection)
+        !renderers.paintTextAreaSelection &&
+        !renderers.paintFloatingPanelShadow &&
+        !renderers.floatingPanelBackdropStyle.has_value() &&
+        !renderers.paintWindowPerimeter)
         return false;
+
+    if (renderers.floatingPanelBackdropStyle) {
+        const auto& style =
+            *renderers.floatingPanelBackdropStyle;
+
+        if (!std::isfinite(style.padding) ||
+            !std::isfinite(style.blurSigma) ||
+            style.padding < 0. ||
+            style.blurSigma < 0.)
+            return false;
+    }
 
     if (renderers.scrollViewStyle) {
         const auto& style = *renderers.scrollViewStyle;
@@ -2353,6 +2485,18 @@ bool registerControlRenderers(
     if (!renderers.paintTextAreaSelection)
         renderers.paintTextAreaSelection =
             fallback.paintTextAreaSelection;
+
+    if (!renderers.paintFloatingPanelShadow)
+        renderers.paintFloatingPanelShadow =
+            fallback.paintFloatingPanelShadow;
+
+    if (!renderers.floatingPanelBackdropStyle.has_value())
+        renderers.floatingPanelBackdropStyle =
+            fallback.floatingPanelBackdropStyle;
+
+    if (!renderers.paintWindowPerimeter)
+        renderers.paintWindowPerimeter =
+            fallback.paintWindowPerimeter;
 
     registeredRenderers[index] = renderers;
     return true;

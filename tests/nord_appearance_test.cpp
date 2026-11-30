@@ -8,6 +8,8 @@
 #include "ui/softglass_palette.h"
 #include "ui/color_provider.h"
 #include "ui/control_renderer.h"
+#include "ui/window_perimeter.h"
+#include "ui/floating_canvas.h"
 #include "ui/text_area.h"
 #include "ui/test_input.h"
 #include "ui/scroll_view.h"
@@ -1649,4 +1651,148 @@ TEST_F(NordAppearanceTest, ExternalTextAreaRenderers)
     EXPECT_GT(frameCalls, 0);
     EXPECT_GT(styleCalls, 0);
     EXPECT_GE(selectionCalls, 2);
+}
+
+
+TEST_F(NordAppearanceTest, ExternalFloatingPanelAndPerimeterRenderers)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    static int shadowCalls = 0;
+    static int perimeterCalls = 0;
+
+    shadowCalls = perimeterCalls = 0;
+
+    auto theme = makeBuiltinTheme(id, false);
+    theme.reduceTransparency = false;
+
+    const auto original = controlRenderersFor(theme);
+
+    ControlRenderers invalid{};
+
+    invalid.floatingPanelBackdropStyle =
+        FloatingPanelBackdropStyle{
+            true, 24., -1.
+        };
+
+    EXPECT_FALSE(
+        registerControlRenderers(id, invalid));
+
+    ControlRenderers external{};
+
+    external.paintFloatingPanelShadow =
+        +[](Painter& painter, const RectF& bounds,
+            const Theme&) {
+
+            ++shadowCalls;
+
+            painter.fillRoundedRect(
+                bounds, 4.,
+                Color::rgb(0x7755AA));
+        };
+
+    external.floatingPanelBackdropStyle =
+        FloatingPanelBackdropStyle{
+            false, 16., 4.
+        };
+
+    external.paintWindowPerimeter =
+        +[](Painter& painter, RectF bounds,
+            double radius, bool,
+            const WindowStates& states,
+            const Theme&) {
+
+            ++perimeterCalls;
+
+            EXPECT_DOUBLE_EQ(radius, 14.);
+
+            if (!states.maximized &&
+                !states.fullScreen &&
+                !states.tiled) {
+
+                painter.strokeRoundedRect(
+                    bounds, radius,
+                    Color::rgb(0x7755AA));
+            }
+        };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    const auto& resolved = controlRenderersFor(theme);
+
+    EXPECT_EQ(
+        resolved.paintTextArea,
+        original.paintTextArea);
+
+    EXPECT_EQ(
+        resolved.paintFrostedSurface,
+        original.paintFrostedSurface);
+
+    ASSERT_TRUE(
+        resolved.floatingPanelBackdropStyle.has_value());
+
+    EXPECT_FALSE(
+        resolved.floatingPanelBackdropStyle->enabled);
+
+    EXPECT_DOUBLE_EQ(
+        resolved.floatingPanelBackdropStyle->padding,
+        16.);
+
+    EXPECT_DOUBLE_EQ(
+        resolved.floatingPanelBackdropStyle->blurSigma,
+        4.);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    {
+        Window window;
+        window.resize({640., 420.});
+
+        auto canvas =
+            std::make_unique<FloatingCanvas>();
+
+        auto* panel = canvas->addPanel(
+            FloatingAnchor::TopRight);
+
+        panel->addChild<Label>("Floating panel");
+
+        window.setContentView(std::move(canvas));
+        window.show();
+
+        const auto image = window.grab();
+
+        EXPECT_GT(image.width(), 0);
+        EXPECT_GT(shadowCalls, 0);
+    }
+
+    {
+        Window window;
+        window.resize({320., 240.});
+
+        window.setContentView(
+            std::make_unique<WindowPerimeter>());
+
+        window.show();
+
+        const auto image = window.grab();
+
+        EXPECT_GT(image.width(), 0);
+        EXPECT_GT(perimeterCalls, 0);
+    }
 }
