@@ -99,10 +99,10 @@ public:
         return SkSurfaceProps(0, subpixel ? m_pixelGeometry : kUnknown_SkPixelGeometry, 0, 1);
     }
 
-    SkFont::Edging edging() const { return m_edging; }
-    SkFontHinting hinting() const { return m_hinting; }
+    SkFont::Edging edging() const;
+    SkFontHinting hinting() const;
     // What fontconfig asks for, which glyphs take at whole scales.
-    SkFontHinting fontconfigHinting() const { return m_fontconfigHinting; }
+    SkFontHinting fontconfigHinting() const;
     bool subpixelPositioning() const { return m_subpixelPositioning; }
     SkPixelGeometry pixelGeometry() const { return m_pixelGeometry; }
     // Whether subpixel text over translucent targets blends per channel (true)

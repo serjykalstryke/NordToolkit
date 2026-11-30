@@ -2326,3 +2326,129 @@ TEST_F(NordAppearanceTest, ReportsUnwritableConfiguration)
 
     EXPECT_FALSE(saveNordAppearanceMode(true, invalid));
 }
+
+
+TEST_F(NordAppearanceTest, NativeTypographyPersistence)
+{
+    ASSERT_TRUE(saveNordAppearanceFontFamily(
+        "Liberation Sans", config()));
+
+    ASSERT_TRUE(saveNordAppearanceFixedFontFamily(
+        "Liberation Mono", config()));
+
+    ASSERT_TRUE(saveNordAppearanceFontPointSize(
+        12.5, config()));
+
+    const auto theme = loadNordAppearance(config());
+
+    EXPECT_EQ(theme.fontFamily, "Liberation Sans");
+    EXPECT_EQ(theme.fixedFontFamily, "Liberation Mono");
+    EXPECT_DOUBLE_EQ(theme.fontPointSize, 12.5);
+}
+
+TEST_F(NordAppearanceTest, RestoresThemeDefaultTypeface)
+{
+    ASSERT_TRUE(saveNordAppearanceFontFamily(
+        "Liberation Sans", config()));
+
+    ASSERT_TRUE(saveNordAppearanceFontFamily(
+        "", config()));
+
+    EXPECT_EQ(loadNordAppearance(config()).fontFamily,
+              "Lora");
+
+    ASSERT_TRUE(saveNordAppearanceTheme(
+        BuiltinThemeId::Cutefish, config()));
+
+    EXPECT_TRUE(
+        loadNordAppearance(config()).fontFamily.empty());
+}
+
+TEST_F(NordAppearanceTest, RestoresDefaultFixedTypeface)
+{
+    ASSERT_TRUE(saveNordAppearanceFixedFontFamily(
+        "Liberation Mono", config()));
+
+    ASSERT_TRUE(saveNordAppearanceFixedFontFamily(
+        "", config()));
+
+    EXPECT_TRUE(
+        loadNordAppearance(config()).fixedFontFamily.empty());
+}
+
+TEST_F(NordAppearanceTest, RejectsInvalidNativeFontSizes)
+{
+    ASSERT_TRUE(saveNordAppearanceFontPointSize(
+        12., config()));
+
+    EXPECT_FALSE(saveNordAppearanceFontPointSize(
+        6., config()));
+
+    EXPECT_FALSE(saveNordAppearanceFontPointSize(
+        41., config()));
+
+    EXPECT_DOUBLE_EQ(
+        loadNordAppearance(config()).fontPointSize, 12.);
+}
+
+TEST_F(NordAppearanceTest, TypographyPreservesTheme)
+{
+    ASSERT_TRUE(saveNordAppearanceTheme(
+        BuiltinThemeId::Arctic, config()));
+
+    ASSERT_TRUE(saveNordAppearanceMode(true, config()));
+
+    ASSERT_TRUE(saveNordAppearanceFontFamily(
+        "Liberation Sans", config()));
+
+    const auto theme = loadNordAppearance(config());
+
+    EXPECT_EQ(theme.palette, SoftGlassPalette::Arctic);
+    EXPECT_TRUE(theme.darkMode);
+    EXPECT_EQ(theme.fontFamily, "Liberation Sans");
+}
+
+
+TEST_F(NordAppearanceTest, FontRenderingDefaultsAreInherited)
+{
+    const auto theme = loadNordAppearance(config());
+
+    EXPECT_FALSE(theme.fontAntialias.has_value());
+    EXPECT_FALSE(theme.fontHinting.has_value());
+}
+
+TEST_F(NordAppearanceTest, PersistsFontRenderingPreferences)
+{
+    ASSERT_TRUE(saveNordAppearanceAntialias(
+        false, config()));
+
+    ASSERT_TRUE(saveNordAppearanceHinting(
+        FontHinting::Full, config()));
+
+    const auto theme = loadNordAppearance(config());
+
+    ASSERT_TRUE(theme.fontAntialias.has_value());
+    EXPECT_FALSE(*theme.fontAntialias);
+
+    EXPECT_EQ(theme.fontHinting, FontHinting::Full);
+}
+
+TEST_F(NordAppearanceTest, RestoresFontRenderingDefaults)
+{
+    ASSERT_TRUE(saveNordAppearanceAntialias(
+        false, config()));
+
+    ASSERT_TRUE(saveNordAppearanceHinting(
+        FontHinting::Full, config()));
+
+    ASSERT_TRUE(saveNordAppearanceAntialias(
+        std::nullopt, config()));
+
+    ASSERT_TRUE(saveNordAppearanceHinting(
+        std::nullopt, config()));
+
+    const auto theme = loadNordAppearance(config());
+
+    EXPECT_FALSE(theme.fontAntialias.has_value());
+    EXPECT_FALSE(theme.fontHinting.has_value());
+}

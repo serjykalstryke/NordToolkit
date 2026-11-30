@@ -37,6 +37,13 @@ struct BuiltinThemeDefinition
     std::optional<SoftGlassPalette> palette;
 };
 
+enum class FontHinting {
+    None,
+    Slight,
+    Medium,
+    Full
+};
+
 struct Theme
 {
     bool darkMode = false;
@@ -77,6 +84,9 @@ struct Theme
     // Independent registered theme identity.
     // Empty for legacy and built-in theme construction.
     std::string themeId;
+
+    std::optional<bool> fontAntialias;
+    std::optional<FontHinting> fontHinting;
 
     // Points to logical pixels at the 96 dpi logical resolution.
     double fontSize() const { return fontPointSize * 4 / 3; }

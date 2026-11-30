@@ -45,6 +45,10 @@ Theme loadNordAppearance(const std::string& path)
     theme.fontFamily =
         settings.stringValue("FontFamily", theme.fontFamily);
 
+    theme.fixedFontFamily =
+        settings.stringValue(
+            "FixedFontFamily", theme.fixedFontFamily);
+
     const double pointSize =
         settings.doubleValue("FontPointSize", theme.fontPointSize);
 
@@ -57,6 +61,21 @@ Theme loadNordAppearance(const std::string& path)
 
     theme.reduceMotion =
         settings.boolValue("ReduceMotion", false);
+
+    if (settings.contains("FontAntialias"))
+        theme.fontAntialias =
+            settings.boolValue("FontAntialias", true);
+
+    const auto hint = settings.stringValue("FontHinting");
+
+    if (hint == "None")
+        theme.fontHinting = FontHinting::None;
+    else if (hint == "Slight")
+        theme.fontHinting = FontHinting::Slight;
+    else if (hint == "Medium")
+        theme.fontHinting = FontHinting::Medium;
+    else if (hint == "Full")
+        theme.fontHinting = FontHinting::Full;
 
     return theme;
 }
@@ -109,6 +128,111 @@ bool saveNordAppearanceMode(
 
     base::Settings settings(path);
     settings.setValue("Mode", dark ? "Dark" : "Light");
+
+    return settings.sync();
+}
+
+
+namespace {
+
+bool saveFontPreference(
+    const std::string& key,
+    const std::string& family,
+    const std::string& path)
+{
+    if (!ensureAppearanceDirectory(path))
+        return false;
+
+    base::Settings settings(path);
+
+    if (family.empty())
+        settings.remove(key);
+    else
+        settings.setValue(key, family);
+
+    return settings.sync();
+}
+
+} // namespace
+
+bool saveNordAppearanceFontFamily(
+    const std::string& family,
+    const std::string& path)
+{
+    return saveFontPreference("FontFamily", family, path);
+}
+
+bool saveNordAppearanceFixedFontFamily(
+    const std::string& family,
+    const std::string& path)
+{
+    return saveFontPreference(
+        "FixedFontFamily", family, path);
+}
+
+bool saveNordAppearanceFontPointSize(
+    double size,
+    const std::string& path)
+{
+    if (!std::isfinite(size) || size < 7. || size > 40.)
+        return false;
+
+    if (!ensureAppearanceDirectory(path))
+        return false;
+
+    base::Settings settings(path);
+    settings.setValue("FontPointSize", size);
+
+    return settings.sync();
+}
+
+
+bool saveNordAppearanceAntialias(
+    std::optional<bool> enabled,
+    const std::string& path)
+{
+    if (!ensureAppearanceDirectory(path))
+        return false;
+
+    base::Settings settings(path);
+
+    if (enabled.has_value())
+        settings.setValue("FontAntialias", *enabled);
+    else
+        settings.remove("FontAntialias");
+
+    return settings.sync();
+}
+
+bool saveNordAppearanceHinting(
+    std::optional<FontHinting> hinting,
+    const std::string& path)
+{
+    if (!ensureAppearanceDirectory(path))
+        return false;
+
+    base::Settings settings(path);
+
+    if (!hinting) {
+        settings.remove("FontHinting");
+    } else {
+        switch (*hinting) {
+        case FontHinting::None:
+            settings.setValue("FontHinting", "None");
+            break;
+        case FontHinting::Slight:
+            settings.setValue("FontHinting", "Slight");
+            break;
+        case FontHinting::Medium:
+            settings.setValue("FontHinting", "Medium");
+            break;
+        case FontHinting::Full:
+            settings.setValue("FontHinting", "Full");
+            break;
+        default:
+            return false;
+        }
+    }
 
     return settings.sync();
 }

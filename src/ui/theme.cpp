@@ -293,7 +293,11 @@ void Theme::refreshEffectiveTheme()
             s_base.darkMode)
         : s_base;
 
-    const bool fontChanged = theme.fontFamily != s_current.fontFamily;
+    const bool fontChanged =
+        theme.fontFamily != s_current.fontFamily ||
+        theme.fixedFontFamily != s_current.fixedFontFamily ||
+        theme.fontAntialias != s_current.fontAntialias ||
+        theme.fontHinting != s_current.fontHinting;
     s_current = theme;
     if (Application* application = Application::instance(); application && fontChanged)
         application->fontsChanged();

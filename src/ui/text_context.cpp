@@ -563,8 +563,8 @@ skia::textlayout::TextStyle TextContext::style(double fontSize, int weight, Colo
         style.setLetterSpacing(SkScalar(size * interTracking(size)));
     style.setFontStyle(SkFontStyle(weight, SkFontStyle::kNormal_Width, SkFontStyle::kUpright_Slant));
     style.setColor(color.argb());
-    style.setFontEdging(m_edging);
-    style.setFontHinting(m_hinting);
+    style.setFontEdging(edging());
+    style.setFontHinting(hinting());
     style.setSubpixel(m_subpixelPositioning);
     if (!m_locale.empty())
         style.setLocale(SkString(m_locale.c_str()));
@@ -683,7 +683,7 @@ static int64_t divFix(int64_t a, int64_t b)
 
 bool TextContext::roundsMetrics(double scale, bool hintedLayout) const
 {
-    return scale == 1 && hintedLayout && (m_fontconfigHinting == SkFontHinting::kNormal || m_fontconfigHinting == SkFontHinting::kFull);
+    return scale == 1 && hintedLayout && (fontconfigHinting() == SkFontHinting::kNormal || fontconfigHinting() == SkFontHinting::kFull);
 }
 
 VerticalMetrics TextContext::metrics(const SkTypeface* typeface, double pixelSize, double scale,
@@ -710,6 +710,51 @@ VerticalMetrics TextContext::metrics(const SkTypeface* typeface, double pixelSiz
         result.capHeight = mulFix(t.capHeight, yScale) / 64.0;
     }
     return result;
+}
+
+SkFont::Edging TextContext::edging() const
+{
+    const auto preference =
+        Theme::current().fontAntialias;
+
+    if (!preference.has_value())
+        return m_edging;
+
+    if (!*preference)
+        return SkFont::Edging::kAlias;
+
+    return m_pixelGeometry == kUnknown_SkPixelGeometry
+        ? SkFont::Edging::kAntiAlias
+        : SkFont::Edging::kSubpixelAntiAlias;
+}
+
+SkFontHinting TextContext::fontconfigHinting() const
+{
+    const auto preference =
+        Theme::current().fontHinting;
+
+    if (!preference)
+        return m_fontconfigHinting;
+
+    switch (*preference) {
+    case FontHinting::None:
+        return SkFontHinting::kNone;
+    case FontHinting::Slight:
+        return SkFontHinting::kSlight;
+    case FontHinting::Medium:
+        return SkFontHinting::kNormal;
+    case FontHinting::Full:
+        return SkFontHinting::kFull;
+    }
+
+    return m_fontconfigHinting;
+}
+
+SkFontHinting TextContext::hinting() const
+{
+    return std::min(
+        fontconfigHinting(),
+        SkFontHinting::kSlight);
 }
 
 void TextContext::readFontconfigDefaults()
