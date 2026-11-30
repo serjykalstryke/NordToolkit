@@ -9,6 +9,8 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
+#include <sys/mman.h>
 #include <fcntl.h>
 #include <string_view>
 #include <sys/epoll.h>
@@ -21,6 +23,98 @@ namespace nord::base {
 namespace {
 
 constexpr size_t MaxMessageBytes = 65536;
+constexpr size_t MaxRequestBytes = 32 * 1024 * 1024;
+
+bool largeRequestsSupported()
+{
+    const char* transport =
+        std::getenv("NORD_USER_API_LARGE_REQUESTS");
+
+    return transport &&
+        std::string_view(transport) == "sealed-memfd-v1";
+}
+
+bool sendLargeRequest(
+    int socketFd,
+    const std::string& payload)
+{
+    const int fd = memfd_create(
+        "nord-user-api-request",
+        MFD_CLOEXEC | MFD_ALLOW_SEALING);
+
+    if (fd < 0)
+        return false;
+
+    size_t offset = 0;
+
+    while (offset < payload.size()) {
+        const auto count = write(
+            fd,
+            payload.data() + offset,
+            payload.size() - offset);
+
+        if (count < 0 && errno == EINTR)
+            continue;
+
+        if (count <= 0) {
+            close(fd);
+            return false;
+        }
+
+        offset += static_cast<size_t>(count);
+    }
+
+    constexpr int seals =
+        F_SEAL_WRITE |
+        F_SEAL_SHRINK |
+        F_SEAL_GROW |
+        F_SEAL_SEAL;
+
+    if (fcntl(fd, F_ADD_SEALS, seals) != 0) {
+        close(fd);
+        return false;
+    }
+
+    char marker[] = "NORD-USER-API-FD/1";
+
+    iovec packet{};
+    packet.iov_base = marker;
+    packet.iov_len = sizeof(marker) - 1;
+
+    alignas(cmsghdr)
+        char control[CMSG_SPACE(sizeof(int))]{};
+
+    msghdr message{};
+    message.msg_iov = &packet;
+    message.msg_iovlen = 1;
+    message.msg_control = control;
+    message.msg_controllen = sizeof(control);
+
+    auto* descriptor = CMSG_FIRSTHDR(&message);
+
+    descriptor->cmsg_level = SOL_SOCKET;
+    descriptor->cmsg_type = SCM_RIGHTS;
+    descriptor->cmsg_len = CMSG_LEN(sizeof(int));
+
+    std::memcpy(
+        CMSG_DATA(descriptor),
+        &fd,
+        sizeof(fd));
+
+    ssize_t count;
+
+    do {
+        count = sendmsg(
+            socketFd,
+            &message,
+            MSG_DONTWAIT | MSG_NOSIGNAL);
+    } while (count < 0 && errno == EINTR);
+
+    close(fd);
+
+    return count ==
+        static_cast<ssize_t>(sizeof(marker) - 1);
+}
 
 // A session uses a single request/response channel.
 // Multiple client objects must not overlap requests.
@@ -183,7 +277,13 @@ bool UserApiClient::requestSession(
     if (sessionFd_ < 0 ||
         !loop_ ||
         payload.empty() ||
-        payload.size() > MaxMessageBytes)
+        payload.size() > MaxRequestBytes)
+        return false;
+
+    const bool large =
+        payload.size() > MaxMessageBytes;
+
+    if (large && !largeRequestsSupported())
         return false;
 
     if (sessionInUse.test_and_set(
@@ -225,17 +325,28 @@ bool UserApiClient::requestSession(
         return false;
     }
 
-    ssize_t count;
+    bool sent = false;
 
-    do {
-        count = send(
-            sessionFd_,
-            payload.data(),
-            payload.size(),
-            MSG_DONTWAIT | MSG_NOSIGNAL);
-    } while (count < 0 && errno == EINTR);
+    if (large) {
+        sent = sendLargeRequest(
+            sessionFd_, payload);
+    }
+    else {
+        ssize_t count;
 
-    if (count != static_cast<ssize_t>(payload.size())) {
+        do {
+            count = send(
+                sessionFd_,
+                payload.data(),
+                payload.size(),
+                MSG_DONTWAIT | MSG_NOSIGNAL);
+        } while (count < 0 && errno == EINTR);
+
+        sent = count ==
+            static_cast<ssize_t>(payload.size());
+    }
+
+    if (!sent) {
         clearSession(true);
         return false;
     }

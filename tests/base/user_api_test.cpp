@@ -10,6 +10,9 @@
 #include <fstream>
 #include <cstdlib>
 #include <optional>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -202,6 +205,7 @@ protected:
     int savedInput = -1;
     int peer = -1;
     std::optional<std::string> previousTransport;
+    std::optional<std::string> previousLargeTransport;
 
     void SetUp() override
     {
@@ -210,6 +214,12 @@ protected:
         if (const char* value =
                 std::getenv("NORD_USER_API_CHANNEL"))
             previousTransport = value;
+
+        if (const char* value =
+                std::getenv("NORD_USER_API_LARGE_REQUESTS"))
+            previousLargeTransport = value;
+
+        unsetenv("NORD_USER_API_LARGE_REQUESTS");
 
         savedInput = dup(STDIN_FILENO);
         ASSERT_GE(savedInput, 0);
@@ -254,6 +264,14 @@ protected:
                 1);
         else
             unsetenv("NORD_USER_API_CHANNEL");
+
+        if (previousLargeTransport)
+            setenv(
+                "NORD_USER_API_LARGE_REQUESTS",
+                previousLargeTransport->c_str(),
+                1);
+        else
+            unsetenv("NORD_USER_API_LARGE_REQUESTS");
     }
 
     void reply(const std::string& response)
@@ -466,4 +484,158 @@ TEST_F(SessionTransportTest, DisconnectedChannelNeverFallsBack)
     EXPECT_FALSE(client.request(
         "documents.export_text", {},
         [](auto) {}));
+}
+
+
+TEST_F(SessionTransportTest, LargeSealedRequest)
+{
+    ASSERT_EQ(setenv(
+        "NORD_USER_API_LARGE_REQUESTS",
+        "sealed-memfd-v1",
+        1), 0);
+
+    UserApiClient client(
+        "nord-write", executable, &loop);
+
+    const std::string manuscript(
+        1024 * 1024, 'N');
+
+    bool completed = false;
+
+    ASSERT_TRUE(client.request(
+        "documents.export_text",
+        {
+            {"filename", "manuscript.txt"},
+            {"text", manuscript}
+        },
+        [&](auto result) {
+            EXPECT_TRUE(result.ok);
+            completed = true;
+            loop.quit();
+        }));
+
+    char packet[128]{};
+
+    iovec input{};
+    input.iov_base = packet;
+    input.iov_len = sizeof(packet);
+
+    alignas(cmsghdr)
+        char control[CMSG_SPACE(sizeof(int))]{};
+
+    msghdr message{};
+    message.msg_iov = &input;
+    message.msg_iovlen = 1;
+    message.msg_control = control;
+    message.msg_controllen = sizeof(control);
+
+    const auto count = recvmsg(
+        peer,
+        &message,
+        MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
+
+    ASSERT_GT(count, 0);
+
+    auto* descriptor = CMSG_FIRSTHDR(&message);
+
+    ASSERT_NE(descriptor, nullptr);
+    ASSERT_EQ(descriptor->cmsg_level, SOL_SOCKET);
+    ASSERT_EQ(descriptor->cmsg_type, SCM_RIGHTS);
+    ASSERT_EQ(
+        descriptor->cmsg_len,
+        CMSG_LEN(sizeof(int)));
+
+    int fd = -1;
+
+    std::memcpy(
+        &fd,
+        CMSG_DATA(descriptor),
+        sizeof(fd));
+
+    ASSERT_GE(fd, 0);
+
+    struct DescriptorGuard {
+        int fd;
+        ~DescriptorGuard() { close(fd); }
+    } guard{fd};
+
+    EXPECT_EQ(
+        std::string(packet, count),
+        "NORD-USER-API-FD/1");
+
+    constexpr int required =
+        F_SEAL_WRITE |
+        F_SEAL_SHRINK |
+        F_SEAL_GROW |
+        F_SEAL_SEAL;
+
+    const int seals = fcntl(fd, F_GET_SEALS);
+
+    ASSERT_GE(seals, 0);
+    EXPECT_EQ(seals & required, required);
+
+    struct stat metadata{};
+
+    ASSERT_EQ(fstat(fd, &metadata), 0);
+    ASSERT_GT(metadata.st_size, 65536);
+    ASSERT_LE(
+        metadata.st_size,
+        32 * 1024 * 1024);
+
+    std::string encoded(
+        static_cast<size_t>(metadata.st_size),
+        '\0');
+
+    size_t offset = 0;
+
+    while (offset < encoded.size()) {
+        const auto received = pread(
+            fd,
+            encoded.data() + offset,
+            encoded.size() - offset,
+            static_cast<off_t>(offset));
+
+        ASSERT_GT(received, 0);
+
+        offset += static_cast<size_t>(received);
+    }
+
+    const auto request =
+        json::Value::parse(encoded);
+
+    ASSERT_TRUE(request.has_value());
+
+    EXPECT_EQ(
+        (*request)["text"].toString(),
+        manuscript);
+
+    EXPECT_FALSE(
+        request->contains("application"));
+
+    EXPECT_EQ(
+        (*request)["filename"].toString(),
+        "manuscript.txt");
+
+    reply(R"({"version":1,"ok":true,"result":{}})");
+
+    dispatchResponse(completed);
+}
+
+TEST_F(SessionTransportTest, LargeRequestHardLimit)
+{
+    ASSERT_EQ(setenv(
+        "NORD_USER_API_LARGE_REQUESTS",
+        "sealed-memfd-v1",
+        1), 0);
+
+    UserApiClient client(
+        "nord-write", executable, &loop);
+
+    EXPECT_FALSE(client.request(
+        "documents.export_text",
+        {{"text", std::string(
+            32 * 1024 * 1024 + 1, 'x')}},
+        [](auto) {}));
+
+    EXPECT_FALSE(client.isBusy());
 }
