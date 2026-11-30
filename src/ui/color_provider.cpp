@@ -62,6 +62,32 @@ const ColorProvider& ColorProvider::forMode(bool darkMode)
     if (darkMode == theme.darkMode)
         return current();
     Providers& cached = providers();
+    if (!cached.otherMode && !theme.themeId.empty()) {
+        if (const auto* named =
+                findNamedTheme(theme.themeId)) {
+
+            const auto& variant =
+                darkMode ? named->dark : named->light;
+
+            Theme other = theme;
+
+            other.darkMode = darkMode;
+            other.background = variant.background;
+            other.secondBackground =
+                variant.secondBackground;
+            other.alternateBackground =
+                variant.alternateBackground;
+            other.text = variant.text;
+            other.disabledText = variant.disabledText;
+            other.highlight = variant.highlight;
+            other.highlightedText =
+                variant.highlightedText;
+
+            cached.otherMode =
+                std::make_unique<ColorProvider>(other);
+        }
+    }
+
     if (!cached.otherMode && theme.palette) {
         cached.otherMode = std::make_unique<ColorProvider>(
             softGlassTheme(theme, *theme.palette, darkMode));

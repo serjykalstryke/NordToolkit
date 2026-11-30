@@ -74,6 +74,10 @@ struct Theme
     // The compositor's window corners on large panels.
     bool continuousCorners = true;
 
+    // Independent registered theme identity.
+    // Empty for legacy and built-in theme construction.
+    std::string themeId;
+
     // Points to logical pixels at the 96 dpi logical resolution.
     double fontSize() const { return fontPointSize * 4 / 3; }
     double smallFontSize() const { return (fontPointSize - 2) * 4 / 3; }
@@ -116,6 +120,37 @@ Theme makeBuiltinTheme(BuiltinThemeId id, bool dark);
 
 Theme applyBuiltinTheme(
     Theme base, BuiltinThemeId id, bool dark);
+
+// A named theme can define its own appearance without
+// introducing another toolkit-specific palette enum.
+//
+// rendererBase identifies the existing renderer family
+// inherited by this theme until independently overridden.
+struct NamedThemeDefinition
+{
+    std::string id;
+    std::string name;
+
+    BuiltinThemeId rendererBase =
+        BuiltinThemeId::Cutefish;
+
+    Theme light;
+    Theme dark;
+};
+
+// Registration is intended for UI-thread initialization.
+// Definitions remain registered for the process lifetime.
+bool registerNamedTheme(NamedThemeDefinition definition);
+
+const NamedThemeDefinition* findNamedTheme(
+    std::string_view id);
+
+// Stable identity for built-in and independently named themes.
+std::string themeIdentity(const Theme& theme);
+
+// Resolve any registered theme or built-in theme.
+std::optional<Theme> makeTheme(
+    std::string_view id, bool dark);
 
 namespace accent {
 inline constexpr Color blue = Color::rgb(0x3385FF);

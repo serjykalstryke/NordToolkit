@@ -1796,3 +1796,186 @@ TEST_F(NordAppearanceTest, ExternalFloatingPanelAndPerimeterRenderers)
         EXPECT_GT(perimeterCalls, 0);
     }
 }
+
+
+TEST_F(NordAppearanceTest, IndependentNamedThemeIdentities)
+{
+    NamedThemeDefinition one;
+
+    one.id = "test.independent-one";
+    one.name = "Independent One";
+
+    one.light = makeBuiltinTheme(
+        BuiltinThemeId::Cutefish, false);
+
+    one.dark = makeBuiltinTheme(
+        BuiltinThemeId::Cutefish, true);
+
+    one.light.background = Color::rgb(0xF4E8DC);
+    one.dark.background = Color::rgb(0x29243A);
+
+    one.light.highlight = Color::rgb(0x7755AA);
+    one.dark.highlight = Color::rgb(0xAA88DD);
+
+    one.light.fontFamily = "Test Typeface";
+
+    auto two = one;
+
+    two.id = "test.independent-two";
+    two.name = "Independent Two";
+
+    two.light.background = Color::rgb(0xDCE8F4);
+
+    ASSERT_TRUE(registerNamedTheme(one));
+    ASSERT_TRUE(registerNamedTheme(two));
+
+    EXPECT_FALSE(registerNamedTheme(one));
+
+    auto invalid = one;
+
+    invalid.id = "cutefish";
+    EXPECT_FALSE(registerNamedTheme(invalid));
+
+    invalid.id = "Invalid Theme ID";
+    EXPECT_FALSE(registerNamedTheme(invalid));
+
+    invalid.id = "test.invalid-parent";
+    invalid.rendererBase = BuiltinThemeId::Arctic;
+
+    EXPECT_FALSE(registerNamedTheme(invalid));
+
+    const auto first = makeTheme(one.id, false);
+    const auto second = makeTheme(two.id, false);
+    const auto night = makeTheme(one.id, true);
+
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(second.has_value());
+    ASSERT_TRUE(night.has_value());
+
+    EXPECT_EQ(themeIdentity(*first), one.id);
+    EXPECT_EQ(themeIdentity(*second), two.id);
+    EXPECT_EQ(themeIdentity(*night), one.id);
+
+    EXPECT_EQ(first->palette, second->palette);
+    EXPECT_FALSE(first->palette.has_value());
+
+    EXPECT_NE(first->background, second->background);
+
+    EXPECT_EQ(
+        first->background,
+        Color::rgb(0xF4E8DC));
+
+    EXPECT_EQ(
+        night->background,
+        Color::rgb(0x29243A));
+
+    EXPECT_EQ(first->fontFamily, "Test Typeface");
+
+    EXPECT_FALSE(first->darkMode);
+    EXPECT_TRUE(night->darkMode);
+
+    EXPECT_FALSE(
+        makeTheme("test.nonexistent", false)
+            .has_value());
+
+    const auto builtin = makeTheme("Boreal", false);
+
+    ASSERT_TRUE(builtin.has_value());
+
+    EXPECT_EQ(themeIdentity(*builtin), "boreal");
+
+    const auto switched = applyBuiltinTheme(
+        *first, BuiltinThemeId::Arctic, false);
+
+    EXPECT_EQ(themeIdentity(switched), "arctic");
+    EXPECT_TRUE(switched.themeId.empty());
+}
+
+TEST_F(NordAppearanceTest, NamedThemeColorProviderModes)
+{
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            Theme::setCurrent(previous);
+
+            Theme::setApplicationPaletteOverride(
+                palette);
+        }
+    } restore;
+
+    NamedThemeDefinition definition;
+
+    definition.id = "test.mode-provider";
+    definition.name = "Mode Provider";
+
+    definition.light = makeBuiltinTheme(
+        BuiltinThemeId::Cutefish, false);
+
+    definition.dark = makeBuiltinTheme(
+        BuiltinThemeId::Cutefish, true);
+
+    definition.light.background =
+        Color::rgb(0xFFEEDD);
+
+    definition.dark.background =
+        Color::rgb(0x221133);
+
+    definition.dark.text =
+        Color::rgb(0xDDEEFF);
+
+    ASSERT_TRUE(registerNamedTheme(definition));
+
+    const auto appearance =
+        makeTheme(definition.id, false);
+
+    ASSERT_TRUE(appearance.has_value());
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(*appearance);
+
+    const auto& light =
+        ColorProvider::forMode(false).theme();
+
+    const auto& dark =
+        ColorProvider::forMode(true).theme();
+
+    EXPECT_EQ(themeIdentity(light), definition.id);
+    EXPECT_EQ(themeIdentity(dark), definition.id);
+
+    EXPECT_EQ(
+        light.background,
+        Color::rgb(0xFFEEDD));
+
+    EXPECT_EQ(
+        dark.background,
+        Color::rgb(0x221133));
+
+    EXPECT_EQ(dark.text, Color::rgb(0xDDEEFF));
+
+    EXPECT_FALSE(light.darkMode);
+    EXPECT_TRUE(dark.darkMode);
+
+    // An explicit legacy palette override must not
+    // accidentally continue identifying as a named theme.
+    Theme::setApplicationPaletteOverride(
+        SoftGlassPalette::Arctic);
+
+    EXPECT_EQ(
+        themeIdentity(Theme::current()),
+        "arctic");
+
+    EXPECT_EQ(
+        themeIdentity(Theme::baseTheme()),
+        definition.id);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+
+    EXPECT_EQ(
+        themeIdentity(Theme::current()),
+        definition.id);
+}

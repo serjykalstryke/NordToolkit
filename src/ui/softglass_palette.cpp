@@ -93,6 +93,7 @@ Theme softGlassTheme(
 {
     const auto roles = softGlassColors(palette, dark);
 
+    base.themeId.clear();
     base.palette = palette;
     base.darkMode = dark;
     base.background = roles.matte;

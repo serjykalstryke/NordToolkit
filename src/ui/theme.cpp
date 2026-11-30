@@ -3,6 +3,9 @@
 
 #include "ui/theme.h"
 
+#include <map>
+#include <utility>
+
 #include "ui/application.h"
 #include "ui/softglass_palette.h"
 #include "ui/text_context.h"
@@ -85,6 +88,7 @@ BuiltinThemeId builtinThemeId(const Theme& theme)
 Theme applyBuiltinTheme(
     Theme base, BuiltinThemeId id, bool dark)
 {
+    base.themeId.clear();
     const auto& definition =
         builtinThemes().at(static_cast<size_t>(id));
 
@@ -125,6 +129,127 @@ Theme makeBuiltinTheme(BuiltinThemeId id, bool dark)
         base.fontFamily.clear();
 
     return applyBuiltinTheme(base, id, dark);
+}
+
+namespace {
+
+using NamedThemeRegistry =
+    std::map<
+        std::string,
+        NamedThemeDefinition,
+        std::less<>
+    >;
+
+NamedThemeRegistry& namedThemeRegistry()
+{
+    static NamedThemeRegistry registry;
+    return registry;
+}
+
+bool validThemeId(std::string_view id)
+{
+    if (id.empty() || id.size() > 128)
+        return false;
+
+    const auto alphanumeric = [](char ch) {
+        return (ch >= 'a' && ch <= 'z') ||
+               (ch >= '0' && ch <= '9');
+    };
+
+    if (!alphanumeric(id.front()) ||
+        !alphanumeric(id.back()))
+        return false;
+
+    for (char ch : id) {
+        if (!alphanumeric(ch) &&
+            ch != '.' &&
+            ch != '-' &&
+            ch != '_')
+            return false;
+    }
+
+    return true;
+}
+
+} // namespace
+
+bool registerNamedTheme(NamedThemeDefinition definition)
+{
+    if (!validThemeId(definition.id) ||
+        definition.name.empty() ||
+        findBuiltinTheme(definition.id) ||
+        findNamedTheme(definition.id))
+        return false;
+
+    const BuiltinThemeDefinition* base = nullptr;
+
+    for (const auto& builtin : builtinThemes()) {
+        if (builtin.id == definition.rendererBase) {
+            base = &builtin;
+            break;
+        }
+    }
+
+    if (!base)
+        return false;
+
+    // Inherited renderers must receive the material
+    // data they expect. Independently designed themes
+    // may use the palette-free renderer foundation.
+    if (definition.light.palette != base->palette ||
+        definition.dark.palette != base->palette)
+        return false;
+
+    definition.light.darkMode = false;
+    definition.dark.darkMode = true;
+
+    definition.light.themeId = definition.id;
+    definition.dark.themeId = definition.id;
+
+    const auto id = definition.id;
+
+    return namedThemeRegistry().emplace(
+        id, std::move(definition)).second;
+}
+
+const NamedThemeDefinition* findNamedTheme(
+    std::string_view id)
+{
+    const auto& registry = namedThemeRegistry();
+
+    const auto found = registry.find(id);
+
+    return found == registry.end()
+        ? nullptr
+        : &found->second;
+}
+
+std::string themeIdentity(const Theme& theme)
+{
+    if (!theme.themeId.empty()) {
+        if (const auto* named =
+                findNamedTheme(theme.themeId))
+            return named->id;
+    }
+
+    const auto id = builtinThemeId(theme);
+
+    return std::string(
+        builtinThemes()
+            .at(static_cast<size_t>(id))
+            .key);
+}
+
+std::optional<Theme> makeTheme(
+    std::string_view id, bool dark)
+{
+    if (const auto* named = findNamedTheme(id))
+        return dark ? named->dark : named->light;
+
+    if (const auto builtin = findBuiltinTheme(id))
+        return makeBuiltinTheme(*builtin, dark);
+
+    return std::nullopt;
 }
 
 const Theme& Theme::current()
