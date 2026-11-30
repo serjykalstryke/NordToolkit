@@ -15,6 +15,7 @@
 #include <string_view>
 #include <sys/epoll.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
 
@@ -24,6 +25,81 @@ namespace {
 
 constexpr size_t MaxMessageBytes = 65536;
 constexpr size_t MaxRequestBytes = 32 * 1024 * 1024;
+constexpr size_t MaxResponseBytes = 32 * 1024 * 1024;
+
+constexpr std::string_view LargeResponseMarker =
+    "NORD-USER-API-RESPONSE-FD/1";
+
+struct ReceivedDescriptors
+{
+    std::array<int, 8> descriptors{};
+    size_t count = 0;
+
+    ~ReceivedDescriptors()
+    {
+        for (size_t i = 0; i < count; ++i)
+            close(descriptors[i]);
+    }
+
+    bool add(int fd)
+    {
+        if (count == descriptors.size()) {
+            close(fd);
+            return false;
+        }
+
+        descriptors[count++] = fd;
+        return true;
+    }
+};
+
+bool readSealedResponse(int fd, std::string& content)
+{
+    constexpr int requiredSeals =
+        F_SEAL_WRITE |
+        F_SEAL_SHRINK |
+        F_SEAL_GROW |
+        F_SEAL_SEAL;
+
+    const int seals = fcntl(fd, F_GET_SEALS);
+
+    if (seals < 0 ||
+        (seals & requiredSeals) != requiredSeals)
+        return false;
+
+    struct stat information{};
+
+    if (fstat(fd, &information) != 0 ||
+        !S_ISREG(information.st_mode) ||
+        information.st_size <=
+            static_cast<off_t>(MaxMessageBytes) ||
+        information.st_size >
+            static_cast<off_t>(MaxResponseBytes))
+        return false;
+
+    content.resize(
+        static_cast<size_t>(information.st_size));
+
+    size_t offset = 0;
+
+    while (offset < content.size()) {
+        const ssize_t count = pread(
+            fd,
+            content.data() + offset,
+            content.size() - offset,
+            static_cast<off_t>(offset));
+
+        if (count < 0 && errno == EINTR)
+            continue;
+
+        if (count <= 0)
+            return false;
+
+        offset += static_cast<size_t>(count);
+    }
+
+    return true;
+}
 
 bool largeRequestsSupported()
 {
@@ -200,7 +276,8 @@ bool UserApiClient::request(
     for (auto& [key, value] : parameters) {
         if (key == "version" ||
             key == "application" ||
-            key == "operation")
+            key == "operation" ||
+            key == "response_transport")
             continue;
 
         payload.insert(key, std::move(value));
@@ -211,10 +288,20 @@ bool UserApiClient::request(
         payload.insert("application", application_);
     payload.insert("operation", operation);
 
-    if (sessionAdvertised_)
+    if (sessionAdvertised_) {
+        const bool acceptLargeResponse =
+            operation == "documents.import_text";
+
+        if (acceptLargeResponse)
+            payload.insert(
+                "response_transport",
+                "sealed-memfd-v1");
+
         return requestSession(
             payload.serialize(),
-            std::move(completion));
+            std::move(completion),
+            acceptLargeResponse);
+    }
 
     process_.setStandardInput(payload.serialize());
 
@@ -270,7 +357,8 @@ bool UserApiClient::request(
 
 bool UserApiClient::requestSession(
     const std::string& payload,
-    Completion completion)
+    Completion completion,
+    bool acceptLargeResponse)
 {
     // Never fall back to unrestricted CLI execution
     // when a confined transport has been advertised.
@@ -291,6 +379,7 @@ bool UserApiClient::requestSession(
         return false;
 
     sessionActive_ = true;
+    sessionAcceptsLargeResponse_ = acceptLargeResponse;
     sessionCompletion_ = std::move(completion);
 
     sessionWatch_ = loop_->watch(
@@ -361,14 +450,28 @@ void UserApiClient::receiveSession(uint32_t events)
 
     std::array<char, MaxMessageBytes + 1> buffer{};
 
+    alignas(cmsghdr)
+        char control[CMSG_SPACE(8 * sizeof(int))]{};
+
+    iovec packet{};
+    packet.iov_base = buffer.data();
+    packet.iov_len = buffer.size();
+
+    msghdr message{};
+    message.msg_iov = &packet;
+    message.msg_iovlen = 1;
+    message.msg_control = control;
+
     ssize_t count;
 
     do {
-        count = recv(
+        message.msg_controllen = sizeof(control);
+        message.msg_flags = 0;
+
+        count = recvmsg(
             sessionFd_,
-            buffer.data(),
-            buffer.size(),
-            MSG_DONTWAIT | MSG_TRUNC);
+            &message,
+            MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
     } while (count < 0 && errno == EINTR);
 
     if (count < 0 &&
@@ -377,22 +480,91 @@ void UserApiClient::receiveSession(uint32_t events)
         return;
 
     Result result;
+    ReceivedDescriptors received;
 
-    if (count <= 0 ||
-        count > static_cast<ssize_t>(MaxMessageBytes)) {
+    bool invalid = false;
 
+    if (count >= 0) {
+        for (auto* entry = CMSG_FIRSTHDR(&message);
+             entry;
+             entry = CMSG_NXTHDR(&message, entry)) {
+
+            if (entry->cmsg_level != SOL_SOCKET ||
+                entry->cmsg_type != SCM_RIGHTS ||
+                entry->cmsg_len < CMSG_LEN(0)) {
+
+                invalid = true;
+                continue;
+            }
+
+            const size_t bytes =
+                entry->cmsg_len - CMSG_LEN(0);
+
+            if (bytes % sizeof(int) != 0)
+                invalid = true;
+
+            for (size_t offset = 0;
+                 offset + sizeof(int) <= bytes;
+                 offset += sizeof(int)) {
+
+                int fd = -1;
+
+                std::memcpy(
+                    &fd,
+                    CMSG_DATA(entry) + offset,
+                    sizeof(fd));
+
+                if (!received.add(fd))
+                    invalid = true;
+            }
+        }
+
+        if (message.msg_flags &
+            (MSG_TRUNC | MSG_CTRUNC))
+            invalid = true;
+    }
+
+    const auto fail = [&] {
         result.error =
-            "The User API session is unavailable "
-            "or returned an invalid message.";
+            "The User API session returned "
+            "an invalid response.";
 
         finishSession(std::move(result), true);
+    };
+
+    if (count <= 0 ||
+        count > static_cast<ssize_t>(MaxMessageBytes) ||
+        invalid) {
+
+        fail();
         return;
     }
 
-    const auto response = json::Value::parse(
-        std::string_view(
-            buffer.data(),
-            static_cast<size_t>(count)));
+    std::string_view payload(
+        buffer.data(),
+        static_cast<size_t>(count));
+
+    std::string largeContent;
+
+    if (payload == LargeResponseMarker) {
+        if (!sessionAcceptsLargeResponse_ ||
+            received.count != 1 ||
+            !readSealedResponse(
+                received.descriptors[0],
+                largeContent)) {
+
+            fail();
+            return;
+        }
+
+        payload = largeContent;
+    }
+    else if (received.count != 0) {
+        fail();
+        return;
+    }
+
+    const auto response = json::Value::parse(payload);
 
     if (!response ||
         !response->isObject() ||
@@ -441,6 +613,7 @@ void UserApiClient::clearSession(bool invalidate)
     }
 
     sessionCompletion_ = {};
+    sessionAcceptsLargeResponse_ = false;
 
     if (invalidate && sessionFd_ >= 0) {
         shutdown(sessionFd_, SHUT_RDWR);

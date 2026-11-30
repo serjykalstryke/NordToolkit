@@ -46,6 +46,7 @@ private:
 
     bool sessionAdvertised_ = false;
     bool sessionActive_ = false;
+    bool sessionAcceptsLargeResponse_ = false;
     int sessionFd_ = -1;
     int sessionWatch_ = 0;
     int sessionTimer_ = 0;
@@ -53,7 +54,8 @@ private:
 
     bool requestSession(
         const std::string& payload,
-        Completion completion);
+        Completion completion,
+        bool acceptLargeResponse);
 
     void receiveSession(uint32_t events);
     void clearSession(bool invalidate);
