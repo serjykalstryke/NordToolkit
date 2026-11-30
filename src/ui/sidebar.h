@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,9 @@ public:
     explicit NavigationItem(
         std::string text,
         std::string icon = {});
+
+    // Optional decorative leading artwork owned by this item.
+    void setLeadingView(std::unique_ptr<View> view);
 
     void setCompact(bool compact);
     void setSelected(bool selected);
@@ -66,6 +70,7 @@ private:
 
     Label* m_label;
     Icon* m_icon;
+    View* m_leadingView = nullptr;
 
     std::optional<SoftGlassPalette> m_paletteOverride;
 

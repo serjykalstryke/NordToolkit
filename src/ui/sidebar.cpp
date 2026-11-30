@@ -29,13 +29,33 @@ NavigationItem::NavigationItem(
     setLayoutHints({.fillWidth = true});
 }
 
+void NavigationItem::setLeadingView(std::unique_ptr<View> view)
+{
+    if (m_leadingView)
+        takeChild(m_leadingView);
+
+    m_leadingView = view.get();
+
+    if (view)
+        addChild(std::move(view));
+
+    m_icon->setVisible(
+        !m_leadingView && !m_icon->iconName().empty());
+
+    m_label->setVisible(
+        !m_compact || !(m_leadingView || m_icon->isVisible()));
+
+    requestLayout();
+    requestPaint();
+}
+
 SizeF NavigationItem::sizeHint() const
 {
     return {
         std::max(
             120.,
             m_label->sizeHint().width +
-                (m_icon->isVisible() ? 50. : 30.)),
+                (m_leadingView ? 54. : (m_icon->isVisible() ? 50. : 30.))),
         36.
     };
 }
@@ -48,7 +68,7 @@ void NavigationItem::setCompact(bool compact)
     m_compact = compact;
 
     m_label->setVisible(
-        !compact || !m_icon->isVisible());
+        !compact || !(m_leadingView || m_icon->isVisible()));
 
     setToolTip(compact ? m_label->text() : "");
 
@@ -81,24 +101,30 @@ void NavigationItem::layout()
 {
     const auto bounds = localRect();
 
-    if (m_compact && m_icon->isVisible()) {
-        m_icon->setGeometry({
-            (bounds.width - 18.) / 2,
-            (bounds.height - 18.) / 2,
-            18., 18.
+    View* leading = m_leadingView
+        ? m_leadingView
+        : (m_icon->isVisible() ? m_icon : nullptr);
+
+    if (leading) {
+        const double size = std::min(
+            m_leadingView ? 24. : (m_compact ? 18. : 16.),
+            std::max(0., bounds.height));
+
+        leading->setGeometry({
+            m_compact ? (bounds.width - size) / 2
+                      : (m_leadingView ? 10. : 14.),
+            (bounds.height - size) / 2,
+            size, size
         });
 
-        updateColors();
-        return;
+        if (m_compact) {
+            updateColors();
+            return;
+        }
     }
 
     const double left =
-        m_icon->isVisible() ? 38. : 16.;
-
-    m_icon->setGeometry({
-        14, (bounds.height - 16) / 2,
-        16, 16
-    });
+        m_leadingView ? 44. : (leading ? 38. : 16.);
 
     m_label->setGeometry({
         left, 0,
