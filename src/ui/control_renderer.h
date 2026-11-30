@@ -479,6 +479,8 @@ struct ControlRenderers
     FloatingPanelShadowPaintFunction paintFloatingPanelShadow = nullptr;
     std::optional<FloatingPanelBackdropStyle> floatingPanelBackdropStyle;
     WindowPerimeterPaintFunction paintWindowPerimeter = nullptr;
+    TogglePaintFunction paintImageSelector = nullptr;
+    TogglePaintFunction paintImageSelectorGloss = nullptr;
 };
 
 // Register an independent renderer collection for a theme.
@@ -503,6 +505,19 @@ bool unregisterControlRenderers(std::string_view id);
 bool unregisterControlRenderers(BuiltinThemeId id);
 
 // References must not be retained across registry changes.
+RectF imageSelectorFaceRect(
+    const RectF&,
+    const ToggleRenderState&,
+    const ColorProvider&);
+
+void paintImageSelectorGloss(
+    Painter&, const RectF&,
+    const ToggleRenderState&, const ColorProvider&);
+
+void paintImageSelector(
+    Painter&, const RectF&,
+    const ToggleRenderState&, const ColorProvider&);
+
 const ControlRenderers& controlRenderersFor(
     const Theme& theme);
 

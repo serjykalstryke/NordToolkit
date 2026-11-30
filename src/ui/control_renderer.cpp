@@ -19,6 +19,7 @@
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkBlendMode.h"
 #include "include/core/SkSurface.h"
 #include "ui/path.h"
 #include "ui/smooth_rectangle.h"
@@ -2284,6 +2285,8 @@ bool completeControlRenderers(
         !renderers.menuItemTextStyle &&
         !renderers.paintNavigation &&
         !renderers.navigationTextStyle &&
+        !renderers.paintImageSelector &&
+        !renderers.paintImageSelectorGloss &&
         !renderers.paintScrollBar &&
         !renderers.paintScrollIndicator &&
         renderers.scrollBarThickness == 0. &&
@@ -2629,6 +2632,177 @@ const ControlRenderers& controlRenderersFor(
         return *registeredRenderers[index];
 
     return builtinRendererFamily(id);
+}
+
+
+RectF imageSelectorFaceRect(
+    const RectF& bounds,
+    const ToggleRenderState& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    // Flat themes do not physically displace the artwork.
+    if (!theme.palette || theme.reduceTransparency)
+        return bounds;
+
+    const double radius = std::clamp(
+        theme.mediumRadius, 0.,
+        std::min(bounds.width, bounds.height) / 2.);
+
+    const double seam =
+        std::clamp(radius * .20, 1.5, 3.5);
+
+    const bool pressed =
+        state.enabled && (state.pressed || state.checked);
+    const bool down =
+        state.enabled && (state.pressed || state.checked);
+
+    // Match the existing SoftGlass optical body.
+    return bounds.adjusted(
+        pressed ? seam * 1.25 : seam,
+        pressed ? seam * 2.2 :
+            down ? seam * 1.5 : seam * .45,
+        pressed ? -seam * 1.25 : -seam,
+        pressed ? -seam * .25 :
+            down ? -seam * .55 : -seam * 1.3);
+}
+
+void paintImageSelectorGloss(
+    Painter& painter,
+    const RectF& bounds,
+    const ToggleRenderState& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+    const auto& renderers = controlRenderersFor(theme);
+
+    if (renderers.paintImageSelectorGloss) {
+        renderers.paintImageSelectorGloss(
+            painter, bounds, state, colors);
+        return;
+    }
+
+    if (!theme.palette || theme.reduceTransparency)
+        return;
+
+    if (bounds.width < 2 || bounds.height < 2)
+        return;
+
+    const double radius = std::clamp(
+        theme.mediumRadius - 3.0,
+        0.0,
+        std::min(bounds.width, bounds.height) / 2);
+
+    const Color light = Color::rgb(0xFFFFFF);
+
+    // Illuminate the artwork without placing a
+    // translucent white veil over its pigments.
+    const double illumination =
+        !state.enabled ? 0.0 :
+        state.pressed || state.checked ? .90 :
+        state.hovered ? .38 : .15;
+
+    if (illumination > 0.0) {
+        painter.save();
+        painter.clipRoundedRect(bounds, radius);
+
+        SkPaint transmission;
+        transmission.setColor(SK_ColorWHITE);
+        transmission.setAlphaf(
+            float(illumination * painter.opacity()));
+        transmission.setBlendMode(SkBlendMode::kSoftLight);
+
+        painter.canvas()->drawPaint(transmission);
+
+        painter.restore();
+    }
+
+    // Available controls retain their polished finish.
+    // Disabled controls appear comparatively matte.
+    const double strength = !state.enabled ? .20 :
+        state.pressed || state.checked ? 1.0 :
+        state.hovered ? .95 : .85;
+
+    // Transparent laminated surface, preserving the
+    // artwork's underlying pigments and detail.
+    const LinearGradient reflection{
+        bounds.topLeft(),
+        {bounds.x, bounds.bottom()},
+        {
+            {0.00, light.withAlpha(.16 * strength)},
+            {0.08, light.withAlpha(.10 * strength)},
+            {0.24, light.withAlpha(.035 * strength)},
+            {0.48, light.withAlpha(.005 * strength)},
+            {1.00, light.withAlpha(0)}
+        }
+    };
+
+    painter.fillRoundedRect(
+        bounds, radius, reflection);
+
+    // A faint reflection along the polished edge.
+    painter.strokeRoundedRect(
+        bounds, radius,
+        light.withAlpha(.18 * strength));
+}
+
+void paintImageSelector(
+    Painter& painter,
+    const RectF& bounds,
+    const ToggleRenderState& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+    const auto& renderers = controlRenderersFor(theme);
+
+    if (renderers.paintImageSelector) {
+        renderers.paintImageSelector(
+            painter, bounds, state, colors);
+        return;
+    }
+
+    if (bounds.width < 2 || bounds.height < 2)
+        return;
+
+    if (theme.palette) {
+        // Exactly the same state hierarchy used by
+        // native switches and radio buttons.
+        paintSoftGlassMaterial(
+            painter,
+            bounds,
+            theme.mediumRadius,
+            state.enabled && (state.pressed || state.checked)
+                ? SoftGlassMaterial::Pressed
+                : toggleMaterial(state),
+            theme);
+
+        if (state.focused && state.enabled)
+            paintSoftGlassFocus(
+                painter, bounds,
+                theme.mediumRadius, theme);
+
+        return;
+    }
+
+    // Flat renderer family.
+    const ButtonRenderState button{
+        .enabled = state.enabled,
+        .hovered = state.hovered,
+        .pressed = state.pressed,
+        .focused = state.focused
+    };
+
+    renderers.paintButton(
+        painter, bounds, button, colors);
+
+    if (state.checked)
+        painter.strokeRoundedRect(
+            bounds,
+            theme.mediumRadius,
+            state.enabled
+                ? theme.highlight
+                : theme.disabledText);
 }
 
 } // namespace nord::ui

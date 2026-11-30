@@ -2234,3 +2234,95 @@ TEST_F(NordAppearanceTest, IndependentNamedRendererRegistration)
         controlRenderersFor(classic).paintButton,
         original.paintButton);
 }
+
+
+TEST_F(NordAppearanceTest, SavesNativeThemePreference)
+{
+    ASSERT_TRUE(saveNordAppearanceTheme(
+        BuiltinThemeId::Arctic, config()));
+
+    EXPECT_EQ(
+        builtinThemeId(loadNordAppearance(config())),
+        BuiltinThemeId::Arctic);
+
+    ASSERT_TRUE(saveNordAppearanceTheme(
+        BuiltinThemeId::Tundra, config()));
+
+    EXPECT_EQ(
+        builtinThemeId(loadNordAppearance(config())),
+        BuiltinThemeId::Tundra);
+}
+
+TEST_F(NordAppearanceTest, SavesNativeModePreference)
+{
+    ASSERT_TRUE(saveNordAppearanceMode(true, config()));
+    EXPECT_TRUE(loadNordAppearance(config()).darkMode);
+
+    ASSERT_TRUE(saveNordAppearanceMode(false, config()));
+    EXPECT_FALSE(loadNordAppearance(config()).darkMode);
+}
+
+TEST_F(NordAppearanceTest, SavingPreservesOtherPreferences)
+{
+    {
+        nord::base::Settings settings(config());
+        settings.setValue("FontFamily", "Liberation Sans");
+        settings.setValue("FontPointSize", 14.);
+        settings.setValue("ReduceMotion", true);
+        settings.setValue("ReduceTransparency", true);
+        settings.setValue("FuturePreference", "Retained");
+        ASSERT_TRUE(settings.sync());
+    }
+
+    ASSERT_TRUE(saveNordAppearanceTheme(
+        BuiltinThemeId::Tundra, config()));
+
+    ASSERT_TRUE(saveNordAppearanceMode(true, config()));
+
+    const auto theme = loadNordAppearance(config());
+
+    EXPECT_EQ(theme.palette, SoftGlassPalette::Tundra);
+    EXPECT_TRUE(theme.darkMode);
+    EXPECT_EQ(theme.fontFamily, "Liberation Sans");
+    EXPECT_DOUBLE_EQ(theme.fontPointSize, 14.);
+    EXPECT_TRUE(theme.reduceMotion);
+    EXPECT_TRUE(theme.reduceTransparency);
+
+    const nord::base::Settings settings(config());
+
+    EXPECT_EQ(
+        settings.stringValue("FuturePreference"),
+        "Retained");
+}
+
+TEST_F(NordAppearanceTest, CreatesConfigurationDirectory)
+{
+    const auto nested =
+        (directory / "nordos" / "appearance.conf").string();
+
+    ASSERT_TRUE(saveNordAppearanceTheme(
+        BuiltinThemeId::Arctic, nested));
+
+    EXPECT_TRUE(std::filesystem::exists(nested));
+
+    EXPECT_EQ(
+        loadNordAppearance(nested).palette,
+        SoftGlassPalette::Arctic);
+}
+
+TEST_F(NordAppearanceTest, ReportsUnwritableConfiguration)
+{
+    const auto invalid =
+        (directory / "missing-parent" / "appearance.conf").string();
+
+    // A regular file cannot serve as the configuration directory.
+    {
+        nord::base::Settings blocker(
+            (directory / "missing-parent").string());
+
+        blocker.setValue("Blocker", true);
+        ASSERT_TRUE(blocker.sync());
+    }
+
+    EXPECT_FALSE(saveNordAppearanceMode(true, invalid));
+}

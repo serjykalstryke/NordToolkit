@@ -55,6 +55,7 @@ add_executable(nord-toolkit-tests
     glyph_run_test.cpp
     image_formats_test.cpp
     image_view_test.cpp
+    image_selector_test.cpp
     input_test.cpp
     label_test.cpp
     language_change_test.cpp

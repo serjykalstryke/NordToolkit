@@ -97,6 +97,7 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/icon_image.h
     ui/image.h
     ui/image_view.h
+    ui/image_selector.h
     ui/keys.h
     ui/label.h
     ui/layout.h
@@ -192,6 +193,7 @@ add_library(nord-toolkit SHARED
     ui/jxl_library.cpp
     ui/image_formats.cpp
     ui/image_view.cpp
+    ui/image_selector.cpp
     ui/label.cpp
     ui/line_breaks.cpp
     ui/layout.cpp
