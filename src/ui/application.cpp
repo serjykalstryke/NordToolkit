@@ -72,8 +72,27 @@ Application::Application(int argc, char** argv, Platform platform)
             screensChanged();
         };
     }
-    if (platform == Platform::Wayland)
-        Theme::setCurrent(loadNordAppearance());
+    if (platform == Platform::Wayland) {
+        const auto path = nordAppearancePath();
+
+        std::error_code configError;
+
+        std::filesystem::create_directories(
+            std::filesystem::path(path).parent_path(),
+            configError);
+
+        if (!configError) {
+            m_appearanceWatch = base::FileWatch::file(
+                path,
+                [path] {
+                    Theme::setCurrent(
+                        loadNordAppearance(path));
+                },
+                m_loop);
+        }
+
+        Theme::setCurrent(loadNordAppearance(path));
+    }
 
     if (m_sessionBus)
         followSessionLanguage(m_sessionBus);
@@ -81,6 +100,7 @@ Application::Application(int argc, char** argv, Platform platform)
 
 Application::~Application()
 {
+    m_appearanceWatch.reset();
     if (m_textLoader.joinable())
         m_textLoader.join();
     // Posted tasks may own windows, whose views still need the loop, the

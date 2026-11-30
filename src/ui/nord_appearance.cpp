@@ -61,4 +61,56 @@ Theme loadNordAppearance(const std::string& path)
     return theme;
 }
 
+
+namespace {
+
+bool ensureAppearanceDirectory(const std::string& path)
+{
+    const auto parent =
+        std::filesystem::path(path).parent_path();
+
+    if (parent.empty())
+        return true;
+
+    std::error_code error;
+    std::filesystem::create_directories(parent, error);
+
+    return !error;
+}
+
+} // namespace
+
+bool saveNordAppearanceTheme(
+    BuiltinThemeId id,
+    const std::string& path)
+{
+    for (const auto& definition : builtinThemes()) {
+        if (definition.id != id)
+            continue;
+
+        if (!ensureAppearanceDirectory(path))
+            return false;
+
+        base::Settings settings(path);
+        settings.setValue("Palette", definition.name);
+
+        return settings.sync();
+    }
+
+    return false;
+}
+
+bool saveNordAppearanceMode(
+    bool dark,
+    const std::string& path)
+{
+    if (!ensureAppearanceDirectory(path))
+        return false;
+
+    base::Settings settings(path);
+    settings.setValue("Mode", dark ? "Dark" : "Light");
+
+    return settings.sync();
+}
+
 } // namespace nord::ui

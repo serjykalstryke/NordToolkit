@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "base/file_watcher.h"
+
 #include <map>
 #include <memory>
 #include <string>
@@ -166,6 +168,7 @@ private:
     mutable bool m_fontsChangedWhileLoading = false;
     base::dbus::Connection* m_sessionBus = nullptr;
     std::unique_ptr<base::SessionLanguage> m_languageWatch;
+    base::FileWatch m_appearanceWatch;
     base::Subscription m_languageChanged;
     std::vector<Window*> m_windows;
     Menu* m_mainMenu = nullptr;
