@@ -1959,6 +1959,70 @@ void paintSoftGlassSplitDivider(
     }
 }
 
+void paintCutefishTextArea(
+    Painter& painter, const RectF& bounds,
+    const TextAreaRenderState& state,
+    const ColorProvider& colors)
+{
+    const double height = state.focused ? 2. : 1.;
+
+    painter.fillRoundedRect(
+        {
+            bounds.x,
+            bounds.bottom() - height -
+                state.bottomPadding / 2.,
+            bounds.width,
+            height
+        },
+        0., colors.theme().background);
+}
+
+void paintSoftGlassTextArea(
+    Painter& painter, const RectF& bounds,
+    const TextAreaRenderState& state,
+    const ColorProvider& colors)
+{
+    paintSoftGlassDewdrop(
+        painter, bounds, 12.,
+        !state.enabled ? 0. :
+            state.focused ? 1. : .32,
+        colors.theme());
+}
+
+TextAreaSelectionStyle cutefishTextAreaSelectionStyle(
+    const ColorProvider&)
+{
+    return {false, std::nullopt};
+}
+
+TextAreaSelectionStyle softGlassTextAreaSelectionStyle(
+    const ColorProvider& colors)
+{
+    if (colors.theme().reduceTransparency)
+        return {false, std::nullopt};
+
+    return {true, .90};
+}
+
+void paintCutefishTextAreaSelection(
+    SkCanvas& canvas, const SkRect& bounds,
+    double scale, Color pigment, double,
+    const ColorProvider& colors)
+{
+    paintCutefishSelection(
+        canvas, bounds, scale, pigment, colors);
+}
+
+void paintSoftGlassTextAreaSelection(
+    SkCanvas& canvas, const SkRect& bounds,
+    double scale, Color pigment, double radius,
+    const ColorProvider& colors)
+{
+    paintSoftGlassSelection(
+        canvas, bounds, scale, pigment,
+        colors.theme(), radius);
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -1999,7 +2063,10 @@ const ControlRenderers cutefishRenderers{
     detail::paintBuiltinPaperSurface,
     cutefishRecessedLabelStyle,
     paintCutefishSplitDivider,
-    ScrollViewStyle{0., 0., false}
+    ScrollViewStyle{0., 0., false},
+    paintCutefishTextArea,
+    cutefishTextAreaSelectionStyle,
+    paintCutefishTextAreaSelection
 };
 
 const ControlRenderers softGlassRenderers{
@@ -2042,7 +2109,10 @@ const ControlRenderers softGlassRenderers{
     detail::paintBuiltinPaperSurface,
     softGlassRecessedLabelStyle,
     paintSoftGlassSplitDivider,
-    ScrollViewStyle{8., 6., true}
+    ScrollViewStyle{8., 6., true},
+    paintSoftGlassTextArea,
+    softGlassTextAreaSelectionStyle,
+    paintSoftGlassTextAreaSelection
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -2098,7 +2168,10 @@ bool registerControlRenderers(
         !renderers.paintPaperSurface &&
         !renderers.recessedLabelStyle &&
         !renderers.paintSplitDivider &&
-        !renderers.scrollViewStyle.has_value())
+        !renderers.scrollViewStyle.has_value() &&
+        !renderers.paintTextArea &&
+        !renderers.textAreaSelectionStyle &&
+        !renderers.paintTextAreaSelection)
         return false;
 
     if (renderers.scrollViewStyle) {
@@ -2268,6 +2341,18 @@ bool registerControlRenderers(
     if (!renderers.scrollViewStyle.has_value())
         renderers.scrollViewStyle =
             fallback.scrollViewStyle;
+
+    if (!renderers.paintTextArea)
+        renderers.paintTextArea =
+            fallback.paintTextArea;
+
+    if (!renderers.textAreaSelectionStyle)
+        renderers.textAreaSelectionStyle =
+            fallback.textAreaSelectionStyle;
+
+    if (!renderers.paintTextAreaSelection)
+        renderers.paintTextAreaSelection =
+            fallback.paintTextAreaSelection;
 
     registeredRenderers[index] = renderers;
     return true;

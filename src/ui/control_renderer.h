@@ -389,6 +389,31 @@ struct ScrollViewStyle
     bool avoidCornerOverlap;
 };
 
+struct TextAreaRenderState
+{
+    bool enabled;
+    bool focused;
+    double bottomPadding;
+};
+
+struct TextAreaSelectionStyle
+{
+    bool insetToLineHeight;
+    std::optional<double> defaultOpacity;
+};
+
+using TextAreaPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const TextAreaRenderState&,
+    const ColorProvider&);
+
+using TextAreaSelectionStyleFunction =
+    TextAreaSelectionStyle (*)(const ColorProvider&);
+
+using TextAreaSelectionPaintFunction = void (*)(
+    SkCanvas&, const SkRect&, double,
+    Color, double, const ColorProvider&);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -432,6 +457,9 @@ struct ControlRenderers
     RecessedLabelStyleFunction recessedLabelStyle = nullptr;
     SplitDividerPaintFunction paintSplitDivider = nullptr;
     std::optional<ScrollViewStyle> scrollViewStyle;
+    TextAreaPaintFunction paintTextArea = nullptr;
+    TextAreaSelectionStyleFunction textAreaSelectionStyle = nullptr;
+    TextAreaSelectionPaintFunction paintTextAreaSelection = nullptr;
 };
 
 // Register an independent renderer collection for a theme.

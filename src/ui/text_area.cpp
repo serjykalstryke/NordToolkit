@@ -28,7 +28,8 @@
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
 #include "ui/theme.h"
-#include "ui/softglass_material.h"
+#include "ui/control_renderer.h"
+#include "ui/color_provider.h"
 #include "ui/translation.h"
 #include "ui/window.h"
 
@@ -993,18 +994,18 @@ void TextArea::paint(Painter& painter)
     const bool focused = hasFocus();
     const bool enabled = isEnabled();
 
-    if (d->frame && theme.palette) {
-        paintSoftGlassDewdrop(
-            painter, bounds, 12,
-            !enabled ? 0. :
-                focused ? 1. : .32,
-            theme);
-    } else if (d->frame) {
-        // The background: a line half the bottom padding above the
-        // bottom, thicker with focus.
-        const double height = focused ? 2 : 1;
-        painter.fillRoundedRect({0, bounds.height - height - d->padding.bottom / 2, bounds.width, height}, 0,
-                                theme.background);
+    const auto& colors = ColorProvider::current();
+    const auto& renderers = controlRenderersFor(theme);
+
+    if (d->frame) {
+        const TextAreaRenderState state{
+            .enabled = enabled,
+            .focused = focused,
+            .bottomPadding = d->padding.bottom
+        };
+
+        renderers.paintTextArea(
+            painter, bounds, state, colors);
     }
 
     d->layout(content.width, scale, enabled);
@@ -1034,6 +1035,9 @@ void TextArea::paint(Painter& painter)
     // The selection's rects, line by line.
     std::vector<SkRect> selection;
     if ((focused || d->persistentSelection) && d->preedit.empty() && d->edit.hasSelection()) {
+        const auto selectionStyle =
+            renderers.textAreaSelectionStyle(colors);
+
         const size_t start = d->displayOffset(d->edit.selectionStart());
         const size_t end = d->displayOffset(d->edit.selectionEnd());
         for (size_t l = 0; l < d->geometry.lines.size() && l < d->lines.size(); ++l) {
@@ -1050,8 +1054,7 @@ void TextArea::paint(Painter& painter)
             const auto& box = d->lines[l];
 
             const double inset =
-                (theme.palette.has_value() &&
-                 !theme.reduceTransparency)
+                selectionStyle.insetToLineHeight
                     ? (box.height -
                        box.height / d->lineHeightMultiplier) / 2.
                     : 0.;
@@ -1063,22 +1066,22 @@ void TextArea::paint(Painter& painter)
                 device(right, box.top + box.height - inset);
             selection.push_back(SkRect::MakeLTRB(topLeft.fX, topLeft.fY, bottomRight.fX, bottomRight.fY));
         }
-        const bool gel =
-            theme.palette.has_value() &&
-            !theme.reduceTransparency;
-
         const Color pigment =
             d->selectionColor.value_or(
-                gel
-                    ? theme.highlight.withAlpha(.90)
+                selectionStyle.defaultOpacity
+                    ? theme.highlight.withAlpha(
+                        *selectionStyle.defaultOpacity)
                     : theme.highlight);
 
+        const double radius =
+            d->selectionCornerRadius > 0.
+                ? d->selectionCornerRadius
+                : 5.;
+
         for (const SkRect& rect : selection) {
-            paintSoftGlassSelection(
-                *canvas, rect, scale, pigment, theme,
-                d->selectionCornerRadius > 0.
-                    ? d->selectionCornerRadius
-                    : 5.);
+            renderers.paintTextAreaSelection(
+                *canvas, rect, scale,
+                pigment, radius, colors);
         }
     }
 

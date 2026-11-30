@@ -8,6 +8,7 @@
 #include "ui/softglass_palette.h"
 #include "ui/color_provider.h"
 #include "ui/control_renderer.h"
+#include "ui/text_area.h"
 #include "ui/test_input.h"
 #include "ui/scroll_view.h"
 #include "ui/split_view.h"
@@ -1536,4 +1537,116 @@ TEST_F(NordAppearanceTest, ExternalSplitAndScrollViewStyles)
 
         EXPECT_TRUE(found);
     }
+}
+
+
+TEST_F(NordAppearanceTest, ExternalTextAreaRenderers)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    static int frameCalls = 0;
+    static int styleCalls = 0;
+    static int selectionCalls = 0;
+
+    frameCalls = styleCalls = selectionCalls = 0;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    ControlRenderers external{};
+
+    external.paintTextArea =
+        +[](Painter& painter, const RectF& bounds,
+            const TextAreaRenderState& state,
+            const ColorProvider&) {
+
+            ++frameCalls;
+
+            EXPECT_TRUE(state.enabled);
+
+            painter.fillRoundedRect(
+                bounds, 4.,
+                Color::rgb(0xEEEEEE));
+        };
+
+    external.textAreaSelectionStyle =
+        +[](const ColorProvider&)
+            -> TextAreaSelectionStyle {
+
+            ++styleCalls;
+
+            return {true, .50};
+        };
+
+    external.paintTextAreaSelection =
+        +[](SkCanvas&, const SkRect&, double scale,
+            Color pigment, double radius,
+            const ColorProvider&) {
+
+            ++selectionCalls;
+
+            EXPECT_GT(scale, 0.);
+            EXPECT_DOUBLE_EQ(radius, 8.);
+
+            EXPECT_EQ(
+                pigment,
+                Color::rgb(0x7755AA));
+        };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintInput,
+        original.paintInput);
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintSelection,
+        original.paintSelection);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    Window window;
+    window.resize({400., 260.});
+
+    auto area = std::make_unique<TextArea>();
+
+    auto* editor = area.get();
+
+    editor->setFrameVisible(true);
+    editor->setPersistentSelection(true);
+    editor->setLineHeightMultiplier(1.5);
+    editor->setSelectionCornerRadius(8.);
+
+    editor->setSelectionColors(
+        Color::rgb(0x7755AA),
+        Color::rgb(0xFFFFFF));
+
+    editor->setText("First line\nSecond line");
+    editor->selectAll();
+
+    window.setContentView(std::move(area));
+    window.show();
+
+    const auto image = window.grab();
+
+    EXPECT_GT(image.width(), 0);
+    EXPECT_GT(frameCalls, 0);
+    EXPECT_GT(styleCalls, 0);
+    EXPECT_GE(selectionCalls, 2);
 }
