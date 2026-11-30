@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/control_renderer.h"
+#include "ui/paper_surface.h"
 #include "include/core/SkImage.h"
 #include "ui/icon_loader.h"
 #include "ui/window_controls.h"
@@ -28,6 +29,19 @@
 #include "ui/cell_layout.h"
 
 namespace nord::ui {
+
+namespace detail {
+
+void paintBuiltinFrostedSurface(
+    Painter&, RectF, double, FrostedRole,
+    double, bool, const Theme&);
+
+void paintBuiltinPaperSurface(
+    Painter&, RectF, const PaperStyle&,
+    const Theme&);
+
+} // namespace detail
+
 namespace {
 
 void paintCutefishButton(
@@ -1855,6 +1869,27 @@ void paintStandardHeaderButton(
     painter.restore();
 }
 
+std::optional<RecessedLabelStyle>
+cutefishRecessedLabelStyle(const Theme&)
+{
+    return std::nullopt;
+}
+
+std::optional<RecessedLabelStyle>
+softGlassRecessedLabelStyle(const Theme& theme)
+{
+    if (!theme.palette || theme.reduceTransparency)
+        return std::nullopt;
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    return RecessedLabelStyle{
+        roles.rim.withAlpha(.48),
+        roles.shadow.withAlpha(.42)
+    };
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -1890,7 +1925,10 @@ const ControlRenderers cutefishRenderers{
     false,
     false,
     paintCutefishWindowControl,
-    paintStandardHeaderButton
+    paintStandardHeaderButton,
+    detail::paintBuiltinFrostedSurface,
+    detail::paintBuiltinPaperSurface,
+    cutefishRecessedLabelStyle
 };
 
 const ControlRenderers softGlassRenderers{
@@ -1928,7 +1966,10 @@ const ControlRenderers softGlassRenderers{
     true,
     true,
     paintSoftGlassWindowControl,
-    paintStandardHeaderButton
+    paintStandardHeaderButton,
+    detail::paintBuiltinFrostedSurface,
+    detail::paintBuiltinPaperSurface,
+    softGlassRecessedLabelStyle
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -1979,7 +2020,10 @@ bool registerControlRenderers(
         !renderers.dialogGlassEnabled.has_value() &&
         !renderers.dynamicDialogButtons.has_value() &&
         !renderers.paintWindowControl &&
-        !renderers.paintHeaderButton)
+        !renderers.paintHeaderButton &&
+        !renderers.paintFrostedSurface &&
+        !renderers.paintPaperSurface &&
+        !renderers.recessedLabelStyle)
         return false;
 
     if (!std::isfinite(renderers.scrollBarThickness) ||
@@ -2119,6 +2163,18 @@ bool registerControlRenderers(
     if (!renderers.paintHeaderButton)
         renderers.paintHeaderButton =
             fallback.paintHeaderButton;
+
+    if (!renderers.paintFrostedSurface)
+        renderers.paintFrostedSurface =
+            fallback.paintFrostedSurface;
+
+    if (!renderers.paintPaperSurface)
+        renderers.paintPaperSurface =
+            fallback.paintPaperSurface;
+
+    if (!renderers.recessedLabelStyle)
+        renderers.recessedLabelStyle =
+            fallback.recessedLabelStyle;
 
     registeredRenderers[index] = renderers;
     return true;

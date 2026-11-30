@@ -8,6 +8,9 @@
 #include "ui/softglass_palette.h"
 #include "ui/color_provider.h"
 #include "ui/control_renderer.h"
+#include "ui/label.h"
+#include "ui/paper_surface.h"
+#include "ui/frosted_surface.h"
 #include "ui/header_button.h"
 #include "ui/window_controls.h"
 #include "ui/dialog_window.h"
@@ -1225,4 +1228,165 @@ TEST_F(NordAppearanceTest, ExternalWindowDecorationRenderers)
     EXPECT_TRUE(sawDark);
     EXPECT_TRUE(sawPressed);
     EXPECT_TRUE(sawGlyph);
+}
+
+
+TEST_F(NordAppearanceTest, ExternalMaterialRenderers)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    static int frostCalls = 0;
+    static int paperCalls = 0;
+    static int labelCalls = 0;
+
+    static bool sawNavigation = false;
+    static bool sawDrawing = false;
+
+    frostCalls = paperCalls = labelCalls = 0;
+    sawNavigation = sawDrawing = false;
+
+    auto theme = makeBuiltinTheme(id, false);
+    theme.reduceTransparency = false;
+
+    const auto original = controlRenderersFor(theme);
+
+    ControlRenderers external{};
+
+    external.paintFrostedSurface =
+        +[](Painter& painter, RectF bounds,
+            double, FrostedRole role,
+            double, bool, const Theme&) {
+
+            ++frostCalls;
+
+            sawNavigation |=
+                role == FrostedRole::Navigation;
+
+            painter.fillRoundedRect(
+                bounds, 4.,
+                Color::rgb(0x7755AA));
+        };
+
+    external.paintPaperSurface =
+        +[](Painter& painter, RectF bounds,
+            const PaperStyle& style,
+            const Theme&) {
+
+            ++paperCalls;
+
+            sawDrawing |=
+                style.stock == PaperStock::Drawing;
+
+            painter.fillRoundedRect(
+                bounds, 2.,
+                style.color.value_or(
+                    Color::rgb(0xDDCCBB)));
+        };
+
+    external.recessedLabelStyle =
+        +[](const Theme& theme)
+            -> std::optional<RecessedLabelStyle> {
+
+            ++labelCalls;
+
+            if (theme.reduceTransparency)
+                return std::nullopt;
+
+            return RecessedLabelStyle{
+                Color::rgb(0xFFFFFF).withAlpha(.5),
+                Color::rgb(0x000000).withAlpha(.5)
+            };
+        };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintHeaderButton,
+        original.paintHeaderButton);
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintDialogButton,
+        original.paintDialogButton);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    Window window;
+    window.resize({320., 280.});
+
+    auto content = std::make_unique<Column>();
+
+    auto* frost = content->addChild<FrostedSurface>(
+        FrostedRole::Navigation);
+
+    frost->setLayoutHints({
+        .fillWidth = true,
+        .preferredHeight = 60.
+    });
+
+    frost->addChild<Label>("Navigation");
+
+    PaperStyle style;
+    style.stock = PaperStock::Drawing;
+    style.color = Color::rgb(0xDDCCBB);
+
+    auto* paper = content->addChild<PaperSurface>(style);
+
+    paper->setLayoutHints({
+        .fillWidth = true,
+        .preferredHeight = 80.
+    });
+
+    paper->addChild<Label>("Paper");
+
+    class ProbeLabel : public Label
+    {
+    public:
+        using Label::Label;
+        using Label::usesSubpixel;
+    };
+
+    auto* engraving = content->addChild<ProbeLabel>(
+        "Recessed text");
+
+    engraving->setRecessed(true);
+    engraving->setSubpixelAntialiasing(true);
+
+    EXPECT_FALSE(engraving->usesSubpixel());
+
+    window.setContentView(std::move(content));
+    window.show();
+
+    const auto image = window.grab();
+
+    EXPECT_GT(image.width(), 0);
+    EXPECT_GT(frostCalls, 0);
+    EXPECT_GT(paperCalls, 0);
+    EXPECT_GT(labelCalls, 0);
+
+    EXPECT_TRUE(sawNavigation);
+    EXPECT_TRUE(sawDrawing);
+
+    auto accessible = theme;
+    accessible.reduceTransparency = true;
+
+    EXPECT_FALSE(
+        controlRenderersFor(accessible)
+            .recessedLabelStyle(accessible)
+            .has_value());
 }

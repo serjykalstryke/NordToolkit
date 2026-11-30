@@ -1,4 +1,5 @@
 #include "ui/paper_surface.h"
+#include "ui/control_renderer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -141,7 +142,9 @@ double stockTexture(PaperStock stock)
 
 } // namespace
 
-void paintPaperSurface(
+namespace detail {
+
+void paintBuiltinPaperSurface(
     Painter& p,
     RectF rect,
     const PaperStyle& style,
@@ -267,6 +270,18 @@ void paintPaperSurface(
                 shade(base, 9.).withAlpha(.65));
         }
     }
+}
+
+} // namespace detail
+
+void paintPaperSurface(
+    Painter& painter,
+    RectF rect,
+    const PaperStyle& style,
+    const Theme& theme)
+{
+    controlRenderersFor(theme).paintPaperSurface(
+        painter, rect, style, theme);
 }
 
 PaperSurface::PaperSurface(PaperStyle style)

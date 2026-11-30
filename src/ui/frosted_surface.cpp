@@ -1,4 +1,5 @@
 #include "ui/frosted_surface.h"
+#include "ui/control_renderer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -39,7 +40,9 @@ double defaultDensity(FrostedRole role)
 
 }
 
-void paintFrostedSurface(
+namespace detail {
+
+void paintBuiltinFrostedSurface(
     Painter& painter,
     RectF rect,
     double radius,
@@ -139,6 +142,22 @@ void paintFrostedSurface(
             roles.rim.withAlpha(.50),
             1.);
     }
+}
+
+} // namespace detail
+
+void paintFrostedSurface(
+    Painter& painter,
+    RectF rect,
+    double radius,
+    FrostedRole role,
+    double density,
+    bool backdropAvailable,
+    const Theme& theme)
+{
+    controlRenderersFor(theme).paintFrostedSurface(
+        painter, rect, radius, role,
+        density, backdropAvailable, theme);
 }
 
 FrostedSurface::FrostedSurface(FrostedRole role)

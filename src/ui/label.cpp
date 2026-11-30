@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/label.h"
+#include "ui/control_renderer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -551,33 +552,36 @@ bool Label::usesSubpixel() const
 {
     const auto& theme = Theme::current();
 
-    return m_subpixel &&
-        !(m_recessed && theme.palette &&
-          !theme.reduceTransparency && isEnabled());
+    const bool recessed =
+        m_recessed && isEnabled() &&
+        controlRenderersFor(theme)
+            .recessedLabelStyle(theme).has_value();
+
+    return m_subpixel && !recessed;
 }
 
 void Label::paint(Painter& painter)
 {
     const auto& theme = Theme::current();
 
-    if (m_recessed && theme.palette &&
-        !theme.reduceTransparency && isEnabled()) {
+    if (m_recessed && isEnabled()) {
+        const auto style =
+            controlRenderersFor(theme)
+                .recessedLabelStyle(theme);
 
-        const auto roles =
-            softGlassColors(*theme.palette, theme.darkMode);
+        if (style) {
+            const double pixel = 1. / painter.scale();
 
-        const double pixel = 1. / painter.scale();
+            paintText(
+                painter, {0, pixel},
+                style->lowerEdge);
 
-        // Light catches the lower edge of the engraving.
-        paintText(painter, {0, pixel},
-            roles.rim.withAlpha(.48));
-
-        // The upper edge receives less light.
-        paintText(painter, {0, -pixel},
-            roles.shadow.withAlpha(.42));
+            paintText(
+                painter, {0, -pixel},
+                style->upperEdge);
+        }
     }
 
-    // Preserve the original, legible glyph.
     paintText(painter, {}, std::nullopt);
 }
 

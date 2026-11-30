@@ -22,6 +22,8 @@ struct State;
 }
 class Path;
 struct GlassMaterial;
+enum class FrostedRole;
+struct PaperStyle;
 class ColorProvider;
 struct Theme;
 enum class BuiltinThemeId;
@@ -350,6 +352,23 @@ using HeaderButtonPaintFunction = void (*)(
     const HeaderButtonRenderState&,
     const ColorProvider&);
 
+struct RecessedLabelStyle
+{
+    Color lowerEdge;
+    Color upperEdge;
+};
+
+using FrostedSurfacePaintFunction = void (*)(
+    Painter&, RectF, double, FrostedRole,
+    double, bool, const Theme&);
+
+using PaperSurfacePaintFunction = void (*)(
+    Painter&, RectF, const PaperStyle&,
+    const Theme&);
+
+using RecessedLabelStyleFunction =
+    std::optional<RecessedLabelStyle> (*)(const Theme&);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -388,6 +407,9 @@ struct ControlRenderers
     std::optional<bool> dynamicDialogButtons;
     WindowControlPaintFunction paintWindowControl = nullptr;
     HeaderButtonPaintFunction paintHeaderButton = nullptr;
+    FrostedSurfacePaintFunction paintFrostedSurface = nullptr;
+    PaperSurfacePaintFunction paintPaperSurface = nullptr;
+    RecessedLabelStyleFunction recessedLabelStyle = nullptr;
 };
 
 // Register an independent renderer collection for a theme.
