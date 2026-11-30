@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 
 #include "ui/color_mixer.h"
 
@@ -432,7 +433,7 @@ using WindowPerimeterPaintFunction = void (*)(
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
-    ButtonPaintFunction paintButton;
+    ButtonPaintFunction paintButton = nullptr;
     bool recessedButtonLabel = false;
     TogglePaintFunction paintCheckBox = nullptr;
     TogglePaintFunction paintRadioButton = nullptr;
@@ -487,6 +488,16 @@ struct ControlRenderers
 bool registerControlRenderers(
     BuiltinThemeId id,
     ControlRenderers renderers);
+
+// Register renderers for an independently named theme.
+// The theme must already exist in the theme registry.
+// Built-in keys and names are accepted as well.
+bool registerControlRenderers(
+    std::string_view id,
+    ControlRenderers renderers);
+
+// Restore the inherited renderer collection.
+bool unregisterControlRenderers(std::string_view id);
 
 // Restore the built-in renderer collection.
 bool unregisterControlRenderers(BuiltinThemeId id);

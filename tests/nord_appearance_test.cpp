@@ -1979,3 +1979,258 @@ TEST_F(NordAppearanceTest, NamedThemeColorProviderModes)
         themeIdentity(Theme::current()),
         definition.id);
 }
+
+
+TEST_F(NordAppearanceTest, IndependentNamedRendererRegistration)
+{
+    constexpr auto builtinId = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                "test.renderer-one");
+
+            unregisterControlRenderers(
+                "test.renderer-two");
+
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+
+            Theme::setApplicationPaletteOverride(
+                palette);
+        }
+    } restore;
+
+    NamedThemeDefinition one;
+
+    one.id = "test.renderer-one";
+    one.name = "Renderer One";
+
+    one.light = makeBuiltinTheme(
+        builtinId, false);
+
+    one.dark = makeBuiltinTheme(
+        builtinId, true);
+
+    auto two = one;
+
+    two.id = "test.renderer-two";
+    two.name = "Renderer Two";
+
+    ASSERT_TRUE(registerNamedTheme(one));
+    ASSERT_TRUE(registerNamedTheme(two));
+
+    const auto first = makeTheme(one.id, false);
+    const auto second = makeTheme(two.id, false);
+    const auto night = makeTheme(one.id, true);
+
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(second.has_value());
+    ASSERT_TRUE(night.has_value());
+
+    const auto classic =
+        makeBuiltinTheme(builtinId, false);
+
+    const auto original =
+        controlRenderersFor(classic);
+
+    static int firstCalls = 0;
+    static int secondCalls = 0;
+
+    firstCalls = secondCalls = 0;
+
+    ControlRenderers firstRenderers{};
+
+    firstRenderers.paintButton =
+        +[](Painter& painter, const RectF& bounds,
+            const ButtonRenderState&,
+            const ColorProvider& colors) {
+
+            ++firstCalls;
+
+            EXPECT_EQ(
+                themeIdentity(colors.theme()),
+                "test.renderer-one");
+
+            painter.fillRoundedRect(
+                bounds, 4.,
+                Color::rgb(0x7755AA));
+        };
+
+    ControlRenderers secondRenderers{};
+
+    secondRenderers.paintButton =
+        +[](Painter& painter, const RectF& bounds,
+            const ButtonRenderState&,
+            const ColorProvider& colors) {
+
+            ++secondCalls;
+
+            EXPECT_EQ(
+                themeIdentity(colors.theme()),
+                "test.renderer-two");
+
+            painter.fillRoundedRect(
+                bounds, 8.,
+                Color::rgb(0x448866));
+        };
+
+    EXPECT_FALSE(
+        registerControlRenderers(
+            "test.unknown-theme",
+            firstRenderers));
+
+    EXPECT_FALSE(
+        registerControlRenderers(
+            one.id, ControlRenderers{}));
+
+    ControlRenderers invalid{};
+
+    invalid.scrollBarThickness = -1.;
+
+    EXPECT_FALSE(
+        registerControlRenderers(
+            one.id, invalid));
+
+    ASSERT_TRUE(
+        registerControlRenderers(
+            one.id, firstRenderers));
+
+    EXPECT_FALSE(
+        registerControlRenderers(
+            one.id, firstRenderers));
+
+    // Themes sharing identical palette data must
+    // still resolve to independent renderers.
+
+    EXPECT_EQ(
+        controlRenderersFor(*first).paintButton,
+        firstRenderers.paintButton);
+
+    EXPECT_EQ(
+        controlRenderersFor(*night).paintButton,
+        firstRenderers.paintButton);
+
+    EXPECT_EQ(
+        controlRenderersFor(*second).paintButton,
+        original.paintButton);
+
+    EXPECT_EQ(
+        controlRenderersFor(classic).paintButton,
+        original.paintButton);
+
+    ASSERT_TRUE(
+        registerControlRenderers(
+            two.id, secondRenderers));
+
+    EXPECT_EQ(
+        controlRenderersFor(*second).paintButton,
+        secondRenderers.paintButton);
+
+    EXPECT_EQ(
+        controlRenderersFor(*first).paintCheckBox,
+        original.paintCheckBox);
+
+    EXPECT_EQ(
+        controlRenderersFor(*second).paintTextArea,
+        original.paintTextArea);
+
+    // A built-in override must remain isolated
+    // from independently named themes.
+
+    ControlRenderers builtinOverride{};
+
+    builtinOverride.paintButton =
+        +[](Painter&, const RectF&,
+            const ButtonRenderState&,
+            const ColorProvider&) {};
+
+    ASSERT_TRUE(
+        registerControlRenderers(
+            "cutefish", builtinOverride));
+
+    EXPECT_EQ(
+        controlRenderersFor(classic).paintButton,
+        builtinOverride.paintButton);
+
+    EXPECT_EQ(
+        controlRenderersFor(*first).paintButton,
+        firstRenderers.paintButton);
+
+    EXPECT_EQ(
+        controlRenderersFor(*second).paintButton,
+        secondRenderers.paintButton);
+
+    // Exercise actual toolkit controls.
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+
+    const auto paintWindow = [](const Theme& theme) {
+        Theme::setCurrent(theme);
+
+        Window window;
+        window.resize({320., 220.});
+
+        auto content = std::make_unique<Column>();
+
+        content->addChild<Button>("Independent theme");
+
+        window.setContentView(std::move(content));
+        window.show();
+
+        const auto image = window.grab();
+
+        EXPECT_GT(image.width(), 0);
+    };
+
+    paintWindow(*first);
+
+    EXPECT_GT(firstCalls, 0);
+    EXPECT_EQ(secondCalls, 0);
+
+    paintWindow(*second);
+
+    EXPECT_GT(secondCalls, 0);
+
+    const int previousCalls = firstCalls;
+
+    paintWindow(*night);
+
+    EXPECT_GT(firstCalls, previousCalls);
+
+    // Removing an override restores the immutable
+    // inherited renderer, not another theme's override.
+
+    ASSERT_TRUE(
+        unregisterControlRenderers(one.id));
+
+    EXPECT_EQ(
+        controlRenderersFor(*first).paintButton,
+        original.paintButton);
+
+    EXPECT_EQ(
+        controlRenderersFor(*second).paintButton,
+        secondRenderers.paintButton);
+
+    EXPECT_EQ(
+        controlRenderersFor(classic).paintButton,
+        builtinOverride.paintButton);
+
+    EXPECT_FALSE(
+        unregisterControlRenderers(one.id));
+
+    ASSERT_TRUE(
+        unregisterControlRenderers("cutefish"));
+
+    EXPECT_EQ(
+        controlRenderersFor(classic).paintButton,
+        original.paintButton);
+}

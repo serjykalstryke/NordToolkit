@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/control_renderer.h"
+
+#include <map>
 #include "ui/window.h"
 #include "ui/paper_surface.h"
 #include "include/core/SkImage.h"
@@ -2236,18 +2238,30 @@ const ControlRenderers softGlassRenderers{
 std::array<std::optional<ControlRenderers>, 4>
     registeredRenderers;
 
-} // namespace
+using NamedRendererRegistry = std::map<
+    std::string,
+    ControlRenderers,
+    std::less<>
+>;
 
-bool registerControlRenderers(
-    BuiltinThemeId id,
-    ControlRenderers renderers)
+NamedRendererRegistry& namedRendererRegistry()
 {
-    const auto index = static_cast<std::size_t>(id);
+    static NamedRendererRegistry registry;
+    return registry;
+}
 
-    if (index >= registeredRenderers.size() ||
-        registeredRenderers[index])
-        return false;
+const ControlRenderers& builtinRendererFamily(
+    BuiltinThemeId id)
+{
+    return id == BuiltinThemeId::Cutefish
+        ? cutefishRenderers
+        : softGlassRenderers;
+}
 
+bool completeControlRenderers(
+    ControlRenderers& renderers,
+    const ControlRenderers& fallback)
+{
     if (!renderers.paintButton &&
         !renderers.paintCheckBox &&
         !renderers.paintRadioButton &&
@@ -2325,11 +2339,6 @@ bool registerControlRenderers(
     if (!std::isfinite(renderers.progressBarHeight) ||
         renderers.progressBarHeight < 0.)
         return false;
-
-    const auto& fallback =
-        id == BuiltinThemeId::Cutefish
-            ? cutefishRenderers
-            : softGlassRenderers;
 
     if (!renderers.paintButton) {
         renderers.paintButton = fallback.paintButton;
@@ -2498,8 +2507,58 @@ bool registerControlRenderers(
         renderers.paintWindowPerimeter =
             fallback.paintWindowPerimeter;
 
-    registeredRenderers[index] = renderers;
     return true;
+}
+
+} // namespace
+
+bool registerControlRenderers(
+    BuiltinThemeId id,
+    ControlRenderers renderers)
+{
+    const auto index = static_cast<std::size_t>(id);
+
+    if (index >= registeredRenderers.size() ||
+        registeredRenderers[index])
+        return false;
+
+    if (!completeControlRenderers(
+            renderers, builtinRendererFamily(id)))
+        return false;
+
+    registeredRenderers[index] = renderers;
+
+    return true;
+}
+
+bool registerControlRenderers(
+    std::string_view id,
+    ControlRenderers renderers)
+{
+    if (const auto builtin = findBuiltinTheme(id))
+        return registerControlRenderers(
+            *builtin, renderers);
+
+    const auto* definition = findNamedTheme(id);
+
+    if (!definition)
+        return false;
+
+    auto& registry = namedRendererRegistry();
+
+    if (registry.find(id) != registry.end())
+        return false;
+
+    const auto& fallback =
+        builtinRendererFamily(
+            definition->rendererBase);
+
+    if (!completeControlRenderers(
+            renderers, fallback))
+        return false;
+
+    return registry.emplace(
+        definition->id, renderers).second;
 }
 
 bool unregisterControlRenderers(BuiltinThemeId id)
@@ -2511,12 +2570,57 @@ bool unregisterControlRenderers(BuiltinThemeId id)
         return false;
 
     registeredRenderers[index].reset();
+
+    return true;
+}
+
+bool unregisterControlRenderers(std::string_view id)
+{
+    if (const auto builtin = findBuiltinTheme(id))
+        return unregisterControlRenderers(*builtin);
+
+    auto& registry = namedRendererRegistry();
+
+    const auto found = registry.find(id);
+
+    if (found == registry.end())
+        return false;
+
+    registry.erase(found);
+
     return true;
 }
 
 const ControlRenderers& controlRenderersFor(
     const Theme& theme)
 {
+    if (!theme.themeId.empty()) {
+        const auto* definition =
+            findNamedTheme(theme.themeId);
+
+        if (definition) {
+            const auto& variant = theme.darkMode
+                ? definition->dark
+                : definition->light;
+
+            // Protect inherited renderer contracts when
+            // callers manually modify legacy palette data.
+            if (theme.palette == variant.palette) {
+                const auto& registry =
+                    namedRendererRegistry();
+
+                const auto found =
+                    registry.find(definition->id);
+
+                if (found != registry.end())
+                    return found->second;
+
+                return builtinRendererFamily(
+                    definition->rendererBase);
+            }
+        }
+    }
+
     const auto id = builtinThemeId(theme);
     const auto index = static_cast<std::size_t>(id);
 
@@ -2524,17 +2628,7 @@ const ControlRenderers& controlRenderersFor(
         registeredRenderers[index])
         return *registeredRenderers[index];
 
-    switch (id) {
-    case BuiltinThemeId::Cutefish:
-        return cutefishRenderers;
-
-    case BuiltinThemeId::Boreal:
-    case BuiltinThemeId::Arctic:
-    case BuiltinThemeId::Tundra:
-        return softGlassRenderers;
-    }
-
-    return cutefishRenderers;
+    return builtinRendererFamily(id);
 }
 
 } // namespace nord::ui
