@@ -8,6 +8,10 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <cstdlib>
+#include <optional>
+#include <sys/socket.h>
+#include <unistd.h>
 
 using namespace nord::base;
 using namespace std::chrono_literals;
@@ -184,6 +188,280 @@ TEST_F(UserApiClientTest, UnavailableService)
         "nord-write",
         "/nonexistent/nord-user-api",
         &loop);
+
+    EXPECT_FALSE(client.request(
+        "documents.export_text", {},
+        [](auto) {}));
+}
+
+
+namespace {
+
+class SessionTransportTest : public UserApiClientTest {
+protected:
+    int savedInput = -1;
+    int peer = -1;
+    std::optional<std::string> previousTransport;
+
+    void SetUp() override
+    {
+        UserApiClientTest::SetUp();
+
+        if (const char* value =
+                std::getenv("NORD_USER_API_CHANNEL"))
+            previousTransport = value;
+
+        savedInput = dup(STDIN_FILENO);
+        ASSERT_GE(savedInput, 0);
+
+        int channels[2];
+
+        ASSERT_EQ(socketpair(
+            AF_UNIX,
+            SOCK_SEQPACKET | SOCK_CLOEXEC,
+            0,
+            channels), 0);
+
+        peer = channels[0];
+
+        const int installed =
+            dup2(channels[1], STDIN_FILENO);
+
+        close(channels[1]);
+
+        ASSERT_EQ(installed, STDIN_FILENO);
+
+        ASSERT_EQ(setenv(
+            "NORD_USER_API_CHANNEL",
+            "stdin-seqpacket-v1",
+            1), 0);
+    }
+
+    void TearDown() override
+    {
+        if (peer >= 0)
+            close(peer);
+
+        if (savedInput >= 0) {
+            dup2(savedInput, STDIN_FILENO);
+            close(savedInput);
+        }
+
+        if (previousTransport)
+            setenv(
+                "NORD_USER_API_CHANNEL",
+                previousTransport->c_str(),
+                1);
+        else
+            unsetenv("NORD_USER_API_CHANNEL");
+    }
+
+    void reply(const std::string& response)
+    {
+        ASSERT_EQ(
+            send(
+                peer,
+                response.data(),
+                response.size(),
+                MSG_NOSIGNAL),
+            static_cast<ssize_t>(response.size()));
+    }
+
+    void verifyRequest(const std::string& operation)
+    {
+        char buffer[65537];
+
+        const auto count = recv(
+            peer,
+            buffer,
+            sizeof(buffer),
+            MSG_DONTWAIT);
+
+        ASSERT_GT(count, 0);
+
+        const auto request = json::Value::parse(
+            std::string_view(
+                buffer,
+                static_cast<size_t>(count)));
+
+        ASSERT_TRUE(request.has_value());
+
+        EXPECT_EQ(
+            (*request)["version"].toInt(), 1);
+
+        EXPECT_EQ(
+            (*request)["operation"].toString(),
+            operation);
+
+        EXPECT_FALSE(
+            request->contains("application"));
+    }
+
+    void dispatchResponse(bool& completed)
+    {
+        Timer timeout(&loop);
+
+        timeout.setSingleShot(true);
+        timeout.onTimeout = [&] { loop.quit(); };
+        timeout.start(5s);
+
+        loop.run();
+
+        EXPECT_TRUE(completed);
+    }
+};
+
+}
+
+TEST_F(SessionTransportTest, SessionRequest)
+{
+    UserApiClient client(
+        "nord-write",
+        "/nonexistent/nord-user-api",
+        &loop);
+
+    for (int i = 0; i < 2; ++i) {
+        bool completed = false;
+
+        ASSERT_TRUE(client.request(
+            "documents.folders",
+            {{"application", "forged"}},
+            [&](auto result) {
+                EXPECT_TRUE(result.ok);
+                EXPECT_FALSE(client.isBusy());
+
+                completed = true;
+                loop.quit();
+            }));
+
+        EXPECT_TRUE(client.isBusy());
+
+        verifyRequest("documents.folders");
+
+        reply(
+            R"({"version":1,"ok":true,"result":{"directories":[]}})");
+
+        dispatchResponse(completed);
+    }
+}
+
+TEST_F(SessionTransportTest, PermissionDenied)
+{
+    UserApiClient client(
+        "nord-write", executable, &loop);
+
+    bool completed = false;
+
+    ASSERT_TRUE(client.request(
+        "documents.export_text",
+        {},
+        [&](auto result) {
+            EXPECT_FALSE(result.ok);
+            EXPECT_EQ(
+                result.error, "Permission denied.");
+
+            completed = true;
+            loop.quit();
+        }));
+
+    verifyRequest("documents.export_text");
+
+    reply(
+        R"({"version":1,"ok":false,"error":"Permission denied."})");
+
+    dispatchResponse(completed);
+}
+
+TEST_F(SessionTransportTest, ConcurrentRequestsRejected)
+{
+    UserApiClient first(
+        "nord-write", executable, &loop);
+
+    UserApiClient second(
+        "nord-write", executable, &loop);
+
+    bool completed = false;
+
+    ASSERT_TRUE(first.request(
+        "documents.folders", {},
+        [&](auto result) {
+            EXPECT_TRUE(result.ok);
+            completed = true;
+            loop.quit();
+        }));
+
+    EXPECT_FALSE(second.request(
+        "documents.folders", {},
+        [](auto) {}));
+
+    verifyRequest("documents.folders");
+
+    reply(R"({"version":1,"ok":true,"result":{}})");
+
+    dispatchResponse(completed);
+}
+
+TEST_F(SessionTransportTest, InvalidResponseClosesChannel)
+{
+    UserApiClient client(
+        "nord-write", executable, &loop);
+
+    bool completed = false;
+
+    ASSERT_TRUE(client.request(
+        "documents.folders", {},
+        [&](auto result) {
+            EXPECT_FALSE(result.ok);
+            completed = true;
+            loop.quit();
+        }));
+
+    verifyRequest("documents.folders");
+
+    reply("not JSON");
+
+    dispatchResponse(completed);
+
+    EXPECT_FALSE(client.request(
+        "documents.folders", {},
+        [](auto) {}));
+}
+
+TEST_F(SessionTransportTest, UnknownTransportNeverFallsBack)
+{
+    ASSERT_EQ(setenv(
+        "NORD_USER_API_CHANNEL",
+        "unsupported",
+        1), 0);
+
+    UserApiClient client(
+        "nord-write", executable, &loop);
+
+    EXPECT_FALSE(client.request(
+        "documents.export_text", {},
+        [](auto) {}));
+}
+
+TEST_F(SessionTransportTest, OversizedRequestRejected)
+{
+    UserApiClient client(
+        "nord-write", executable, &loop);
+
+    EXPECT_FALSE(client.request(
+        "documents.export_text",
+        {{"text", std::string(65537, 'x')}},
+        [](auto) {}));
+
+    EXPECT_FALSE(client.isBusy());
+}
+
+TEST_F(SessionTransportTest, DisconnectedChannelNeverFallsBack)
+{
+    UserApiClient client(
+        "nord-write", executable, &loop);
+
+    close(peer);
+    peer = -1;
 
     EXPECT_FALSE(client.request(
         "documents.export_text", {},

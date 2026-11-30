@@ -27,6 +27,8 @@ public:
             "/usr/local/bin/nord-user-api",
         EventLoop* loop = nullptr);
 
+    ~UserApiClient();
+
     bool isBusy() const;
 
     // False if the request could not be started.
@@ -39,7 +41,23 @@ public:
 private:
     std::string application_;
     std::string executable_;
+    EventLoop* loop_;
     Process process_;
+
+    bool sessionAdvertised_ = false;
+    bool sessionActive_ = false;
+    int sessionFd_ = -1;
+    int sessionWatch_ = 0;
+    int sessionTimer_ = 0;
+    Completion sessionCompletion_;
+
+    bool requestSession(
+        const std::string& payload,
+        Completion completion);
+
+    void receiveSession(uint32_t events);
+    void clearSession(bool invalidate);
+    void finishSession(Result result, bool invalidate);
 };
 
 } // namespace nord::base
