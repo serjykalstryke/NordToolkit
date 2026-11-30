@@ -37,8 +37,13 @@ Theme loadNordAppearance(const std::string& path)
     const auto id = findBuiltinTheme(name).value_or(
         BuiltinThemeId::Boreal);
 
+    const auto mode =
+        settings.stringValue("Mode", "Light");
+
     const bool dark =
-        settings.stringValue("Mode", "Light") == "Dark";
+        mode == "Dark" ||
+        (mode == "Auto" &&
+         settings.stringValue("EffectiveMode", "Light") == "Dark");
 
     auto theme = makeBuiltinTheme(id, dark);
 
@@ -119,17 +124,68 @@ bool saveNordAppearanceTheme(
     return false;
 }
 
+NordAppearanceMode loadNordAppearanceMode(
+    const std::string& path)
+{
+    const base::Settings settings(path);
+    const auto mode = settings.stringValue("Mode", "Light");
+
+    if (mode == "Auto")
+        return NordAppearanceMode::Auto;
+
+    if (mode == "Dark")
+        return NordAppearanceMode::Dark;
+
+    return NordAppearanceMode::Light;
+}
+
 bool saveNordAppearanceMode(
-    bool dark,
+    NordAppearanceMode mode,
     const std::string& path)
 {
     if (!ensureAppearanceDirectory(path))
         return false;
 
     base::Settings settings(path);
-    settings.setValue("Mode", dark ? "Dark" : "Light");
+
+    switch (mode) {
+    case NordAppearanceMode::Light:
+        settings.setValue("Mode", "Light");
+        settings.remove("EffectiveMode");
+        break;
+
+    case NordAppearanceMode::Dark:
+        settings.setValue("Mode", "Dark");
+        settings.remove("EffectiveMode");
+        break;
+
+    case NordAppearanceMode::Auto:
+        // Retain the current appearance until Foundation
+        // publishes the schedule's effective mode.
+        if (settings.stringValue("Mode") != "Auto")
+            settings.setValue(
+                "EffectiveMode",
+                settings.stringValue("Mode") == "Dark"
+                    ? "Dark" : "Light");
+
+        settings.setValue("Mode", "Auto");
+        break;
+
+    default:
+        return false;
+    }
 
     return settings.sync();
+}
+
+bool saveNordAppearanceMode(
+    bool dark,
+    const std::string& path)
+{
+    return saveNordAppearanceMode(
+        dark ? NordAppearanceMode::Dark
+             : NordAppearanceMode::Light,
+        path);
 }
 
 

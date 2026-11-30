@@ -5,7 +5,20 @@
 
 namespace nord::ui {
 
+enum class NordAppearanceMode {
+    Light,
+    Dark,
+    Auto
+};
+
 std::string nordAppearancePath();
+
+NordAppearanceMode loadNordAppearanceMode(
+    const std::string& path = nordAppearancePath());
+
+bool saveNordAppearanceMode(
+    NordAppearanceMode mode,
+    const std::string& path = nordAppearancePath());
 
 Theme loadNordAppearance();
 Theme loadNordAppearance(const std::string& path);

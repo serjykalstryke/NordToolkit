@@ -2452,3 +2452,73 @@ TEST_F(NordAppearanceTest, RestoresFontRenderingDefaults)
     EXPECT_FALSE(theme.fontAntialias.has_value());
     EXPECT_FALSE(theme.fontHinting.has_value());
 }
+
+
+TEST_F(NordAppearanceTest, AutoRetainsCurrentAppearance)
+{
+    ASSERT_TRUE(saveNordAppearanceMode(true, config()));
+
+    ASSERT_TRUE(saveNordAppearanceMode(
+        NordAppearanceMode::Auto, config()));
+
+    EXPECT_EQ(loadNordAppearanceMode(config()),
+              NordAppearanceMode::Auto);
+
+    EXPECT_TRUE(loadNordAppearance(config()).darkMode);
+}
+
+TEST_F(NordAppearanceTest, AutoFollowsEffectiveMode)
+{
+    ASSERT_TRUE(saveNordAppearanceMode(
+        NordAppearanceMode::Auto, config()));
+
+    for (bool dark : {true, false}) {
+        nord::base::Settings settings(config());
+
+        settings.setValue(
+            "EffectiveMode", dark ? "Dark" : "Light");
+
+        ASSERT_TRUE(settings.sync());
+
+        EXPECT_EQ(loadNordAppearance(config()).darkMode,
+                  dark);
+
+        EXPECT_EQ(loadNordAppearanceMode(config()),
+                  NordAppearanceMode::Auto);
+    }
+}
+
+TEST_F(NordAppearanceTest, ManualModeOverridesSchedule)
+{
+    ASSERT_TRUE(saveNordAppearanceMode(
+        NordAppearanceMode::Auto, config()));
+
+    ASSERT_TRUE(saveNordAppearanceMode(false, config()));
+
+    nord::base::Settings settings(config());
+
+    // A delayed scheduler update must not override
+    // an explicit manual appearance preference.
+    settings.setValue("EffectiveMode", "Dark");
+    ASSERT_TRUE(settings.sync());
+
+    EXPECT_FALSE(loadNordAppearance(config()).darkMode);
+
+    EXPECT_EQ(loadNordAppearanceMode(config()),
+              NordAppearanceMode::Light);
+}
+
+TEST_F(NordAppearanceTest, ThemeSelectionPreservesAuto)
+{
+    ASSERT_TRUE(saveNordAppearanceMode(
+        NordAppearanceMode::Auto, config()));
+
+    ASSERT_TRUE(saveNordAppearanceTheme(
+        BuiltinThemeId::Tundra, config()));
+
+    EXPECT_EQ(loadNordAppearanceMode(config()),
+              NordAppearanceMode::Auto);
+
+    EXPECT_EQ(loadNordAppearance(config()).palette,
+              SoftGlassPalette::Tundra);
+}
