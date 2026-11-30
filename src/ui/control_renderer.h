@@ -262,6 +262,31 @@ using NavigationTextStyleFunction = NavigationTextStyle (*)(
     const NavigationRenderState&,
     const Theme&);
 
+struct ScrollBarRenderState
+{
+    bool vertical;
+    bool enabled;
+    bool dragging;
+    bool hovered;
+    bool moving;
+
+    double opacity;
+    double trackStart;
+    double trackLength;
+    double handleStart;
+    double handleLength;
+    double thickness;
+};
+
+using ScrollBarPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const ScrollBarRenderState&,
+    const ColorProvider&);
+
+using ScrollIndicatorPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const ColorProvider&);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -288,6 +313,10 @@ struct ControlRenderers
     MenuItemTextStyleFunction menuItemTextStyle = nullptr;
     NavigationPaintFunction paintNavigation = nullptr;
     NavigationTextStyleFunction navigationTextStyle = nullptr;
+    ScrollBarPaintFunction paintScrollBar = nullptr;
+    ScrollIndicatorPaintFunction paintScrollIndicator = nullptr;
+    double scrollBarThickness = 0.;
+    std::optional<bool> persistentScrollBar;
 };
 
 // Register an independent renderer collection for a theme.

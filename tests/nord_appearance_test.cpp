@@ -8,6 +8,7 @@
 #include "ui/softglass_palette.h"
 #include "ui/color_provider.h"
 #include "ui/control_renderer.h"
+#include "ui/scroll_bar.h"
 #include "ui/sidebar.h"
 #include "ui/button.h"
 #include "ui/check_box.h"
@@ -888,4 +889,110 @@ TEST_F(NordAppearanceTest, ExternalNavigationRenderers)
     EXPECT_TRUE(sawSelected);
     EXPECT_TRUE(sawDisabled);
     EXPECT_TRUE(sawArctic);
+}
+
+
+TEST_F(NordAppearanceTest, ExternalScrollBarRenderers)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    static int verticalCalls = 0;
+    static int horizontalCalls = 0;
+    static bool sawDark = false;
+
+    verticalCalls = horizontalCalls = 0;
+    sawDark = false;
+
+    ControlRenderers external{};
+
+    external.paintScrollBar =
+        +[](Painter& painter, const RectF& bounds,
+            const ScrollBarRenderState& state,
+            const ColorProvider& colors) {
+
+            if (state.vertical)
+                ++verticalCalls;
+            else
+                ++horizontalCalls;
+
+            sawDark |= colors.darkMode();
+
+            EXPECT_GT(state.trackLength, 0.);
+            EXPECT_GT(state.handleLength, 0.);
+            EXPECT_DOUBLE_EQ(state.thickness, 12.);
+
+            painter.fillRoundedRect(
+                bounds, 4., Color::rgb(0x7755AA));
+        };
+
+    external.scrollBarThickness = 12.;
+    external.persistentScrollBar = true;
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    const auto& resolved = controlRenderersFor(theme);
+
+    EXPECT_EQ(
+        resolved.paintScrollIndicator,
+        original.paintScrollIndicator);
+
+    EXPECT_EQ(
+        resolved.paintNavigation,
+        original.paintNavigation);
+
+    EXPECT_TRUE(
+        resolved.persistentScrollBar.value_or(false));
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    EXPECT_DOUBLE_EQ(
+        ScrollBar::preferredThickness(), 12.);
+
+    for (auto orientation : {
+        ScrollBar::Orientation::Vertical,
+        ScrollBar::Orientation::Horizontal
+    }) {
+        Window window;
+        window.resize({220., 180.});
+
+        auto bar = std::make_unique<ScrollBar>(
+            orientation);
+
+        bar->setRange(100., 500., 200.);
+        bar->setAlwaysShown(true);
+
+        bar->setDarkMode(
+            orientation ==
+                ScrollBar::Orientation::Vertical);
+
+        window.setContentView(std::move(bar));
+        window.show();
+
+        const auto image = window.grab();
+
+        EXPECT_GT(image.width(), 0);
+    }
+
+    EXPECT_GT(verticalCalls, 0);
+    EXPECT_GT(horizontalCalls, 0);
+    EXPECT_TRUE(sawDark);
 }

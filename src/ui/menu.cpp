@@ -720,7 +720,10 @@ protected:
         const double length = std::max(kIndicatorMinimumLength, view.height * view.height / content);
         const RectF bar = {view.right() - kIndicatorWidth,
                            view.y + view.height * (m_view->scrollPosition().y / content), kIndicatorWidth, length};
-        painter.drawSmoothRectangle(bar, kIndicatorWidth / 2, color(ColorId::MenuScrollIndicator));
+        const auto& colors = ColorProvider::current();
+
+        controlRenderersFor(colors.theme())
+            .paintScrollIndicator(painter, bar, colors);
     }
 
 private:
