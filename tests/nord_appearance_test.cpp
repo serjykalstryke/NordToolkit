@@ -8,6 +8,8 @@
 #include "ui/softglass_palette.h"
 #include "ui/color_provider.h"
 #include "ui/control_renderer.h"
+#include "ui/header_button.h"
+#include "ui/window_controls.h"
 #include "ui/dialog_window.h"
 #include "ui/scroll_bar.h"
 #include "ui/sidebar.h"
@@ -1107,4 +1109,120 @@ TEST_F(NordAppearanceTest, ExternalDialogRenderers)
     EXPECT_TRUE(sawPrimary);
     EXPECT_TRUE(sawDestructive);
     EXPECT_TRUE(sawSecondary);
+}
+
+
+TEST_F(NordAppearanceTest, ExternalWindowDecorationRenderers)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    static int controlCalls = 0;
+    static int headerCalls = 0;
+
+    static bool sawClose = false;
+    static bool sawTile = false;
+    static bool sawDark = false;
+    static bool sawPressed = false;
+    static bool sawGlyph = false;
+
+    controlCalls = headerCalls = 0;
+    sawClose = sawTile = sawDark = false;
+    sawPressed = sawGlyph = false;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    ControlRenderers external{};
+
+    external.paintWindowControl =
+        +[](Painter& painter, const RectF& bounds,
+            const window_controls::State& state,
+            const ColorProvider& colors) {
+
+            ++controlCalls;
+
+            sawClose |= state.artwork == "close";
+            sawTile |= state.artwork == "tile";
+            sawDark |= colors.darkMode();
+            sawPressed |= state.pressed;
+
+            painter.fillRoundedRect(
+                bounds, 4., Color::rgb(0x7755AA));
+        };
+
+    external.paintHeaderButton =
+        +[](Painter& painter, const RectF& bounds,
+            const HeaderButtonRenderState& state,
+            const ColorProvider&) {
+
+            ++headerCalls;
+
+            sawGlyph |= state.glyph == "chevron-left";
+
+            painter.fillRoundedRect(
+                bounds, 4., Color::rgb(0x7755AA));
+        };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintDialogButton,
+        original.paintDialogButton);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    // The standalone decoration bitmap API.
+    window_controls::State state;
+
+    state.artwork = "close";
+    state.dark = true;
+    state.pressed = true;
+
+    const auto bitmap = window_controls::render(state, 1.5);
+
+    EXPECT_FALSE(bitmap.isNull());
+    EXPECT_EQ(bitmap.width(), 33);
+
+    // Native window controls and application header buttons.
+    Window window;
+    window.resize({320., 240.});
+
+    auto content = std::make_unique<Column>();
+
+    auto* controls = content->addChild<WindowControls>();
+    controls->setTilingAction([] {});
+
+    auto* back = content->addChild<HeaderButton>();
+    back->setGlyph("chevron-left");
+
+    window.setContentView(std::move(content));
+    window.show();
+
+    const auto image = window.grab();
+
+    EXPECT_GT(image.width(), 0);
+    EXPECT_GT(controlCalls, 1);
+    EXPECT_GT(headerCalls, 0);
+
+    EXPECT_TRUE(sawClose);
+    EXPECT_TRUE(sawTile);
+    EXPECT_TRUE(sawDark);
+    EXPECT_TRUE(sawPressed);
+    EXPECT_TRUE(sawGlyph);
 }

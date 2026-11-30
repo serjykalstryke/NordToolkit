@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <span>
+#include <string>
 
 #include "ui/color_mixer.h"
 
@@ -15,6 +16,10 @@ struct SkRect;
 namespace nord::ui {
 
 class Painter;
+
+namespace window_controls {
+struct State;
+}
 class Path;
 struct GlassMaterial;
 class ColorProvider;
@@ -316,6 +321,35 @@ using DialogSurfacePaintFunction = void (*)(
     Painter&, const RectF&, bool,
     const ColorProvider&);
 
+struct HeaderButtonRenderState
+{
+    std::string artwork;
+    std::string glyph;
+
+    double glyphSize;
+    double size;
+    double hoveredAlpha;
+    double pressedAlpha;
+
+    bool enabled;
+    bool active;
+    bool hovered;
+    bool pressed;
+    bool highlighted;
+
+    std::optional<Color> glyphColor;
+};
+
+using WindowControlPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const window_controls::State&,
+    const ColorProvider&);
+
+using HeaderButtonPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const HeaderButtonRenderState&,
+    const ColorProvider&);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -352,6 +386,8 @@ struct ControlRenderers
     PopupGlassFunction dialogGlassMaterial = nullptr;
     std::optional<bool> dialogGlassEnabled;
     std::optional<bool> dynamicDialogButtons;
+    WindowControlPaintFunction paintWindowControl = nullptr;
+    HeaderButtonPaintFunction paintHeaderButton = nullptr;
 };
 
 // Register an independent renderer collection for a theme.

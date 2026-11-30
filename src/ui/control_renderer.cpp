@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/control_renderer.h"
+#include "include/core/SkImage.h"
+#include "ui/icon_loader.h"
+#include "ui/window_controls.h"
 #include "ui/frosted_surface.h"
 #include "ui/popup_glass.h"
 
@@ -1659,6 +1662,199 @@ GlassMaterial softGlassDialogMaterial(
     return glass;
 }
 
+constexpr double windowControlPlate = 14.;
+constexpr double windowControlArtwork = 14.;
+constexpr double windowControlRim = .5;
+
+void paintCutefishWindowControl(
+    Painter& painter, const RectF& bounds,
+    const window_controls::State& state,
+    const ColorProvider& colors)
+{
+    const Color tint = colors.get(ColorId::HeaderButtonTint);
+    const auto centred = [&](double side) {
+        return painter.snappedRect({bounds.x + std::round((bounds.width - side) / 2),
+                                    bounds.y + std::round((bounds.height - side) / 2), side, side});
+    };
+    const Rect plate = centred(windowControlPlate);
+    // Coloured while the window is active or the pointer is on the row, grey
+    // otherwise.
+    Color fill = tint.withAlpha((state.dark ? 0.30 : 0.20) + (state.pressed ? 0.12 : 0));
+    Color ink = tint;
+    if ((state.active || state.hovered || state.pressed) && state.enabled) {
+        const Color base = state.artwork == "close" ? Color::rgb(0xEE5A6A)
+                : state.artwork == "minimize" ? Color::rgb(0xF4B63F)
+                                              : Color::rgb(0x3CC68A);
+        fill = state.pressed ? Color{uint8_t(base.r * 0.8), uint8_t(base.g * 0.8), uint8_t(base.b * 0.8), 255}
+                             : base;
+        ink = Color::rgb(0x000000).withAlpha(0.6);
+    }
+    painter.save();
+    painter.multiplyOpacity(state.enabled ? 1.0 : 0.35);
+    painter.fillDeviceRoundedRect(plate, plate.width / 2.0, fill);
+    painter.strokeDeviceRoundedRect(plate, plate.width / 2.0, Color::rgb(0x000000).withAlpha(0.12),
+                                    windowControlRim * painter.scale());
+    if (state.enabled && !state.artwork.empty() && (state.hovered || state.pressed)) {
+        const Rect icon = centred(windowControlArtwork);
+        sk_sp<SkImage> image = IconLoader::instance().glyph("window-control-" + state.artwork, icon.width, ink);
+        painter.drawImage(image.get(), icon.x, icon.y);
+    }
+    painter.restore();
+}
+
+void paintSoftGlassWindowControl(
+    Painter& painter, const RectF& bounds,
+    const window_controls::State& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    const auto appearance = softGlassTheme(
+        theme, *theme.palette, state.dark);
+
+    const auto roles = softGlassColors(
+        *theme.palette, state.dark);
+
+    const auto plate =
+        bounds.adjusted(1, 1, -1, -1);
+
+    const auto material =
+        !state.enabled ? SoftGlassMaterial::Disabled :
+        state.pressed ? SoftGlassMaterial::Pressed :
+        state.hovered ? SoftGlassMaterial::Hovered :
+        state.active ? SoftGlassMaterial::Resin :
+        SoftGlassMaterial::Disabled;
+
+    paintSoftGlassMaterial(
+        painter, plate, 6.,
+        material, appearance,
+        SoftGlassProfile::Compact);
+
+    const auto ink =
+        state.pressed && state.enabled
+            ? roles.engraved
+            : appearance.text.withAlpha(
+                state.enabled ? .95 : .40);
+
+    const double cx =
+        bounds.x + bounds.width / 2;
+
+    const double cy =
+        bounds.y + bounds.height / 2;
+
+    Path glyph;
+
+    if (state.artwork == "close") {
+        glyph.moveTo({cx - 4, cy - 4});
+        glyph.lineTo({cx + 4, cy + 4});
+        glyph.moveTo({cx + 4, cy - 4});
+        glyph.lineTo({cx - 4, cy + 4});
+    } else if (state.artwork == "minimize") {
+        glyph.moveTo({cx - 4.5, cy + 2});
+        glyph.lineTo({cx + 4.5, cy + 2});
+    } else if (state.artwork == "maximize") {
+        glyph.moveTo({cx - 4.5, cy - 4.5});
+        glyph.lineTo({cx + 4.5, cy - 4.5});
+        glyph.lineTo({cx + 4.5, cy + 4.5});
+        glyph.lineTo({cx - 4.5, cy + 4.5});
+        glyph.close();
+    } else if (state.artwork == "restore") {
+        glyph.moveTo({cx - 1.5, cy - 3});
+        glyph.lineTo({cx - 1.5, cy - 5});
+        glyph.lineTo({cx + 5, cy - 5});
+        glyph.lineTo({cx + 5, cy + 1.5});
+        glyph.lineTo({cx + 3, cy + 1.5});
+
+        glyph.moveTo({cx - 5, cy - 2});
+        glyph.lineTo({cx + 2, cy - 2});
+        glyph.lineTo({cx + 2, cy + 5});
+        glyph.lineTo({cx - 5, cy + 5});
+        glyph.close();
+    } else if (state.artwork == "tile") {
+        glyph.moveTo({cx - 5.5, cy - 4});
+        glyph.lineTo({cx + 5.5, cy - 4});
+        glyph.lineTo({cx + 5.5, cy + 4});
+        glyph.lineTo({cx - 5.5, cy + 4});
+        glyph.close();
+
+        glyph.moveTo({cx, cy - 4});
+        glyph.lineTo({cx, cy + 4});
+    }
+
+    painter.save();
+    painter.translate({0, .65});
+
+    painter.strokePath(
+        glyph, roles.rim.withAlpha(.35), 1.7);
+
+    painter.restore();
+    painter.strokePath(glyph, ink, 1.35);
+}
+
+void paintStandardHeaderButton(
+    Painter& painter, const RectF& bounds,
+    const HeaderButtonRenderState& state,
+    const ColorProvider& colors)
+{
+    const Color tint =
+        colors.get(ColorId::HeaderButtonTint);
+
+    const Rect box = painter.deviceRect(bounds);
+
+    const double iconSize =
+        state.glyph.empty() ? 24. : state.glyphSize;
+
+    const Rect icon = painter.snappedRect({
+        bounds.x + std::round((bounds.width - iconSize) / 2),
+        bounds.y + std::round((bounds.height - iconSize) / 2),
+        iconSize, iconSize
+    });
+
+    if (state.enabled &&
+        (state.pressed || state.hovered || state.highlighted)) {
+
+        const double alpha = state.pressed
+            ? state.pressedAlpha
+            : state.hoveredAlpha;
+
+        const int margin = int(std::lround(
+            state.size * .1 * painter.scale()));
+
+        int plate =
+            std::min(box.width, box.height) - 2 * margin;
+
+        if ((plate - icon.width) % 2 != 0)
+            plate -= 1;
+
+        painter.fillDeviceRoundedRect(
+            {
+                icon.x + (icon.width - plate) / 2,
+                icon.y + (icon.height - plate) / 2,
+                plate, plate
+            },
+            plate / 2.0, tint.withAlpha(alpha));
+    }
+
+    if (state.artwork.empty() && state.glyph.empty())
+        return;
+
+    const double opacity = !state.enabled
+        ? .35 : state.active ? 1. : .6;
+
+    const Color ink = state.glyphColor.value_or(tint);
+
+    sk_sp<SkImage> image = state.glyph.empty()
+        ? IconLoader::instance().glyph(
+            "window-" + state.artwork, icon.width, ink)
+        : IconLoader::instance().glyph(
+            state.glyph, icon.width, ink);
+
+    painter.save();
+    painter.multiplyOpacity(opacity);
+    painter.drawImage(image.get(), icon.x, icon.y);
+    painter.restore();
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -1692,7 +1888,9 @@ const ControlRenderers cutefishRenderers{
     paintCutefishDialogSurface,
     cutefishDialogMaterial,
     false,
-    false
+    false,
+    paintCutefishWindowControl,
+    paintStandardHeaderButton
 };
 
 const ControlRenderers softGlassRenderers{
@@ -1728,7 +1926,9 @@ const ControlRenderers softGlassRenderers{
     paintSoftGlassDialogSurface,
     softGlassDialogMaterial,
     true,
-    true
+    true,
+    paintSoftGlassWindowControl,
+    paintStandardHeaderButton
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -1777,7 +1977,9 @@ bool registerControlRenderers(
         !renderers.paintDialogSurface &&
         !renderers.dialogGlassMaterial &&
         !renderers.dialogGlassEnabled.has_value() &&
-        !renderers.dynamicDialogButtons.has_value())
+        !renderers.dynamicDialogButtons.has_value() &&
+        !renderers.paintWindowControl &&
+        !renderers.paintHeaderButton)
         return false;
 
     if (!std::isfinite(renderers.scrollBarThickness) ||
@@ -1909,6 +2111,14 @@ bool registerControlRenderers(
     if (!renderers.dynamicDialogButtons.has_value())
         renderers.dynamicDialogButtons =
             fallback.dynamicDialogButtons;
+
+    if (!renderers.paintWindowControl)
+        renderers.paintWindowControl =
+            fallback.paintWindowControl;
+
+    if (!renderers.paintHeaderButton)
+        renderers.paintHeaderButton =
+            fallback.paintHeaderButton;
 
     registeredRenderers[index] = renderers;
     return true;

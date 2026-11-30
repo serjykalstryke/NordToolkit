@@ -12,139 +12,26 @@
 
 #include "ui/bitmap_private.h"
 #include "ui/color_provider.h"
+#include "ui/control_renderer.h"
 #include "ui/icon_loader.h"
 #include "ui/painter.h"
 #include "ui/application.h"
 #include "ui/header_button.h"
 #include "ui/window.h"
 #include "ui/theme.h"
-#include "ui/softglass_material.h"
-#include "ui/softglass_palette.h"
 
 namespace nord::ui::window_controls {
 
-static constexpr double kPlate = 14;
-static constexpr double kArtwork = 14;
-static constexpr double kRim = 0.5;
 
 void paint(Painter& painter, const RectF& bounds, const State& state)
 {
     const auto& theme = Theme::current();
 
-    if (theme.palette) {
-        const auto appearance = softGlassTheme(
-            theme, *theme.palette, state.dark);
+    const auto& colors =
+        ColorProvider::forMode(state.dark);
 
-        const auto roles = softGlassColors(
-            *theme.palette, state.dark);
-
-        const auto plate =
-            bounds.adjusted(1, 1, -1, -1);
-
-        const auto material =
-            !state.enabled ? SoftGlassMaterial::Disabled :
-            state.pressed ? SoftGlassMaterial::Pressed :
-            state.hovered ? SoftGlassMaterial::Hovered :
-            state.active ? SoftGlassMaterial::Resin :
-            SoftGlassMaterial::Disabled;
-
-        paintSoftGlassMaterial(
-            painter, plate, 6.,
-            material, appearance,
-            SoftGlassProfile::Compact);
-
-        const auto ink =
-            state.pressed && state.enabled
-                ? roles.engraved
-                : appearance.text.withAlpha(
-                    state.enabled ? .95 : .40);
-
-        const double cx =
-            bounds.x + bounds.width / 2;
-
-        const double cy =
-            bounds.y + bounds.height / 2;
-
-        Path glyph;
-
-        if (state.artwork == "close") {
-            glyph.moveTo({cx - 4, cy - 4});
-            glyph.lineTo({cx + 4, cy + 4});
-            glyph.moveTo({cx + 4, cy - 4});
-            glyph.lineTo({cx - 4, cy + 4});
-        } else if (state.artwork == "minimize") {
-            glyph.moveTo({cx - 4.5, cy + 2});
-            glyph.lineTo({cx + 4.5, cy + 2});
-        } else if (state.artwork == "maximize") {
-            glyph.moveTo({cx - 4.5, cy - 4.5});
-            glyph.lineTo({cx + 4.5, cy - 4.5});
-            glyph.lineTo({cx + 4.5, cy + 4.5});
-            glyph.lineTo({cx - 4.5, cy + 4.5});
-            glyph.close();
-        } else if (state.artwork == "restore") {
-            glyph.moveTo({cx - 1.5, cy - 3});
-            glyph.lineTo({cx - 1.5, cy - 5});
-            glyph.lineTo({cx + 5, cy - 5});
-            glyph.lineTo({cx + 5, cy + 1.5});
-            glyph.lineTo({cx + 3, cy + 1.5});
-
-            glyph.moveTo({cx - 5, cy - 2});
-            glyph.lineTo({cx + 2, cy - 2});
-            glyph.lineTo({cx + 2, cy + 5});
-            glyph.lineTo({cx - 5, cy + 5});
-            glyph.close();
-        } else if (state.artwork == "tile") {
-            glyph.moveTo({cx - 5.5, cy - 4});
-            glyph.lineTo({cx + 5.5, cy - 4});
-            glyph.lineTo({cx + 5.5, cy + 4});
-            glyph.lineTo({cx - 5.5, cy + 4});
-            glyph.close();
-
-            glyph.moveTo({cx, cy - 4});
-            glyph.lineTo({cx, cy + 4});
-        }
-
-        painter.save();
-        painter.translate({0, .65});
-
-        painter.strokePath(
-            glyph, roles.rim.withAlpha(.35), 1.7);
-
-        painter.restore();
-        painter.strokePath(glyph, ink, 1.35);
-
-        return;
-    }
-
-    const Color tint = ColorProvider::forMode(state.dark).get(ColorId::HeaderButtonTint);
-    const auto centred = [&](double side) {
-        return painter.snappedRect({bounds.x + std::round((bounds.width - side) / 2),
-                                    bounds.y + std::round((bounds.height - side) / 2), side, side});
-    };
-    const Rect plate = centred(kPlate);
-    // Coloured while the window is active or the pointer is on the row, grey
-    // otherwise.
-    Color fill = tint.withAlpha((state.dark ? 0.30 : 0.20) + (state.pressed ? 0.12 : 0));
-    Color ink = tint;
-    if ((state.active || state.hovered || state.pressed) && state.enabled) {
-        const Color base = state.artwork == "close" ? Color::rgb(0xEE5A6A)
-                : state.artwork == "minimize" ? Color::rgb(0xF4B63F)
-                                              : Color::rgb(0x3CC68A);
-        fill = state.pressed ? Color{uint8_t(base.r * 0.8), uint8_t(base.g * 0.8), uint8_t(base.b * 0.8), 255}
-                             : base;
-        ink = Color::rgb(0x000000).withAlpha(0.6);
-    }
-    painter.save();
-    painter.multiplyOpacity(state.enabled ? 1.0 : 0.35);
-    painter.fillDeviceRoundedRect(plate, plate.width / 2.0, fill);
-    painter.strokeDeviceRoundedRect(plate, plate.width / 2.0, Color::rgb(0x000000).withAlpha(0.12),
-                                    kRim * painter.scale());
-    if (state.enabled && !state.artwork.empty() && (state.hovered || state.pressed)) {
-        const Rect icon = centred(kArtwork);
-        sk_sp<SkImage> image = IconLoader::instance().glyph("window-control-" + state.artwork, icon.width, ink);
-        painter.drawImage(image.get(), icon.x, icon.y);
-    }
-    painter.restore();
+    controlRenderersFor(theme).paintWindowControl(
+        painter, bounds, state, colors);
 }
 
 Bitmap render(const State& state, double scale, Bitmap::Format format)
