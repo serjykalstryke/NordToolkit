@@ -6,8 +6,7 @@
 #include "ui/keys.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
-#include "ui/softglass_material.h"
-#include "ui/softglass_palette.h"
+#include "ui/control_renderer.h"
 
 namespace nord::ui {
 
@@ -37,52 +36,16 @@ protected:
     void paint(Painter& painter) override
     {
         const auto& theme = Theme::current();
-        const auto bounds = localRect();
 
-        if (bounds.height < 12. ||
-            (!m_hovered && !m_dragging &&
-             !hasVisibleFocus()))
-            return;
-
-        const double length =
-            std::min(48., bounds.height - 8.);
-
-        const RectF handle{
-            bounds.width / 2 - 1.5,
-            (bounds.height - length) / 2,
-            3., length
+        const SplitDividerRenderState state{
+            .enabled = isEnabled(),
+            .hovered = m_hovered,
+            .dragging = m_dragging,
+            .focused = hasVisibleFocus()
         };
 
-        if (theme.palette) {
-            const auto roles = softGlassColors(
-                *theme.palette, theme.darkMode);
-
-            painter.fillRoundedRect(
-                handle, 1.5, roles.well);
-
-            if (isEnabled()) {
-                const double illumination =
-                    m_dragging ? 1. :
-                    m_hovered ? .44 : .32;
-
-                painter.fillRoundedRect(
-                    handle, 1.5,
-                    softGlassValueLight(1., theme)
-                        .withAlpha(illumination));
-            }
-
-            if (hasVisibleFocus()) {
-                painter.strokeRoundedRect(
-                    handle.adjusted(-1, -2, 1, 2),
-                    2., roles.focus);
-            }
-        } else {
-            painter.fillRoundedRect(
-                handle, 1.5,
-                theme.text.withAlpha(
-                    m_dragging ? .9 :
-                    m_hovered ? .6 : .25));
-        }
+        controlRenderersFor(theme).paintSplitDivider(
+            painter, localRect(), state, theme);
     }
 
     void pointerEnter() override

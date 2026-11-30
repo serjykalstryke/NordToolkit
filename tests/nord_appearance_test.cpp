@@ -8,6 +8,9 @@
 #include "ui/softglass_palette.h"
 #include "ui/color_provider.h"
 #include "ui/control_renderer.h"
+#include "ui/test_input.h"
+#include "ui/scroll_view.h"
+#include "ui/split_view.h"
 #include "ui/label.h"
 #include "ui/paper_surface.h"
 #include "ui/frosted_surface.h"
@@ -1389,4 +1392,148 @@ TEST_F(NordAppearanceTest, ExternalMaterialRenderers)
         controlRenderersFor(accessible)
             .recessedLabelStyle(accessible)
             .has_value());
+}
+
+
+TEST_F(NordAppearanceTest, ExternalSplitAndScrollViewStyles)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    static int dividerCalls = 0;
+    static bool sawHover = false;
+
+    dividerCalls = 0;
+    sawHover = false;
+
+    ControlRenderers invalid{};
+    invalid.scrollViewStyle =
+        ScrollViewStyle{-1., 0., false};
+
+    EXPECT_FALSE(
+        registerControlRenderers(id, invalid));
+
+    ControlRenderers external{};
+
+    external.paintSplitDivider =
+        +[](Painter& painter, const RectF& bounds,
+            const SplitDividerRenderState& state,
+            const Theme&) {
+
+            ++dividerCalls;
+            sawHover |= state.hovered;
+
+            painter.fillRoundedRect(
+                bounds, 2., Color::rgb(0x7755AA));
+        };
+
+    external.scrollViewStyle =
+        ScrollViewStyle{11., 7., true};
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    const auto& resolved = controlRenderersFor(theme);
+
+    EXPECT_EQ(
+        resolved.paintScrollBar,
+        original.paintScrollBar);
+
+    ASSERT_TRUE(resolved.scrollViewStyle.has_value());
+
+    EXPECT_DOUBLE_EQ(
+        resolved.scrollViewStyle->edgeInset, 11.);
+
+    EXPECT_DOUBLE_EQ(
+        resolved.scrollViewStyle->cornerGap, 7.);
+
+    EXPECT_TRUE(
+        resolved.scrollViewStyle->avoidCornerOverlap);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    {
+        Window window;
+        window.resize({520., 300.});
+
+        auto split = std::make_unique<SplitView>();
+        auto* view = split.get();
+
+        view->setLeadingWidth(180.);
+
+        window.setContentView(std::move(split));
+        window.show();
+        window.grab();
+
+        const double boundary =
+            view->leadingPane()->geometry().width;
+
+        TestInput::movePointer(
+            window,
+            view->mapToWindow({boundary, 140.}));
+
+        window.grab();
+
+        EXPECT_GT(dividerCalls, 0);
+        EXPECT_TRUE(sawHover);
+    }
+
+    {
+        Window window;
+        window.resize({320., 240.});
+
+        auto scroll = std::make_unique<ScrollView>();
+        auto* view = scroll.get();
+
+        window.setContentView(std::move(scroll));
+        window.show();
+        window.grab();
+
+        const double width =
+            ScrollBar::preferredThickness();
+
+        const double expected =
+            view->localRect().width - width - 11.;
+
+        bool found = false;
+
+        for (const auto& child : view->children()) {
+            const auto* bar =
+                dynamic_cast<const ScrollBar*>(
+                    child.get());
+
+            if (!bar)
+                continue;
+
+            if (bar->geometry().width != width)
+                continue;
+
+            EXPECT_DOUBLE_EQ(
+                bar->geometry().x, expected);
+
+            EXPECT_DOUBLE_EQ(
+                bar->geometry().y, 11.);
+
+            found = true;
+        }
+
+        EXPECT_TRUE(found);
+    }
 }

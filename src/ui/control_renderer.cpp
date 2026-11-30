@@ -1890,6 +1890,75 @@ softGlassRecessedLabelStyle(const Theme& theme)
     };
 }
 
+void paintCutefishSplitDivider(
+    Painter& painter, const RectF& bounds,
+    const SplitDividerRenderState& state,
+    const Theme& theme)
+{
+    if (bounds.height < 12. ||
+        (!state.hovered && !state.dragging &&
+         !state.focused))
+        return;
+
+    const double length =
+        std::min(48., bounds.height - 8.);
+
+    const RectF handle{
+        bounds.width / 2 - 1.5,
+        (bounds.height - length) / 2,
+        3., length
+    };
+
+    painter.fillRoundedRect(
+        handle, 1.5,
+        theme.text.withAlpha(
+            state.dragging ? .9 :
+            state.hovered ? .6 : .25));
+}
+
+void paintSoftGlassSplitDivider(
+    Painter& painter, const RectF& bounds,
+    const SplitDividerRenderState& state,
+    const Theme& theme)
+{
+    if (bounds.height < 12. ||
+        (!state.hovered && !state.dragging &&
+         !state.focused))
+        return;
+
+    const double length =
+        std::min(48., bounds.height - 8.);
+
+    const RectF handle{
+        bounds.width / 2 - 1.5,
+        (bounds.height - length) / 2,
+        3., length
+    };
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    painter.fillRoundedRect(
+        handle, 1.5, roles.well);
+
+    if (state.enabled) {
+        const double illumination =
+            state.dragging ? 1. :
+            state.hovered ? .44 : .32;
+
+        painter.fillRoundedRect(
+            handle, 1.5,
+            softGlassValueLight(1., theme)
+                .withAlpha(illumination));
+    }
+
+    if (state.focused) {
+        painter.strokeRoundedRect(
+            handle.adjusted(-1, -2, 1, 2),
+            2., roles.focus);
+    }
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -1928,7 +1997,9 @@ const ControlRenderers cutefishRenderers{
     paintStandardHeaderButton,
     detail::paintBuiltinFrostedSurface,
     detail::paintBuiltinPaperSurface,
-    cutefishRecessedLabelStyle
+    cutefishRecessedLabelStyle,
+    paintCutefishSplitDivider,
+    ScrollViewStyle{0., 0., false}
 };
 
 const ControlRenderers softGlassRenderers{
@@ -1969,7 +2040,9 @@ const ControlRenderers softGlassRenderers{
     paintStandardHeaderButton,
     detail::paintBuiltinFrostedSurface,
     detail::paintBuiltinPaperSurface,
-    softGlassRecessedLabelStyle
+    softGlassRecessedLabelStyle,
+    paintSoftGlassSplitDivider,
+    ScrollViewStyle{8., 6., true}
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -2023,8 +2096,20 @@ bool registerControlRenderers(
         !renderers.paintHeaderButton &&
         !renderers.paintFrostedSurface &&
         !renderers.paintPaperSurface &&
-        !renderers.recessedLabelStyle)
+        !renderers.recessedLabelStyle &&
+        !renderers.paintSplitDivider &&
+        !renderers.scrollViewStyle.has_value())
         return false;
+
+    if (renderers.scrollViewStyle) {
+        const auto& style = *renderers.scrollViewStyle;
+
+        if (!std::isfinite(style.edgeInset) ||
+            !std::isfinite(style.cornerGap) ||
+            style.edgeInset < 0. ||
+            style.cornerGap < 0.)
+            return false;
+    }
 
     if (!std::isfinite(renderers.scrollBarThickness) ||
         renderers.scrollBarThickness < 0. ||
@@ -2175,6 +2260,14 @@ bool registerControlRenderers(
     if (!renderers.recessedLabelStyle)
         renderers.recessedLabelStyle =
             fallback.recessedLabelStyle;
+
+    if (!renderers.paintSplitDivider)
+        renderers.paintSplitDivider =
+            fallback.paintSplitDivider;
+
+    if (!renderers.scrollViewStyle.has_value())
+        renderers.scrollViewStyle =
+            fallback.scrollViewStyle;
 
     registeredRenderers[index] = renderers;
     return true;

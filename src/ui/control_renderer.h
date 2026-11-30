@@ -369,6 +369,26 @@ using PaperSurfacePaintFunction = void (*)(
 using RecessedLabelStyleFunction =
     std::optional<RecessedLabelStyle> (*)(const Theme&);
 
+struct SplitDividerRenderState
+{
+    bool enabled;
+    bool hovered;
+    bool dragging;
+    bool focused;
+};
+
+using SplitDividerPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const SplitDividerRenderState&,
+    const Theme&);
+
+struct ScrollViewStyle
+{
+    double edgeInset;
+    double cornerGap;
+    bool avoidCornerOverlap;
+};
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -410,6 +430,8 @@ struct ControlRenderers
     FrostedSurfacePaintFunction paintFrostedSurface = nullptr;
     PaperSurfacePaintFunction paintPaperSurface = nullptr;
     RecessedLabelStyleFunction recessedLabelStyle = nullptr;
+    SplitDividerPaintFunction paintSplitDivider = nullptr;
+    std::optional<ScrollViewStyle> scrollViewStyle;
 };
 
 // Register an independent renderer collection for a theme.

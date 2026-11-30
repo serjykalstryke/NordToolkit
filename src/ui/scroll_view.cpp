@@ -3,6 +3,7 @@
 
 #include "ui/scroll_view.h"
 #include "ui/theme.h"
+#include "ui/control_renderer.h"
 
 #include <algorithm>
 
@@ -249,13 +250,13 @@ void ScrollView::layout()
         m_contentSize = {};
     }
 
-    // SoftGlass scrollbars float inside the surface
-    // without reserving space in the content layout.
-    const bool softGlass =
-        Theme::current().palette.has_value();
+    const auto style =
+        controlRenderersFor(Theme::current())
+            .scrollViewStyle.value_or(
+                ScrollViewStyle{0., 0., false});
 
-    const double edgeInset = softGlass ? 8. : 0.;
-    const double cornerGap = softGlass ? 6. : 0.;
+    const double edgeInset = style.edgeInset;
+    const double cornerGap = style.cornerGap;
 
     const bool verticalNeeded =
         m_vertical &&
@@ -267,7 +268,8 @@ void ScrollView::layout()
         m_contentSize.width > bounds.width;
 
     const bool bothNeeded =
-        softGlass && verticalNeeded && horizontalNeeded;
+        style.avoidCornerOverlap &&
+        verticalNeeded && horizontalNeeded;
 
     const double cornerClearance =
         bothNeeded ? barWidth + cornerGap : 0.;
