@@ -1458,6 +1458,207 @@ void paintStandardScrollIndicator(
         colors.get(ColorId::MenuScrollIndicator));
 }
 
+void paintCutefishDialogButton(
+    Painter& painter, const RectF& bounds,
+    const DialogButtonRenderState& state,
+    const ColorProvider& colors)
+{
+    constexpr double focusRing = 3.;
+    const double radius = bounds.height / 2;
+
+    const auto action = colors.get(
+        state.destructive
+            ? ColorId::DestructiveAction
+            : ColorId::Highlight);
+
+    const Color surface = state.primary
+        ? action
+        : colors.get(ColorId::DialogButtonBackground);
+
+    Color fill = surface;
+
+    if (state.enabled && state.pressed)
+        fill = surface.darker(1.08);
+    else if (state.enabled && state.hovered)
+        fill = state.primary
+            ? surface.lighter(1.05)
+            : colors.get(
+                ColorId::DialogButtonBackgroundHovered);
+
+    const double pixel = 1 / painter.scale();
+
+    painter.drawRoundedRect(
+        bounds, {radius}, fill, pixel,
+        state.primary
+            ? action.darker(1.25)
+            : colors.get(ColorId::DialogButtonBorder));
+
+    const auto innerEdge = colors.get(
+        state.primary
+            ? ColorId::DialogButtonProminentInnerEdge
+            : ColorId::DialogButtonInnerEdge);
+
+    if (innerEdge.a > 0) {
+        painter.drawRoundedRect(
+            bounds.adjusted(
+                pixel, pixel, -pixel, -pixel),
+            {radius, pixel},
+            Color{0, 0, 0, 0}, pixel, innerEdge);
+    }
+
+    if (state.focused) {
+        painter.drawRoundedRect(
+            bounds.adjusted(
+                -focusRing, -focusRing,
+                focusRing, focusRing),
+            {radius, -focusRing},
+            Color{0, 0, 0, 0}, 2,
+            state.primary
+                ? action.withAlpha(.3)
+                : colors.get(
+                    ColorId::DialogButtonFocusRing));
+    }
+}
+
+void paintSoftGlassDialogButton(
+    Painter& painter, const RectF& bounds,
+    const DialogButtonRenderState& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    const auto material =
+        !state.enabled ? SoftGlassMaterial::Disabled :
+        state.pressed ? SoftGlassMaterial::Pressed :
+        state.primary ? SoftGlassMaterial::Engaged :
+        state.hovered ? SoftGlassMaterial::Hovered :
+        SoftGlassMaterial::Resin;
+
+    constexpr double corner = 9.;
+
+    paintSoftGlassMaterial(
+        painter, bounds, corner,
+        material, theme,
+        SoftGlassProfile::Compact);
+
+    if (state.primary && state.destructive &&
+        state.enabled) {
+
+        const auto face = bounds.adjusted(
+            2., state.pressed ? 4. : 2.,
+            -2., -2.);
+
+        const auto upper = Color::rgb(
+            state.hovered ? 0xC15C56 : 0xAC514B);
+
+        const auto lower = Color::rgb(0x713530);
+
+        if (theme.reduceTransparency) {
+            painter.fillRoundedRect(
+                face, 7., lower);
+        } else {
+            painter.fillRoundedRect(
+                face, 7.,
+                LinearGradient::vertical(
+                    face, upper, lower));
+
+            painter.strokeRoundedRect(
+                face, 7.,
+                Color::rgb(0xECA19A).withAlpha(.65));
+        }
+    }
+
+    if (state.focused)
+        paintSoftGlassFocus(
+            painter, bounds, corner, theme);
+}
+
+DialogButtonTextStyle cutefishDialogButtonText(
+    const DialogButtonRenderState& state,
+    const ColorProvider&)
+{
+    return {
+        state.primary
+            ? std::optional<ColorRecipe>(
+                ColorId::DialogButtonProminentText)
+            : std::nullopt,
+        false
+    };
+}
+
+DialogButtonTextStyle softGlassDialogButtonText(
+    const DialogButtonRenderState& state,
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    const auto ink =
+        !state.enabled ? theme.disabledText :
+        state.primary && state.destructive
+            ? Color::rgb(0xFFF4EF) :
+        state.pressed && theme.reduceTransparency
+            ? theme.text :
+        state.primary || state.pressed
+            ? roles.engraved :
+        theme.darkMode
+            ? roles.navText :
+            roles.engraved;
+
+    return {ink, true};
+}
+
+// Classic dialogs already have a window background.
+void paintCutefishDialogSurface(
+    Painter&, const RectF&, bool,
+    const ColorProvider&)
+{
+}
+
+void paintSoftGlassDialogSurface(
+    Painter& painter, const RectF& bounds,
+    bool backdropAvailable,
+    const ColorProvider& colors)
+{
+    paintFrostedSurface(
+        painter, bounds, 14.,
+        FrostedRole::Floating, .78,
+        backdropAvailable, colors.theme());
+}
+
+GlassMaterial cutefishDialogMaterial(
+    const ColorProvider& colors)
+{
+    return popupGlass(colors.darkMode());
+}
+
+GlassMaterial softGlassDialogMaterial(
+    const ColorProvider& colors)
+{
+    const auto& theme = colors.theme();
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    GlassMaterial glass;
+
+    glass.blurSigma = 20.;
+    glass.bevel = 8.;
+    glass.depth = 10.;
+    glass.displacement = 3.;
+    glass.chroma = .01;
+    glass.saturation = .85;
+
+    glass.tintRed = roles.surface.r / 255.;
+    glass.tintGreen = roles.surface.g / 255.;
+    glass.tintBlue = roles.surface.b / 255.;
+    glass.tintAlpha = .15;
+
+    return glass;
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -1485,6 +1686,12 @@ const ControlRenderers cutefishRenderers{
     paintCutefishScrollBar,
     paintStandardScrollIndicator,
     8.,
+    false,
+    paintCutefishDialogButton,
+    cutefishDialogButtonText,
+    paintCutefishDialogSurface,
+    cutefishDialogMaterial,
+    false,
     false
 };
 
@@ -1515,6 +1722,12 @@ const ControlRenderers softGlassRenderers{
     paintSoftGlassScrollBar,
     paintStandardScrollIndicator,
     14.,
+    true,
+    paintSoftGlassDialogButton,
+    softGlassDialogButtonText,
+    paintSoftGlassDialogSurface,
+    softGlassDialogMaterial,
+    true,
     true
 };
 
@@ -1558,7 +1771,13 @@ bool registerControlRenderers(
         !renderers.paintScrollBar &&
         !renderers.paintScrollIndicator &&
         renderers.scrollBarThickness == 0. &&
-        !renderers.persistentScrollBar.has_value())
+        !renderers.persistentScrollBar.has_value() &&
+        !renderers.paintDialogButton &&
+        !renderers.dialogButtonTextStyle &&
+        !renderers.paintDialogSurface &&
+        !renderers.dialogGlassMaterial &&
+        !renderers.dialogGlassEnabled.has_value() &&
+        !renderers.dynamicDialogButtons.has_value())
         return false;
 
     if (!std::isfinite(renderers.scrollBarThickness) ||
@@ -1666,6 +1885,30 @@ bool registerControlRenderers(
     if (!renderers.persistentScrollBar.has_value())
         renderers.persistentScrollBar =
             fallback.persistentScrollBar;
+
+    if (!renderers.paintDialogButton)
+        renderers.paintDialogButton =
+            fallback.paintDialogButton;
+
+    if (!renderers.dialogButtonTextStyle)
+        renderers.dialogButtonTextStyle =
+            fallback.dialogButtonTextStyle;
+
+    if (!renderers.paintDialogSurface)
+        renderers.paintDialogSurface =
+            fallback.paintDialogSurface;
+
+    if (!renderers.dialogGlassMaterial)
+        renderers.dialogGlassMaterial =
+            fallback.dialogGlassMaterial;
+
+    if (!renderers.dialogGlassEnabled.has_value())
+        renderers.dialogGlassEnabled =
+            fallback.dialogGlassEnabled;
+
+    if (!renderers.dynamicDialogButtons.has_value())
+        renderers.dynamicDialogButtons =
+            fallback.dynamicDialogButtons;
 
     registeredRenderers[index] = renderers;
     return true;

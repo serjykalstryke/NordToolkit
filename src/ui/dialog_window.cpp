@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/color_provider.h"
+#include "ui/control_renderer.h"
 #include "ui/dialog_window.h"
 
 #include <algorithm>
@@ -19,9 +20,6 @@
 #include "ui/window.h"
 #include "ui/window_controls.h"
 #include "ui/window_header.h"
-#include "ui/frosted_surface.h"
-#include "ui/softglass_material.h"
-#include "ui/softglass_palette.h"
 #include <optional>
 
 
@@ -69,8 +67,11 @@ public:
 
         const auto& theme = Theme::current();
 
+        const auto& renderers =
+            controlRenderersFor(theme);
+
         const bool available =
-            theme.palette.has_value() &&
+            renderers.dialogGlassEnabled.value_or(false) &&
             !theme.reduceTransparency &&
             window->backgroundGlassAvailable();
 
@@ -99,22 +100,9 @@ public:
             bounds.height <= 0)
             return;
 
-        const auto roles = softGlassColors(
-            *theme.palette, theme.darkMode);
-
-        GlassMaterial glass;
-
-        glass.blurSigma = 20.;
-        glass.bevel = 8.;
-        glass.depth = 10.;
-        glass.displacement = 3.;
-        glass.chroma = .01;
-        glass.saturation = .85;
-
-        glass.tintRed = roles.surface.r / 255.;
-        glass.tintGreen = roles.surface.g / 255.;
-        glass.tintBlue = roles.surface.b / 255.;
-        glass.tintAlpha = .15;
+        const auto glass =
+            renderers.dialogGlassMaterial(
+                ColorProvider::current());
 
         if (!m_glass || *m_glass != glass) {
             window->setBackgroundGlass(glass);
@@ -129,19 +117,11 @@ public:
 
     void paint(Painter& painter, RectF bounds)
     {
-        const auto& theme = Theme::current();
+        const auto& colors = ColorProvider::current();
 
-        if (!theme.palette)
-            return;
-
-        paintFrostedSurface(
-            painter,
-            bounds,
-            14.,
-            FrostedRole::Floating,
-            .78,
-            m_available,
-            theme);
+        controlRenderersFor(colors.theme())
+            .paintDialogSurface(
+                painter, bounds, m_available, colors);
     }
 
 private:
@@ -173,7 +153,8 @@ void DialogButton::setPrimary(bool primary)
 {
     m_primary = primary;
     m_label->setColor(primary ? std::optional<ColorRecipe>(ColorId::DialogButtonProminentText) : std::nullopt);
-    if (Theme::current().palette)
+    if (controlRenderersFor(Theme::current())
+            .dynamicDialogButtons.value_or(false))
         requestLayout();
     requestPaint();
 }
@@ -181,7 +162,8 @@ void DialogButton::setPrimary(bool primary)
 void DialogButton::setDestructive(bool destructive)
 {
     m_destructive = destructive;
-    if (Theme::current().palette)
+    if (controlRenderersFor(Theme::current())
+            .dynamicDialogButtons.value_or(false))
         requestLayout();
     requestPaint();
 }
@@ -201,36 +183,23 @@ void DialogButton::layout()
 {
     m_label->setGeometry(localRect());
 
-    const auto& theme = Theme::current();
+    const auto& colors = ColorProvider::current();
 
-    m_label->setRecessed(
-        theme.palette.has_value());
+    const DialogButtonRenderState state{
+        .enabled = isEnabled(),
+        .primary = m_primary,
+        .destructive = m_destructive,
+        .hovered = m_hovered,
+        .pressed = m_pressed,
+        .focused = hasVisibleFocus()
+    };
 
-    if (!theme.palette) {
-        m_label->setColor(
-            m_primary
-                ? std::optional<ColorRecipe>(
-                    ColorId::DialogButtonProminentText)
-                : std::nullopt);
-        return;
-    }
+    const auto style =
+        controlRenderersFor(colors.theme())
+            .dialogButtonTextStyle(state, colors);
 
-    const auto roles = softGlassColors(
-        *theme.palette, theme.darkMode);
-
-    const auto ink =
-        !isEnabled() ? theme.disabledText :
-        m_primary && m_destructive
-            ? Color::rgb(0xFFF4EF) :
-        m_pressed && theme.reduceTransparency
-            ? theme.text :
-        m_primary || m_pressed
-            ? roles.engraved :
-        theme.darkMode
-            ? roles.navText
-            : roles.engraved;
-
-    m_label->setColor(ink);
+    m_label->setColor(style.color);
+    m_label->setRecessed(style.recessed);
 }
 
 Color DialogButton::actionColor() const
@@ -240,95 +209,27 @@ Color DialogButton::actionColor() const
 
 void DialogButton::paint(Painter& painter)
 {
-    const RectF bounds = localRect();
-    const double radius = bounds.height / 2;
+    const auto& colors = ColorProvider::current();
 
-    const auto& theme = Theme::current();
+    const DialogButtonRenderState state{
+        .enabled = isEnabled(),
+        .primary = m_primary,
+        .destructive = m_destructive,
+        .hovered = m_hovered,
+        .pressed = m_pressed,
+        .focused = hasVisibleFocus()
+    };
 
-    if (theme.palette) {
-        const auto roles = softGlassColors(
-            *theme.palette, theme.darkMode);
-
-        const auto material =
-            !isEnabled() ? SoftGlassMaterial::Disabled :
-            m_pressed ? SoftGlassMaterial::Pressed :
-            m_primary ? SoftGlassMaterial::Engaged :
-            m_hovered ? SoftGlassMaterial::Hovered :
-            SoftGlassMaterial::Resin;
-
-        const double corner = 9.;
-
-        paintSoftGlassMaterial(
-            painter, bounds, corner,
-            material, theme,
-            SoftGlassProfile::Compact);
-
-        // Destructive actions carry their own
-        // semantic pigmentation.
-        if (m_primary && m_destructive &&
-            isEnabled()) {
-
-            const auto face = bounds.adjusted(
-                2., m_pressed ? 4. : 2.,
-                -2., -2.);
-
-            const auto upper = Color::rgb(
-                m_hovered ? 0xC15C56 : 0xAC514B);
-
-            const auto lower =
-                Color::rgb(0x713530);
-
-            if (theme.reduceTransparency) {
-                painter.fillRoundedRect(
-                    face, 7., lower);
-            } else {
-                painter.fillRoundedRect(
-                    face, 7.,
-                    LinearGradient::vertical(
-                        face, upper, lower));
-
-                painter.strokeRoundedRect(
-                    face, 7.,
-                    Color::rgb(0xECA19A)
-                        .withAlpha(.65));
-            }
-        }
-
-        if (hasVisibleFocus()) {
-            paintSoftGlassFocus(
-                painter, bounds, corner, theme);
-        }
-
-        return;
-    }
-
-    const Color surface = m_primary ? actionColor() : color(ColorId::DialogButtonBackground);
-    Color fill = surface;
-    if (isEnabled() && m_pressed)
-        fill = surface.darker(1.08);
-    else if (isEnabled() && m_hovered)
-        fill = m_primary ? surface.lighter(1.05) : color(ColorId::DialogButtonBackgroundHovered);
-    // Borders are one device pixel, 1 / scale; the inner edge
-    // and the focus ring keep the button's shape through RoundedRectangle's inset.
-    const double pixel = 1 / painter.scale();
-    painter.drawRoundedRect(bounds, {radius}, fill, pixel,
-                            m_primary ? actionColor().darker(1.25) : color(ColorId::DialogButtonBorder));
-    const Color innerEdge = color(m_primary ? ColorId::DialogButtonProminentInnerEdge : ColorId::DialogButtonInnerEdge);
-    if (innerEdge.a > 0) {
-        painter.drawRoundedRect(bounds.adjusted(pixel, pixel, -pixel, -pixel), {radius, pixel}, Color{0, 0, 0, 0},
-                                pixel, innerEdge);
-    }
-    if (hasVisibleFocus()) {
-        painter.drawRoundedRect(bounds.adjusted(-kFocusRing, -kFocusRing, kFocusRing, kFocusRing),
-                                {radius, -kFocusRing}, Color{0, 0, 0, 0}, 2,
-                                m_primary ? actionColor().withAlpha(0.3) : color(ColorId::DialogButtonFocusRing));
-    }
+    controlRenderersFor(colors.theme())
+        .paintDialogButton(
+            painter, localRect(), state, colors);
 }
 
 // A dialog button fades as a whole when disabled.
 void DialogButton::enabledChanged()
 {
-    if (Theme::current().palette) {
+    if (controlRenderersFor(Theme::current())
+            .dynamicDialogButtons.value_or(false)) {
         m_pressed = false;
         setOpacity(1.);
         requestLayout();
@@ -355,7 +256,8 @@ void DialogButton::pointerPress(const PointerEvent& event)
     if (event.button != MouseButton::Left)
         return;
     m_pressed = true;
-    if (Theme::current().palette)
+    if (controlRenderersFor(Theme::current())
+            .dynamicDialogButtons.value_or(false))
         requestLayout();
     requestPaint();
 }
@@ -365,7 +267,8 @@ void DialogButton::pointerRelease(const PointerEvent& event)
     if (!m_pressed)
         return;
     m_pressed = false;
-    if (Theme::current().palette)
+    if (controlRenderersFor(Theme::current())
+            .dynamicDialogButtons.value_or(false))
         requestLayout();
     requestPaint();
     if (localRect().contains(event.position) && onClicked)
@@ -378,7 +281,8 @@ bool DialogButton::keyPress(const KeyEvent& event)
     if (event.key != key::Space || event.modifiers != NoModifier)
         return false;
     m_pressed = true;
-    if (Theme::current().palette)
+    if (controlRenderersFor(Theme::current())
+            .dynamicDialogButtons.value_or(false))
         requestLayout();
     requestPaint();
     return true;
@@ -389,7 +293,8 @@ bool DialogButton::keyRelease(const KeyEvent& event)
     if (event.key != key::Space || !m_pressed)
         return false;
     m_pressed = false;
-    if (Theme::current().palette)
+    if (controlRenderersFor(Theme::current())
+            .dynamicDialogButtons.value_or(false))
         requestLayout();
     requestPaint();
     if (onClicked)

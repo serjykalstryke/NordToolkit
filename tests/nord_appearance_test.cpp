@@ -8,6 +8,7 @@
 #include "ui/softglass_palette.h"
 #include "ui/color_provider.h"
 #include "ui/control_renderer.h"
+#include "ui/dialog_window.h"
 #include "ui/scroll_bar.h"
 #include "ui/sidebar.h"
 #include "ui/button.h"
@@ -995,4 +996,115 @@ TEST_F(NordAppearanceTest, ExternalScrollBarRenderers)
     EXPECT_GT(verticalCalls, 0);
     EXPECT_GT(horizontalCalls, 0);
     EXPECT_TRUE(sawDark);
+}
+
+
+TEST_F(NordAppearanceTest, ExternalDialogRenderers)
+{
+    constexpr auto id = BuiltinThemeId::Cutefish;
+
+    struct Restore {
+        Theme previous = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette =
+            Theme::applicationPaletteOverride();
+
+        ~Restore()
+        {
+            unregisterControlRenderers(
+                BuiltinThemeId::Cutefish);
+
+            Theme::setCurrent(previous);
+            Theme::setApplicationPaletteOverride(palette);
+        }
+    } restore;
+
+    static int buttonCalls = 0;
+    static int textCalls = 0;
+    static int surfaceCalls = 0;
+
+    static bool sawPrimary = false;
+    static bool sawDestructive = false;
+    static bool sawSecondary = false;
+
+    buttonCalls = textCalls = surfaceCalls = 0;
+    sawPrimary = sawDestructive = sawSecondary = false;
+
+    const auto theme = makeBuiltinTheme(id, false);
+    const auto original = controlRenderersFor(theme);
+
+    ControlRenderers external{};
+
+    external.paintDialogButton =
+        +[](Painter& painter, const RectF& bounds,
+            const DialogButtonRenderState& state,
+            const ColorProvider&) {
+
+            ++buttonCalls;
+
+            sawPrimary |= state.primary;
+            sawDestructive |=
+                state.primary && state.destructive;
+
+            sawSecondary |= !state.primary;
+
+            painter.fillRoundedRect(
+                bounds, 4., Color::rgb(0x7755AA));
+        };
+
+    external.dialogButtonTextStyle =
+        +[](const DialogButtonRenderState&,
+            const ColorProvider&) -> DialogButtonTextStyle {
+
+            ++textCalls;
+
+            return {Color::rgb(0xFFFFFF), false};
+        };
+
+    external.paintDialogSurface =
+        +[](Painter& painter, const RectF& bounds,
+            bool, const ColorProvider&) {
+
+            ++surfaceCalls;
+
+            painter.fillRoundedRect(
+                bounds, 8., Color::rgb(0x332244));
+        };
+
+    ASSERT_TRUE(registerControlRenderers(id, external));
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).paintPopup,
+        original.paintPopup);
+
+    EXPECT_EQ(
+        controlRenderersFor(theme).dialogGlassMaterial,
+        original.dialogGlassMaterial);
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme::setCurrent(theme);
+
+    Window parent;
+    parent.resize({400., 300.});
+    parent.setContentView(std::make_unique<Column>());
+    parent.show();
+    parent.grab();
+
+    ConfirmDialog dialog(
+        &parent, "Remove item", "Confirm removal.");
+
+    dialog.setDestructive(true);
+    dialog.show();
+
+    ASSERT_NE(dialog.window(), nullptr);
+
+    const auto image = dialog.window()->grab();
+
+    EXPECT_GT(image.width(), 0);
+    EXPECT_GT(buttonCalls, 0);
+    EXPECT_GT(textCalls, 0);
+    EXPECT_GT(surfaceCalls, 0);
+
+    EXPECT_TRUE(sawPrimary);
+    EXPECT_TRUE(sawDestructive);
+    EXPECT_TRUE(sawSecondary);
 }

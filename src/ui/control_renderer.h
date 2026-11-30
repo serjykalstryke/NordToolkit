@@ -287,6 +287,35 @@ using ScrollIndicatorPaintFunction = void (*)(
     Painter&, const RectF&,
     const ColorProvider&);
 
+struct DialogButtonRenderState
+{
+    bool enabled;
+    bool primary;
+    bool destructive;
+    bool hovered;
+    bool pressed;
+    bool focused;
+};
+
+struct DialogButtonTextStyle
+{
+    std::optional<ColorRecipe> color;
+    bool recessed;
+};
+
+using DialogButtonPaintFunction = void (*)(
+    Painter&, const RectF&,
+    const DialogButtonRenderState&,
+    const ColorProvider&);
+
+using DialogButtonTextStyleFunction = DialogButtonTextStyle (*)(
+    const DialogButtonRenderState&,
+    const ColorProvider&);
+
+using DialogSurfacePaintFunction = void (*)(
+    Painter&, const RectF&, bool,
+    const ColorProvider&);
+
 // Extensible collection of theme-specific control renderers.
 struct ControlRenderers
 {
@@ -317,6 +346,12 @@ struct ControlRenderers
     ScrollIndicatorPaintFunction paintScrollIndicator = nullptr;
     double scrollBarThickness = 0.;
     std::optional<bool> persistentScrollBar;
+    DialogButtonPaintFunction paintDialogButton = nullptr;
+    DialogButtonTextStyleFunction dialogButtonTextStyle = nullptr;
+    DialogSurfacePaintFunction paintDialogSurface = nullptr;
+    PopupGlassFunction dialogGlassMaterial = nullptr;
+    std::optional<bool> dialogGlassEnabled;
+    std::optional<bool> dynamicDialogButtons;
 };
 
 // Register an independent renderer collection for a theme.
