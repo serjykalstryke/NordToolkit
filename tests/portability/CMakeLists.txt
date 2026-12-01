@@ -45,3 +45,33 @@ add_test(
 
 set_tests_properties(nord-portability PROPERTIES
     TIMEOUT 30)
+
+if(WIN32)
+    add_executable(nord-process-spawn-tests
+        process_spawn.cpp
+        ../../src/base/process_windows_spawn.cpp
+        ../../src/base/file_windows.cpp
+        ../../src/base/uuid.cpp
+        ../../src/base/paths.cpp
+        ../../src/base/paths_windows.cpp
+    )
+
+    target_include_directories(
+        nord-process-spawn-tests PRIVATE ../../src)
+
+    target_link_libraries(
+        nord-process-spawn-tests PRIVATE
+        bcrypt shell32 ole32 uuid)
+
+    if(MINGW)
+        target_link_options(
+            nord-process-spawn-tests PRIVATE -municode)
+    endif()
+
+    add_test(
+        NAME nord-process-spawn
+        COMMAND nord-process-spawn-tests)
+
+    set_tests_properties(
+        nord-process-spawn PROPERTIES TIMEOUT 30)
+endif()
