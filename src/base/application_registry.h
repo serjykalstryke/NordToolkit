@@ -35,6 +35,13 @@ public:
     static std::unique_ptr<ApplicationRegistry> create(EventLoop& loop, std::vector<std::string> directories,
                                                        std::vector<std::string> bundleDirectories = {});
 
+    // Registry using verified Nord Application Pointers.
+    static std::unique_ptr<ApplicationRegistry> create(
+        EventLoop& loop,
+        std::vector<std::string> directories,
+        std::vector<std::string> bundleDirectories,
+        std::string pointerApi);
+
     ApplicationRegistry(const ApplicationRegistry&) = delete;
     ApplicationRegistry& operator=(const ApplicationRegistry&) = delete;
 
@@ -74,7 +81,8 @@ public:
     void scheduleScan();
 
 private:
-    ApplicationRegistry(EventLoop& loop, std::vector<std::string> directories, std::vector<std::string> bundleDirectories);
+    ApplicationRegistry(EventLoop& loop, std::vector<std::string> directories, std::vector<std::string> bundleDirectories,
+                        std::string pointerApi = {});
     friend struct std::default_delete<ApplicationRegistry>;
     ~ApplicationRegistry() = default;
 
@@ -97,6 +105,7 @@ private:
     EventLoop& m_loop;
     std::vector<std::string> m_directories;
     std::vector<std::string> m_bundleDirectories;
+    std::string m_pointerApi;
     Timer m_debounce;
     // Brings back the watches that could not be made, such as when the
     // user's inotify watches ran out.
