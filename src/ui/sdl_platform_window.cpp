@@ -214,6 +214,7 @@ public:
         } else {
             SDL_WindowFlags flags =
                 SDL_WINDOW_HIDDEN |
+                SDL_WINDOW_BORDERLESS |
                 SDL_WINDOW_HIGH_PIXEL_DENSITY;
 
             if (m_resizable)
@@ -225,6 +226,21 @@ public:
 
         if (!m_native)
             fail("SDL_CreateWindow");
+
+        if (!m_parent) {
+            if (!SDL_SetWindowHitTest(
+                    m_native, hitTest, this)) {
+
+                std::fprintf(stderr,
+                    "SDL3 window hit testing unavailable: %s\\n",
+                    SDL_GetError());
+
+                // Retain usable system decorations when
+                // the platform cannot provide hit testing.
+                if (!SDL_SetWindowBordered(m_native, true))
+                    fail("SDL_SetWindowBordered");
+            }
+        }
 
         m_renderer = SDL_CreateRenderer(m_native, "software");
 
@@ -470,6 +486,68 @@ public:
     }
 
 private:
+    static SDL_HitTestResult SDLCALL hitTest(
+        SDL_Window* native,
+        const SDL_Point* point,
+        void* data)
+    {
+        auto* self = static_cast<SdlWindow*>(data);
+
+        const auto flags = SDL_GetWindowFlags(native);
+
+        if (flags & SDL_WINDOW_FULLSCREEN)
+            return SDL_HITTEST_NORMAL;
+
+        int width = 0;
+        int height = 0;
+
+        if (!SDL_GetWindowSize(native, &width, &height))
+            return SDL_HITTEST_NORMAL;
+
+        // Resize handles use logical pixels, independent
+        // of the display's physical pixel density.
+        constexpr int edge = 6;
+
+        if (self->m_resizable &&
+            !(flags & SDL_WINDOW_MAXIMIZED)) {
+
+            const bool left = point->x < edge;
+            const bool right = point->x >= width - edge;
+            const bool top = point->y < edge;
+            const bool bottom = point->y >= height - edge;
+
+            if (top && left)
+                return SDL_HITTEST_RESIZE_TOPLEFT;
+
+            if (top && right)
+                return SDL_HITTEST_RESIZE_TOPRIGHT;
+
+            if (bottom && left)
+                return SDL_HITTEST_RESIZE_BOTTOMLEFT;
+
+            if (bottom && right)
+                return SDL_HITTEST_RESIZE_BOTTOMRIGHT;
+
+            if (left)
+                return SDL_HITTEST_RESIZE_LEFT;
+
+            if (right)
+                return SDL_HITTEST_RESIZE_RIGHT;
+
+            if (top)
+                return SDL_HITTEST_RESIZE_TOP;
+
+            if (bottom)
+                return SDL_HITTEST_RESIZE_BOTTOM;
+        }
+
+        if (self->isWindowDragRegion({
+                double(point->x), double(point->y)}))
+            return SDL_HITTEST_DRAGGABLE;
+
+        return SDL_HITTEST_NORMAL;
+    }
+
     [[noreturn]] static void fail(const char* operation)
     {
         std::fprintf(stderr, "%s: %s\n",

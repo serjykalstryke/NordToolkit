@@ -16,6 +16,8 @@
 #include "ui/embedded_platform_window.h"
 #include "ui/text_context.h"
 #include "ui/window.h"
+#include "ui/window_header.h"
+#include "ui/window_controls.h"
 #include "wayland/connection.h"
 #include "wayland/wayland_window.h"
 
@@ -167,6 +169,32 @@ bool PlatformWindow::statusItemsSupported()
     Application* application = Application::instance();
     return application && application->platform() == Application::Platform::Wayland
             && application->connection().statusItems();
+}
+
+bool PlatformWindow::isWindowDragRegion(PointF point) const
+{
+    if (!m_window->m_configured ||
+        m_window->isPopup() ||
+        m_window->states().fullScreen ||
+        m_window->blockedByModal())
+        return false;
+
+    // Interactive controls always take priority.
+    if (auto* target = m_window->viewAt(point, true)) {
+        return dynamic_cast<WindowHeader*>(target) ||
+               dynamic_cast<WindowDragRegion*>(target);
+    }
+
+    // Disabled interactive controls must not become
+    // accidental window dragging regions.
+    for (auto* view = m_window->viewAt(point, false);
+         view; view = view->parent()) {
+        if (view->acceptsPointer())
+            return false;
+    }
+
+    return point.y >= 0 &&
+           point.y < m_window->m_topDragHeight;
 }
 
 void PlatformWindow::notifyConfigure(int width, int height, const WindowStates& states)
