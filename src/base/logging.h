@@ -124,7 +124,11 @@ public:
         return append(std::format(format, std::forward<Args>(args)...));
     }
     // Appends printf text as one item.
-    LogStream& printf(const char* format, ...) __attribute__((format(printf, 2, 3)));
+    LogStream& printf(const char* format, ...)
+#if defined(__GNUC__) || defined(__clang__)
+        __attribute__((format(printf, 2, 3)))
+#endif
+        ;
 
 private:
     LogStream& append(std::string_view text);
