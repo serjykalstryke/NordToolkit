@@ -14,6 +14,7 @@
 #include "base/event_loop.h"
 #include "include/core/SkSurface.h"
 #include "ui/application.h"
+#include "ui/clipboard.h"
 #include "ui/keys.h"
 #include "ui/text_context.h"
 
@@ -24,6 +25,50 @@ class SdlWindow;
 
 std::unordered_map<SDL_WindowID, SdlWindow*> windows;
 int eventTimer = 0;
+
+std::unordered_map<int, SDL_Cursor*> cursors;
+
+SDL_SystemCursor systemCursor(CursorShape shape)
+{
+    switch (shape) {
+        case CursorShape::Pointer:
+            return SDL_SYSTEM_CURSOR_POINTER;
+        case CursorShape::Text:
+            return SDL_SYSTEM_CURSOR_TEXT;
+        case CursorShape::Move:
+            return SDL_SYSTEM_CURSOR_MOVE;
+        case CursorShape::Grab:
+        case CursorShape::Grabbing:
+            return SDL_SYSTEM_CURSOR_MOVE;
+        case CursorShape::NotAllowed:
+            return SDL_SYSTEM_CURSOR_NOT_ALLOWED;
+        case CursorShape::ResizeHorizontal:
+            return SDL_SYSTEM_CURSOR_EW_RESIZE;
+        case CursorShape::ResizeVertical:
+            return SDL_SYSTEM_CURSOR_NS_RESIZE;
+        default:
+            return SDL_SYSTEM_CURSOR_DEFAULT;
+    }
+}
+
+void applyCursor(CursorShape shape)
+{
+    if (shape == CursorShape::Blank) {
+        SDL_HideCursor();
+        return;
+    }
+
+    const auto type = systemCursor(shape);
+    auto& cursor = cursors[int(type)];
+
+    if (!cursor)
+        cursor = SDL_CreateSystemCursor(type);
+
+    SDL_SetCursor(
+        cursor ? cursor : SDL_GetDefaultCursor());
+
+    SDL_ShowCursor();
+}
 
 uint32_t modifiers(SDL_Keymod mod)
 {
@@ -167,7 +212,13 @@ public:
     }
 
     void startMove() override {}
-    void setCursorShape(CursorShape) override {}
+    void setCursorShape(CursorShape shape) override
+    {
+        m_cursorShape = shape;
+
+        if (m_native && SDL_GetMouseFocus() == m_native)
+            applyCursor(shape);
+    }
     void setBlur(const RectF&, double) override {}
 
     void setTextInput(const TextInputState* state) override
@@ -403,6 +454,7 @@ public:
             case SDL_EVENT_WINDOW_MOUSE_ENTER: {
                 float x, y;
                 SDL_GetMouseState(&x, &y);
+                applyCursor(m_cursorShape);
                 notifyPointerEnter(x, y);
                 break;
             }
@@ -566,6 +618,8 @@ private:
 
     std::string m_title = "Nord Software";
 
+    CursorShape m_cursorShape = CursorShape::Default;
+
     uint64_t m_frameDue = 0;
 
     int m_minWidth = 0, m_minHeight = 0;
@@ -582,6 +636,12 @@ void pumpEvents()
     SDL_Event event;
 
     while (SDL_PollEvent(&event)) {
+        if (event.type == SDL_EVENT_CLIPBOARD_UPDATE) {
+            Clipboard::changed().emit(
+                ClipboardMode::Clipboard);
+            continue;
+        }
+
         if (event.type == SDL_EVENT_QUIT) {
             Application::instance()->quit();
             return;
@@ -658,6 +718,16 @@ void shutdownSdlBackend(base::EventLoop& loop)
         loop.stopTimer(eventTimer);
 
     eventTimer = 0;
+
+    SDL_SetCursor(SDL_GetDefaultCursor());
+    SDL_ShowCursor();
+
+    for (const auto& entry : cursors) {
+        if (entry.second)
+            SDL_DestroyCursor(entry.second);
+    }
+
+    cursors.clear();
 
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
