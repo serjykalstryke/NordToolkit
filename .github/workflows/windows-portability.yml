@@ -1,0 +1,41 @@
+name: Windows Portability
+
+on:
+  push:
+    branches:
+      - feature/sdl3-windows-port
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portability:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: >
+          cmake -S tests/portability
+          -B build-portability
+          -A x64
+
+      - name: Compile
+        run: >
+          cmake --build build-portability
+          --config Release
+          --parallel
+
+      - name: Test
+        run: >
+          ctest --test-dir build-portability
+          -C Release
+          --output-on-failure
+          --verbose

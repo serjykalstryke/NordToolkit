@@ -1,0 +1,44 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(nord-portability-tests LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(Threads REQUIRED)
+
+add_executable(nord-portability-tests
+    smoke.cpp
+    ../../src/base/event_loop.cpp
+    ../../src/base/uuid.cpp
+)
+
+if(WIN32)
+    target_sources(nord-portability-tests PRIVATE
+        ../../src/base/file_windows.cpp)
+    target_link_libraries(nord-portability-tests PRIVATE
+        bcrypt)
+else()
+    target_sources(nord-portability-tests PRIVATE
+        ../../src/base/file.cpp)
+endif()
+
+target_include_directories(nord-portability-tests PRIVATE
+    ../../src)
+
+target_compile_definitions(nord-portability-tests PRIVATE
+    NORD_TEST_PORTABLE_EVENT_LOOP)
+
+target_link_libraries(nord-portability-tests PRIVATE
+    Threads::Threads)
+
+enable_testing()
+
+add_test(
+    NAME nord-portability
+    COMMAND nord-portability-tests
+)
+
+set_tests_properties(nord-portability PROPERTIES
+    TIMEOUT 30)

@@ -49,7 +49,8 @@ add_library(nord-toolkit-base SHARED
     dbus.cpp
     desktop_entry.cpp
     event_loop.cpp
-    file.cpp
+    $<$<PLATFORM_ID:Windows>:file_windows.cpp>
+    $<$<NOT:$<PLATFORM_ID:Windows>>:file.cpp>
     file_watcher.cpp
     geometry.cpp
     hash.cpp
@@ -98,6 +99,7 @@ target_link_libraries(nord-toolkit-base
     PRIVATE
         PkgConfig::Icu
         PkgConfig::Systemd
+        $<$<PLATFORM_ID:Windows>:bcrypt>
         Threads::Threads
 )
 

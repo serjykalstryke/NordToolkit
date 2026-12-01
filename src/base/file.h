@@ -6,9 +6,16 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <cstddef>
+#ifndef _WIN32
 #include <sys/types.h>
+#endif
 
 namespace nord::base::file {
+
+#ifdef _WIN32
+using ssize_t = std::ptrdiff_t;
+#endif
 
 // The whole file; empty when it cannot be read.
 std::optional<std::string> read(const std::string& path);

@@ -6,13 +6,29 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <bcrypt.h>
+#else
 #include <sys/random.h>
+#endif
 
 namespace nord::base {
 
 Uuid Uuid::generate()
 {
     std::array<uint8_t, 16> bytes;
+#ifdef _WIN32
+    if (BCryptGenRandom(
+            nullptr,
+            bytes.data(),
+            static_cast<ULONG>(bytes.size()),
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
+        std::abort();
+#else
     size_t filled = 0;
     while (filled < bytes.size()) {
         const ssize_t n = getrandom(bytes.data() + filled, bytes.size() - filled, 0);
@@ -21,6 +37,7 @@ Uuid Uuid::generate()
         else if (errno != EINTR)
             std::abort();
     }
+#endif
     bytes[6] = uint8_t((bytes[6] & 0x0F) | 0x40);
     bytes[8] = uint8_t((bytes[8] & 0x3F) | 0x80);
     return Uuid(bytes);

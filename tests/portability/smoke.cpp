@@ -1,0 +1,140 @@
+#include "base/file.h"
+#include "base/uuid.h"
+#include "base/event_loop.h"
+
+#include <chrono>
+#include <filesystem>
+#include <iostream>
+#include <set>
+#include <stdexcept>
+#include <thread>
+
+using namespace nord::base;
+using namespace std::chrono_literals;
+
+namespace fs = std::filesystem;
+
+static void check(bool passed, const char* name)
+{
+    if (!passed)
+        throw std::runtime_error(name);
+
+    std::cout << "PASS: " << name << '\n';
+}
+
+int main()
+{
+    const auto utf8 =
+        fs::temp_directory_path().generic_u8string();
+
+    const std::string parent(utf8.begin(), utf8.end());
+
+    std::string directoryPath;
+
+    {
+        file::TemporaryDirectory directory(parent, "nord-test-");
+
+        check(directory.isValid(), "Temporary directory");
+
+        directoryPath = directory.path();
+
+        const auto target =
+            directory.path() + "/nested/document.txt";
+
+        check(
+            file::writeAtomically(target, "first"),
+            "Atomic file creation");
+
+        check(
+            file::read(target) == "first",
+            "File reading");
+
+        check(
+            file::writeAtomically(target, "second"),
+            "Atomic file replacement");
+
+        check(
+            file::read(target) == "second",
+            "Replacement contents");
+
+        check(
+            !file::read(directory.path() + "/missing"),
+            "Missing file handling");
+
+        const auto unicode =
+            directory.path() + "/caf\xc3\xa9.txt";
+
+        check(
+            file::writeAtomically(unicode, "Unicode"),
+            "Unicode filename creation");
+
+        check(
+            file::read(unicode) == "Unicode",
+            "Unicode filename reading");
+
+        const std::string binary("a\0b", 3);
+
+        check(
+            file::writeAtomically(target, binary),
+            "Binary file writing");
+
+        check(
+            file::read(target) == binary,
+            "Binary file reading");
+
+        std::string temporaryPath;
+
+        {
+            file::TemporaryFile temporary(directory.path());
+
+            check(temporary.isValid(), "Temporary file");
+
+            temporaryPath = temporary.path();
+
+            check(
+                temporary.write("temporary data"),
+                "Temporary file writing");
+        }
+
+        check(
+            !fs::exists(fs::u8path(temporaryPath)),
+            "Temporary file cleanup");
+    }
+
+    check(
+        !fs::exists(fs::u8path(directoryPath)),
+        "Temporary directory cleanup");
+
+    std::set<std::string> identifiers;
+
+    for (int i = 0; i < 1000; ++i) {
+        const auto uuid = Uuid::generate();
+
+        if (uuid.version() != 4 ||
+            (uuid.bytes()[8] & 0xc0) != 0x80 ||
+            Uuid::parse(uuid.toString()) != uuid)
+            throw std::runtime_error("UUID validation");
+
+        identifiers.insert(uuid.toString());
+    }
+
+    check(
+        identifiers.size() == 1000,
+        "UUID generation and round-trip");
+
+    {
+        EventLoop loop;
+
+        std::thread worker([&] {
+            std::this_thread::sleep_for(5ms);
+            loop.post([&] { loop.quit(7); });
+        });
+
+        const int result = loop.run();
+        worker.join();
+
+        check(result == 7, "Portable event loop wakeup");
+    }
+
+    std::cout << "ALL PORTABILITY TESTS PASSED\n";
+}
