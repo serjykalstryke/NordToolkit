@@ -206,6 +206,8 @@ public:
 
     bool isHeadless() const override { return false; }
 
+    Window* toolkitWindow() const { return m_window; }
+
     void setTitle(const std::string& title) override
     {
         m_title = title;
@@ -998,6 +1000,19 @@ void pumpEvents()
 }
 
 } // namespace
+
+SDL_Window* sdlNativeWindow(Window* window)
+{
+    if (!window)
+        return nullptr;
+
+    for (const auto& [id, backend] : windows) {
+        if (backend->toolkitWindow() == window)
+            return SDL_GetWindowFromID(id);
+    }
+
+    return nullptr;
+}
 
 bool initializeSdlBackend(base::EventLoop& loop)
 {

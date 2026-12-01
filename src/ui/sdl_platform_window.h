@@ -4,11 +4,15 @@
 
 #include "ui/platform_window.h"
 
+struct SDL_Window;
+
 namespace nord::base {
 class EventLoop;
 }
 
 namespace nord::ui {
+
+SDL_Window* sdlNativeWindow(Window* window);
 
 bool initializeSdlBackend(base::EventLoop& loop);
 void shutdownSdlBackend(base::EventLoop& loop);
