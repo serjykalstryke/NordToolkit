@@ -16,6 +16,10 @@
 #include "gpu/egl_context.h"
 #include "ui/nord_appearance.h"
 #include "ui/platform_window.h"
+
+#ifdef NORD_TOOLKIT_HAS_SDL3
+#include "ui/sdl_platform_window.h"
+#endif
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
 #include "ui/translation.h"
@@ -31,6 +35,21 @@ Application::Application(int argc, char** argv, Platform platform)
     : m_arguments(argv, argv + argc)
     , m_platform(platform)
 {
+    if (platform == Platform::Automatic) {
+#ifdef NORD_TOOLKIT_HAS_SDL3
+        platform = Platform::Sdl3;
+#else
+        platform = Platform::Wayland;
+#endif
+    }
+
+    m_platform = platform;
+
+#ifndef NORD_TOOLKIT_HAS_SDL3
+    if (platform == Platform::Sdl3)
+        std::exit(1);
+#endif
+
     s_instance = this;
     base::Locale::setProcessLocale();
     i18n::bindDomain(kTranslationDomain);
@@ -60,6 +79,13 @@ Application::Application(int argc, char** argv, Platform platform)
         m_ownedLoop = std::make_unique<base::EventLoop>();
         m_loop = m_ownedLoop.get();
     }
+#ifdef NORD_TOOLKIT_HAS_SDL3
+    if (platform == Platform::Sdl3) {
+        if (!initializeSdlBackend(*m_loop))
+            std::exit(1);
+    }
+#endif
+
     // The appearance settings are on their way and the driver loads while
     // the fonts are read.
     if (platform == Platform::Wayland) {
@@ -72,7 +98,8 @@ Application::Application(int argc, char** argv, Platform platform)
             screensChanged();
         };
     }
-    if (platform == Platform::Wayland) {
+    if (platform == Platform::Wayland ||
+        platform == Platform::Sdl3) {
         const auto path = nordAppearancePath();
 
         std::error_code configError;
@@ -114,6 +141,10 @@ Application::~Application()
     m_text.reset();
     m_gpu.reset();
     m_connection.reset();
+#ifdef NORD_TOOLKIT_HAS_SDL3
+    if (m_platform == Platform::Sdl3)
+        shutdownSdlBackend(*m_loop);
+#endif
     m_ownedLoop.reset();
     m_loop = nullptr;
     s_instance = nullptr;

@@ -961,7 +961,7 @@ int main(int argc, char** argv)
     Application application(
         argc, argv,
         captureDirectory.empty()
-            ? Application::Platform::Wayland
+            ? Application::Platform::Automatic
             : Application::Platform::Headless);
     double quitAfter = 0;
     auto theme = loadNordAppearance();

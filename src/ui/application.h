@@ -55,9 +55,11 @@ public:
         // is one, and leaves it to the host; otherwise the host drives
         // loop() through its descriptor.
         Embedded,
+        Sdl3,
+        Automatic,
     };
 
-    Application(int argc, char** argv, Platform platform = Platform::Wayland);
+    Application(int argc, char** argv, Platform platform = Platform::Automatic);
     ~Application();
 
     Application(const Application&) = delete;

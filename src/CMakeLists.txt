@@ -319,6 +319,16 @@ install(FILES
 
 add_library(Nord::Toolkit ALIAS nord-toolkit)
 
+if(NORD_ENABLE_SDL3)
+    target_sources(nord-toolkit PRIVATE
+        ui/sdl_platform_window.cpp
+    )
+    target_compile_definitions(nord-toolkit PRIVATE
+        NORD_TOOLKIT_HAS_SDL3=1
+    )
+    target_link_libraries(nord-toolkit PRIVATE SDL3::SDL3)
+endif()
+
 # Only the toolkit's own symbols: Skia's inline functions and the
 # generated protocol code stay out of the processes that load it, the
 # compositor's included.

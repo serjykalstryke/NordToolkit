@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Nord Toolkit Gallery (SDL3)
+Comment=Portable Nord Toolkit component gallery
+Exec=/usr/bin/nord-toolkit-gallery
+Icon=applications-development
+Terminal=false
+Categories=Development;

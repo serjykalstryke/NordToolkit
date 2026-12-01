@@ -9,6 +9,10 @@
 #include "include/core/SkSurface.h"
 
 #include "ui/application.h"
+
+#ifdef NORD_TOOLKIT_HAS_SDL3
+#include "ui/sdl_platform_window.h"
+#endif
 #include "ui/embedded_platform_window.h"
 #include "ui/text_context.h"
 #include "ui/window.h"
@@ -135,6 +139,10 @@ std::unique_ptr<PlatformWindow> PlatformWindow::create(Window* window, PlatformW
 {
     if (Application::instance()->platform() == Application::Platform::Headless)
         return std::make_unique<HeadlessWindow>(window);
+#ifdef NORD_TOOLKIT_HAS_SDL3
+    if (Application::instance()->platform() == Application::Platform::Sdl3)
+        return createSdlPlatformWindow(window, parent, placement, grab);
+#endif
     // Popups included: an embedded host draws what it is given and nothing else.
     if (Application::instance()->platform() == Application::Platform::Embedded) {
         return std::make_unique<EmbeddedPlatformWindow>(window, static_cast<EmbeddedPlatformWindow*>(parent),
