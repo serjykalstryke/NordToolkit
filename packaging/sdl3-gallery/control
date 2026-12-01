@@ -1,10 +1,10 @@
 Package: nord-toolkit-gallery-sdl3
-Version: 1.0~poc1
+Version: 1.0~poc2
 Architecture: amd64
 Maintainer: Nord Software
 Section: devel
 Priority: optional
-Depends: libc6 (>= 2.41), libstdc++6, libgcc-s1, fonts-dejavu-core, libsdl3-0 (>= 3.2.10+ds-1), libegl1 (>= 1.7.0-1+b2), libgles2 (>= 1.7.0-1+b2), libfontconfig1 (>= 2.15.0-2.3), libfreetype6 (>= 2.13.3+dfsg-1+deb13u2), libharfbuzz0b (>= 10.2.0-1+deb13u1), libjpeg62-turbo (>= 1:2.1.5-4), libexpat1 (>= 2.9.0-1~deb13u1), libwayland-egl1 (>= 1.23.1-3), libwayland-client0 (>= 1.23.1-3), libxkbcommon0 (>= 1.7.0-2), libpng16-16t64 (>= 1.6.48-1+deb13u6), libwebp7 (>= 1.5.0-0.1), libwebpdemux2 (>= 1.5.0-0.1), libtiff6 (>= 4.7.0-3+deb13u3), libheif1 (>= 1.23.6-2~deb13u1), libicu76 (>= 76.1-4), libsystemd0 (>= 257.13-1~deb13u1), libjxl0.11 (>= 0.11.2-0.1~deb13u3), zlib1g (>= 1:1.3.dfsg+really1.3.1-1+deb13u1)
+Depends: zenity, libc6 (>= 2.41), libstdc++6, libgcc-s1, fonts-dejavu-core, libsdl3-0 (>= 3.2.10+ds-1), libegl1 (>= 1.7.0-1+b2), libgles2 (>= 1.7.0-1+b2), libfontconfig1 (>= 2.15.0-2.3), libfreetype6 (>= 2.13.3+dfsg-1+deb13u2), libharfbuzz0b (>= 10.2.0-1+deb13u1), libjpeg62-turbo (>= 1:2.1.5-4), libexpat1 (>= 2.9.0-1~deb13u1), libwayland-egl1 (>= 1.23.1-3), libwayland-client0 (>= 1.23.1-3), libxkbcommon0 (>= 1.7.0-2), libpng16-16t64 (>= 1.6.48-1+deb13u6), libwebp7 (>= 1.5.0-0.1), libwebpdemux2 (>= 1.5.0-0.1), libtiff6 (>= 4.7.0-3+deb13u3), libheif1 (>= 1.23.6-2~deb13u1), libicu76 (>= 76.1-4), libsystemd0 (>= 257.13-1~deb13u1), libjxl0.11 (>= 0.11.2-0.1~deb13u3), zlib1g (>= 1:1.3.dfsg+really1.3.1-1+deb13u1)
 Description: Nord Toolkit SDL3 component gallery
  Experimental Linux distribution of Nord Toolkit and its
  shared Skia-based SoftGlass control gallery.

@@ -61,3 +61,35 @@ SDL3 development SDKs.
 5. Windows compilation and validation.
 6. macOS compilation and validation.
 7. Hardware-accelerated rendering.
+
+## Proof of Concept 2
+
+Validated December 1, 2026.
+
+### Validated capabilities
+
+- SoftGlass window decorations.
+- Window movement and resizing.
+- System cursor integration.
+- Clipboard and keyboard text editing.
+- Popup positioning and nested menus.
+- Outside-click and Escape dismissal.
+- SDL3 portable file chooser integration.
+- Independent Debian runtime execution.
+- All twelve runtime acceptance tests passed.
+
+### Linux file dialogs
+
+SDL3 supports desktop portal and Zenity providers.
+The isolated Debian gallery package depends on Zenity
+to provide file dialogs without host D-Bus access.
+
+### Remaining work
+
+- International IME composition validation.
+- Platform-independent system services.
+- Windows and macOS compilation.
+- Hardware-accelerated rendering.
+- Authorized NordOS document-access integration.
+
+The native NordOS backend remains independent of SDL3.
