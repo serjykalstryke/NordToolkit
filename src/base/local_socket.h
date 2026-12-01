@@ -57,6 +57,11 @@ private:
     void updateWatch();
     void fail(int error);
 
+#ifdef _WIN32
+    struct WindowsState;
+    std::shared_ptr<WindowsState> m_windows;
+#endif
+
     EventLoop& m_loop;
     int m_fd = -1;
     int m_watch = 0;
@@ -97,6 +102,11 @@ public:
 
 private:
     void acceptPending();
+
+#ifdef _WIN32
+    struct WindowsState;
+    std::shared_ptr<WindowsState> m_windows;
+#endif
 
     EventLoop& m_loop;
     int m_fd = -1;

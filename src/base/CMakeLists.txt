@@ -57,7 +57,8 @@ add_library(nord-toolkit-base SHARED
     hash.cpp
     i18n.cpp
     json.cpp
-    local_socket.cpp
+    $<$<PLATFORM_ID:Windows>:local_socket_windows.cpp>
+    $<$<NOT:$<PLATFORM_ID:Windows>>:local_socket.cpp>
     locale.cpp
     logging.cpp
     mime_apps.cpp
@@ -104,6 +105,7 @@ target_link_libraries(nord-toolkit-base
         PkgConfig::Icu
         PkgConfig::Systemd
         $<$<PLATFORM_ID:Windows>:bcrypt>
+        $<$<PLATFORM_ID:Windows>:advapi32>
         $<$<PLATFORM_ID:Windows>:shell32>
         $<$<PLATFORM_ID:Windows>:ole32>
         $<$<PLATFORM_ID:Windows>:uuid>

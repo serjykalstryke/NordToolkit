@@ -107,3 +107,26 @@ if(WIN32)
     set_tests_properties(
         nord-process-managed PROPERTIES TIMEOUT 60)
 endif()
+
+if(WIN32)
+    add_executable(nord-local-socket-tests
+        local_socket.cpp
+        ../../src/base/local_socket_windows.cpp
+        ../../src/base/event_loop.cpp
+        ../../src/base/uuid.cpp
+    )
+
+    target_include_directories(
+        nord-local-socket-tests PRIVATE ../../src)
+
+    target_link_libraries(
+        nord-local-socket-tests PRIVATE
+        bcrypt advapi32 Threads::Threads)
+
+    add_test(
+        NAME nord-local-socket
+        COMMAND nord-local-socket-tests)
+
+    set_tests_properties(
+        nord-local-socket PROPERTIES TIMEOUT 60)
+endif()
