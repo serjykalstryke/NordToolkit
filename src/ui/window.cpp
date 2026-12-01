@@ -717,8 +717,10 @@ void Window::hide()
         return;
     if (!m_platform->isEmbedded()) {
         // Keys a closed popup would still take until it goes.
-        if (m_parent)
+        if (m_parent) {
             std::erase(m_parent->m_grabbingPopups, this);
+            m_platform->hide();
+        }
         return;
     }
     m_hidden = true;

@@ -131,6 +131,51 @@ uint32_t translateKey(SDL_Keycode code)
     }
 }
 
+PointF anchorFraction(PopupAnchor anchor)
+{
+    switch (anchor) {
+        case PopupAnchor::Top:
+            return {0.5, 0.0};
+        case PopupAnchor::Bottom:
+            return {0.5, 1.0};
+        case PopupAnchor::Left:
+            return {0.0, 0.5};
+        case PopupAnchor::Right:
+            return {1.0, 0.5};
+        case PopupAnchor::TopLeft:
+            return {0.0, 0.0};
+        case PopupAnchor::BottomLeft:
+            return {0.0, 1.0};
+        case PopupAnchor::TopRight:
+            return {1.0, 0.0};
+        case PopupAnchor::BottomRight:
+            return {1.0, 1.0};
+        default:
+            return {0.5, 0.5};
+    }
+}
+
+SDL_Point popupPosition(
+    const PopupPlacement& placement,
+    int width,
+    int height)
+{
+    const auto anchor = anchorFraction(placement.anchor);
+    const auto gravity = anchorFraction(placement.gravity);
+    const auto& rect = placement.anchorRect;
+
+    return {
+        int(std::lround(
+            rect.x + rect.width * anchor.x +
+            placement.offset.x -
+            width * (1.0 - gravity.x))),
+        int(std::lround(
+            rect.y + rect.height * anchor.y +
+            placement.offset.y -
+            height * (1.0 - gravity.y)))
+    };
+}
+
 class SdlWindow final : public PlatformWindow
 {
 public:
@@ -275,9 +320,58 @@ public:
         }
     }
 
+    SizeF screenSize() const override
+    {
+        const auto display = m_native
+            ? SDL_GetDisplayForWindow(m_native)
+            : SDL_GetPrimaryDisplay();
+
+        SDL_Rect bounds{};
+
+        if (!SDL_GetDisplayUsableBounds(display, &bounds) &&
+            !SDL_GetDisplayBounds(display, &bounds))
+            return {};
+
+        return {
+            double(bounds.w),
+            double(bounds.h)
+        };
+    }
+
+    void setPopupPlacement(
+        const PopupPlacement& placement,
+        int width,
+        int height) override
+    {
+        m_placement = placement;
+
+        if (!m_native || !m_parent || m_popupHidden)
+            return;
+
+        width = std::max(1, width);
+        height = std::max(1, height);
+
+        const auto position =
+            popupPosition(placement, width, height);
+
+        SDL_SetWindowSize(m_native, width, height);
+        SDL_SetWindowPosition(
+            m_native, position.x, position.y);
+    }
+
+    void hide() override
+    {
+        if (!m_native || !m_parent)
+            return;
+
+        m_popupHidden = true;
+        SDL_HideWindow(m_native);
+    }
+
     void show(int width, int height) override
     {
         if (m_native) {
+            m_popupHidden = false;
             SDL_ShowWindow(m_native);
             return;
         }
@@ -286,14 +380,17 @@ public:
         height = std::max(1, height);
 
         if (m_parent && m_parent->m_native) {
-            const auto& r = m_placement.anchorRect;
+            const auto position =
+                popupPosition(m_placement, width, height);
 
             m_native = SDL_CreatePopupWindow(
                 m_parent->m_native,
-                int(r.x + m_placement.offset.x),
-                int(r.y + r.height + m_placement.offset.y),
+                position.x,
+                position.y,
                 width, height,
-                SDL_WINDOW_POPUP_MENU);
+                SDL_WINDOW_POPUP_MENU |
+                SDL_WINDOW_HIDDEN |
+                SDL_WINDOW_HIGH_PIXEL_DENSITY);
         } else {
             SDL_WindowFlags flags =
                 SDL_WINDOW_HIDDEN |
@@ -458,6 +555,11 @@ public:
 
     void handleEvent(const SDL_Event& event)
     {
+        // A dismissed menu may still have queued events
+        // before its deferred destruction.
+        if (m_popupHidden)
+            return;
+
         switch (event.type) {
             case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
                 notifyCloseRequested();
@@ -710,17 +812,126 @@ private:
     int m_minWidth = 0, m_minHeight = 0;
     int m_maxWidth = 0, m_maxHeight = 0;
 
+    bool m_popupHidden = false;
     bool m_modal = false;
     bool m_resizable = true;
     bool m_maximized = false;
     bool m_fullScreen = false;
 };
 
+// Find the root of a popup hierarchy.
+SDL_Window* popupRoot(SDL_Window* window)
+{
+    while (window) {
+        auto* parent = SDL_GetWindowParent(window);
+
+        if (!parent)
+            break;
+
+        window = parent;
+    }
+
+    return window;
+}
+
+void dismissOutsidePopups(
+    SDL_Window* keep,
+    bool keepFamily)
+{
+    struct Candidate {
+        SDL_WindowID id;
+        int depth;
+    };
+
+    std::vector<Candidate> candidates;
+
+    for (const auto& entry : windows) {
+        auto* native = SDL_GetWindowFromID(entry.first);
+
+        if (!native)
+            continue;
+
+        const auto flags = SDL_GetWindowFlags(native);
+
+        if (!(flags & SDL_WINDOW_POPUP_MENU) ||
+            (flags & SDL_WINDOW_HIDDEN))
+            continue;
+
+        bool preserve = false;
+
+        if (keepFamily) {
+            preserve = keep &&
+                popupRoot(native) == popupRoot(keep);
+        } else {
+            // Clicking inside a submenu preserves
+            // that submenu and all of its ancestors.
+            for (auto* current = keep; current;
+                 current = SDL_GetWindowParent(current)) {
+
+                if (current == native) {
+                    preserve = true;
+                    break;
+                }
+            }
+        }
+
+        if (preserve)
+            continue;
+
+        int depth = 0;
+
+        for (auto* parent = SDL_GetWindowParent(native);
+             parent;
+             parent = SDL_GetWindowParent(parent))
+            ++depth;
+
+        candidates.push_back({entry.first, depth});
+    }
+
+    // Dismiss children before their parents.
+    std::sort(
+        candidates.begin(),
+        candidates.end(),
+        [](const Candidate& a, const Candidate& b) {
+            return a.depth > b.depth;
+        });
+
+    for (const auto& candidate : candidates) {
+        auto it = windows.find(candidate.id);
+
+        if (it == windows.end())
+            continue;
+
+        auto* native = SDL_GetWindowFromID(candidate.id);
+
+        if (!native ||
+            (SDL_GetWindowFlags(native) & SDL_WINDOW_HIDDEN))
+            continue;
+
+        SDL_Event close{};
+        close.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+        close.window.windowID = candidate.id;
+
+        it->second->handleEvent(close);
+    }
+}
+
 void pumpEvents()
 {
     SDL_Event event;
+    bool focusChanged = false;
 
     while (SDL_PollEvent(&event)) {
+
+        if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+            event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
+            focusChanged = true;
+
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            dismissOutsidePopups(
+                SDL_GetWindowFromID(event.button.windowID),
+                false);
+        }
         if (event.type == SDL_EVENT_CLIPBOARD_UPDATE) {
             Clipboard::changed().emit(
                 ClipboardMode::Clipboard);
@@ -767,6 +978,12 @@ void pumpEvents()
         if (auto it = windows.find(id); it != windows.end())
             it->second->handleEvent(event);
     }
+
+    // Evaluate focus after processing the event batch.
+    // Moving between a menu and its submenu must not
+    // dismiss the entire popup family.
+    if (focusChanged)
+        dismissOutsidePopups(SDL_GetKeyboardFocus(), true);
 
     // A callback may destroy a window, so iterate over IDs.
     std::vector<SDL_WindowID> ids;
