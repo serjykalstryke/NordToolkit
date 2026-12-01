@@ -1,6 +1,7 @@
 #ifdef NORD_TEST_BASE_LOCALE
 #include "base/locale.h"
 #include "base/collator.h"
+#include "base/i18n.h"
 #endif
 
 #include "base/file.h"
@@ -332,6 +333,44 @@ int main()
 
         check(!local.zoneId.empty(),
               "System timezone discovery");
+    }
+#endif
+
+#if defined(_WIN32) && defined(NORD_TEST_BASE_LOCALE)
+    {
+        Locale::setProcessLocale();
+
+        nord::i18n::setDomain("nord-portability-test");
+
+        check(
+            std::string(nord::i18n::tr("Hello")) == "Hallo",
+            "Translated catalog lookup");
+
+        check(
+            std::string(nord::i18n::trc("menu", "Open"))
+                == "\\xc3\\x96" "ffnen",
+            "Context-aware UTF-8 translation");
+
+        check(
+            nord::i18n::trn("{n} file", "{n} files", 1)
+                == "1 Datei",
+            "Singular translation");
+
+        check(
+            nord::i18n::trn("{n} file", "{n} files", 2)
+                == "2 Dateien",
+            "Plural translation");
+
+        check(
+            std::string(nord::i18n::tr("Untranslated"))
+                == "Untranslated",
+            "Missing translation fallback");
+
+        check(
+            nord::i18n::format(
+                "Hello {name}", {{"name", "Nord"}})
+                == "Hello Nord",
+            "Named translation placeholders");
     }
 #endif
 

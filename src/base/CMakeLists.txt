@@ -89,7 +89,6 @@ if(NORD_BASE_CORE_ONLY)
         application_registry.cpp
         dbus.cpp
         desktop_entry.cpp
-        i18n.cpp
         mime_apps.cpp
         mime_database.cpp
         mime_detection.cpp
@@ -103,7 +102,6 @@ if(NORD_BASE_CORE_ONLY)
         dbus.h
         dbus_types.h
         desktop_entry.h
-        i18n.h
         mime_apps.h
         mime_database.h
         session_language.h
@@ -151,7 +149,7 @@ target_link_libraries(nord-toolkit-base
 
 if(NORD_BASE_CORE_ONLY)
     target_link_libraries(nord-toolkit-base PRIVATE
-        ICU::uc ICU::i18n
+        ICU::uc ICU::i18n Intl::Intl
     )
 else()
     target_link_libraries(nord-toolkit-base PRIVATE

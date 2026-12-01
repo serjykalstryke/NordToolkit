@@ -138,6 +138,7 @@ if(NORD_TEST_BASE_LIBRARY)
     include(GNUInstallDirs)
 
     find_package(ICU REQUIRED COMPONENTS uc i18n)
+    find_package(Intl REQUIRED)
 
     set(NORD_BASE_CORE_ONLY ON)
 

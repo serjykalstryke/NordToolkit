@@ -69,12 +69,14 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .vcpkg-binary-cache
-          key: nord-icu-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-key.outputs.version }}-${{ steps.dependency-key.outputs.image }}
+          key: nord-icu-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-key.outputs.version }}-${{ steps.dependency-key.outputs.image }}-intl-v1
+          restore-keys: |
+            nord-icu-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-key.outputs.version }}-${{ steps.dependency-key.outputs.image }}
 
-      - name: Install Windows ICU dependency
+      - name: Install Windows ICU and gettext dependencies
         shell: pwsh
         run: |
-          vcpkg install icu:x64-windows
+          vcpkg install icu:x64-windows gettext-libintl:x64-windows
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
@@ -116,7 +118,17 @@ jobs:
           Get-ChildItem $destination -Filter "*.dll" |
             Select-Object Name, Length
 
+      - name: Generate translation test catalog
+        shell: pwsh
+        run: |
+          python tests/portability/create_translation_fixture.py `
+            build-base-library/share/locale/de/LC_MESSAGES/nord-portability-test.mo
+
       - name: Validate production base library
+        env:
+          LANGUAGE: de
+          LANG: de_DE
+          LC_ALL: de_DE
         run: >-
           ctest --test-dir build-base-library
           -C Release

@@ -6,6 +6,14 @@
 #include <algorithm>
 #include <libintl.h>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <filesystem>
+#endif
+
 #include "base/locale.h"
 
 namespace nord::i18n {
@@ -18,7 +26,28 @@ void setDomain(const char* domain)
 
 void bindDomain(const char* domain)
 {
+#ifdef _WIN32
+    std::wstring executable(32768, L'\\0');
+
+    const DWORD length = GetModuleFileNameW(
+        nullptr, executable.data(),
+        static_cast<DWORD>(executable.size()));
+
+    if (length > 0 && length < executable.size()) {
+        executable.resize(length);
+
+        const auto directory =
+            std::filesystem::path(executable)
+                .parent_path()
+                .parent_path() / L"share" / L"locale";
+
+        wbindtextdomain(domain, directory.c_str());
+    } else {
+        bindtextdomain(domain, CUTEFISH_LOCALE_DIR);
+    }
+#else
     bindtextdomain(domain, CUTEFISH_LOCALE_DIR);
+#endif
     bind_textdomain_codeset(domain, "UTF-8");
 }
 
