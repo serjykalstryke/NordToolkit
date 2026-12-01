@@ -75,3 +75,35 @@ if(WIN32)
     set_tests_properties(
         nord-process-spawn PROPERTIES TIMEOUT 30)
 endif()
+
+if(WIN32)
+    add_executable(nord-process-managed-tests
+        process_managed.cpp
+        ../../src/base/process_windows.cpp
+        ../../src/base/process_windows_spawn.cpp
+        ../../src/base/event_loop.cpp
+        ../../src/base/file_windows.cpp
+        ../../src/base/uuid.cpp
+        ../../src/base/paths.cpp
+        ../../src/base/paths_windows.cpp
+    )
+
+    target_include_directories(
+        nord-process-managed-tests PRIVATE ../../src)
+
+    target_link_libraries(
+        nord-process-managed-tests PRIVATE
+        bcrypt shell32 ole32 uuid Threads::Threads)
+
+    if(MINGW)
+        target_link_options(
+            nord-process-managed-tests PRIVATE -municode)
+    endif()
+
+    add_test(
+        NAME nord-process-managed
+        COMMAND nord-process-managed-tests)
+
+    set_tests_properties(
+        nord-process-managed PROPERTIES TIMEOUT 60)
+endif()

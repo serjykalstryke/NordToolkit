@@ -65,7 +65,9 @@ add_library(nord-toolkit-base SHARED
     mime_detection.cpp
     paths.cpp
     $<$<PLATFORM_ID:Windows>:paths_windows.cpp>
-    process.cpp
+    $<$<PLATFORM_ID:Windows>:process_windows.cpp>
+    $<$<PLATFORM_ID:Windows>:process_windows_spawn.cpp>
+    $<$<NOT:$<PLATFORM_ID:Windows>>:process.cpp>
     property_list.cpp
     region.cpp
     session_language.cpp

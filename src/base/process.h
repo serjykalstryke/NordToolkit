@@ -7,10 +7,18 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <cstdint>
+#include <memory>
+#ifndef _WIN32
 #include <sys/types.h>
+#endif
 #include <vector>
 
 namespace nord::base {
+
+#ifdef _WIN32
+using pid_t = std::int64_t;
+#endif
 
 class EventLoop;
 
@@ -101,6 +109,13 @@ private:
     void watchInput();
     void finish();
     void closeWatches();
+
+#ifdef _WIN32
+    struct WindowsState;
+    std::shared_ptr<WindowsState> m_windows;
+    static void pollWindows(
+        std::shared_ptr<WindowsState> state);
+#endif
 
     EventLoop& m_loop;
     std::string m_workingDirectory;
