@@ -216,3 +216,102 @@ TEST(DesktopEntryTest, KeepsEmptyQuotedArguments)
     EXPECT_EQ(DesktopEntry::parseExec(R"(app --title "" '' --next %f)"),
               (std::vector<std::string>{"app", "--title", "", "", "--next"}));
 }
+
+TEST(ApplicationRegistryTest, NordPointersDetermineMenuVisibility)
+{
+    file::TemporaryDirectory directory(
+        std::filesystem::temp_directory_path().string(),
+        "nord-pointer-test-");
+
+    ASSERT_TRUE(directory.isValid());
+
+    const std::string desktop =
+        directory.path() + "/desktop";
+
+    const std::string applications =
+        directory.path() + "/Applications";
+
+    const std::string pointer =
+        applications + "/ChatGPT.nord";
+
+    const std::string api =
+        directory.path() + "/user-api";
+
+    std::filesystem::create_directories(desktop);
+    std::filesystem::create_directories(applications);
+
+    ASSERT_TRUE(file::writeAtomically(
+        desktop + "/nord-preview-chatgpt.desktop",
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=ChatGPT\n"
+        "Icon=chatgpt\n"
+        "Exec=old-preview-launch chatgpt\n"));
+
+    ASSERT_TRUE(file::writeAtomically(
+        desktop + "/unregistered.desktop",
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Unregistered Application\n"
+        "Exec=unregistered\n"));
+
+    ASSERT_TRUE(file::writeAtomically(
+        pointer,
+        R"({"format":1,"application":"chatgpt"})"));
+
+    const std::string script =
+        "#!/usr/bin/python3\n"
+        "import json\n"
+        "from pathlib import Path\n"
+        "p = Path(__file__).parent / "
+        "'Applications/ChatGPT.nord'\n"
+        "apps = []\n"
+        "if p.is_file():\n"
+        "    apps.append({"
+        "'id':'chatgpt', 'desktop_id': 'nord-preview-chatgpt', 'icon': 'nord-catalog-test-icon',"
+        "'name':'ChatGPT',"
+        "'category':'Applications',"
+        "'reference':str(p)})\n"
+        "print(json.dumps({"
+        "'version':1,'ok':True,'result':apps}))\n";
+
+    ASSERT_TRUE(file::writeAtomically(api, script));
+
+    std::filesystem::permissions(
+        api,
+        std::filesystem::perms::owner_all,
+        std::filesystem::perm_options::replace);
+
+    EventLoop loop;
+
+    auto registry = ApplicationRegistry::create(
+        loop, {desktop}, {applications}, api);
+
+    ASSERT_TRUE(waitForScan(loop, *registry, 15s));
+
+    ASSERT_EQ(registry->applications().size(), 1u);
+
+    const auto entry = registry->applications().front();
+
+    EXPECT_EQ(entry->name, "ChatGPT");
+    EXPECT_EQ(entry->path, pointer);
+    EXPECT_EQ(entry->icon, "nord-catalog-test-icon");
+
+    EXPECT_EQ(
+        entry->command(),
+        (std::vector<std::string>{
+            "/usr/local/bin/nord-user-api",
+            "launch",
+            "chatgpt"
+        }));
+
+    // Compatibility metadata remains available.
+    EXPECT_NE(registry->byId("unregistered"), nullptr);
+
+    // Removing the User Space pointer removes the app
+    // from the Grid without uninstalling its payload.
+    ASSERT_TRUE(std::filesystem::remove(pointer));
+
+    ASSERT_TRUE(waitForScan(loop, *registry, 15s));
+    EXPECT_TRUE(registry->applications().empty());
+}
