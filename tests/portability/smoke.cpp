@@ -1,4 +1,5 @@
 #include "base/file.h"
+#include "base/file_watcher.h"
 #include "base/paths.h"
 #include "base/uuid.h"
 #include "base/event_loop.h"
@@ -167,6 +168,103 @@ int main()
     check(paths::findExecutable(
         "nord-nonexistent-test-72f19"
     ).empty(), "Missing executable handling");
+
+
+#ifdef _WIN32
+    {
+        EventLoop loop;
+        file::TemporaryDirectory directory(parent);
+
+        check(directory.isValid(),
+              "File watcher test directory");
+
+        const auto target =
+            directory.path() + "/watched.txt";
+
+        int changes = 0;
+
+        auto watch = FileWatch::file(target, [&] {
+            ++changes;
+        }, &loop);
+
+        check(watch.isActive(), "File watcher starts");
+
+        const auto runFor = [&](auto duration) {
+            loop.startTimer(duration, false, [&] {
+                loop.quit();
+            });
+
+            loop.run();
+        };
+
+        check(file::writeAtomically(target, "first"),
+              "Create watched file");
+
+        runFor(500ms);
+
+        check(changes > 0, "File creation notification");
+
+        changes = 0;
+
+        check(file::writeAtomically(target, "second"),
+              "Replace watched file");
+
+        runFor(500ms);
+
+        check(changes > 0, "File replacement notification");
+
+        changes = 0;
+
+        check(fs::remove(fs::u8path(target)),
+              "Remove watched file");
+
+        runFor(500ms);
+
+        check(changes > 0, "File deletion notification");
+
+        changes = 0;
+
+        check(file::writeAtomically(
+            directory.path() + "/unrelated.txt", "other"),
+            "Create unrelated file");
+
+        runFor(500ms);
+
+        check(changes == 0, "Unrelated file ignored");
+
+        watch.reset();
+
+        check(!watch.isActive(), "File watcher stops");
+
+        check(file::writeAtomically(target, "third"),
+              "Create file after cancellation");
+
+        runFor(500ms);
+
+        check(changes == 0, "No callbacks after cancellation");
+
+        bool seen = false;
+
+        auto folder = FileWatch::directory(
+            directory.path(),
+            [&](const std::string& name) {
+                if (name == "new-entry.txt")
+                    seen = true;
+            }, &loop);
+
+        check(folder.isActive(), "Directory watcher starts");
+
+        check(file::writeAtomically(
+            directory.path() + "/new-entry.txt", "entry"),
+            "Create directory entry");
+
+        runFor(500ms);
+
+        check(seen, "Directory entry notification");
+
+        folder.reset();
+    }
+#endif
 
     std::cout << "ALL PORTABILITY TESTS PASSED\n";
 }

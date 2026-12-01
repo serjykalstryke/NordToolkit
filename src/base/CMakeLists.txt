@@ -51,7 +51,8 @@ add_library(nord-toolkit-base SHARED
     event_loop.cpp
     $<$<PLATFORM_ID:Windows>:file_windows.cpp>
     $<$<NOT:$<PLATFORM_ID:Windows>>:file.cpp>
-    file_watcher.cpp
+    $<$<PLATFORM_ID:Windows>:file_watcher_windows.cpp>
+    $<$<NOT:$<PLATFORM_ID:Windows>>:file_watcher.cpp>
     geometry.cpp
     hash.cpp
     i18n.cpp

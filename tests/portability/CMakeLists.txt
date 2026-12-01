@@ -18,7 +18,8 @@ add_executable(nord-portability-tests
 if(WIN32)
     target_sources(nord-portability-tests PRIVATE
         ../../src/base/file_windows.cpp
-        ../../src/base/paths_windows.cpp)
+        ../../src/base/paths_windows.cpp
+        ../../src/base/file_watcher_windows.cpp)
     target_link_libraries(nord-portability-tests PRIVATE
         bcrypt shell32 ole32 uuid)
 else()
