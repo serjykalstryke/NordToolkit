@@ -19,6 +19,12 @@ include(CMakePackageConfigHelpers)
 # The suite needs GoogleTest, so it is built on request (-DBUILD_TESTING=ON).
 option(BUILD_TESTING "Build the tests" OFF)
 
+option(NORD_ENABLE_SDL3 "Enable the SDL3 application backend" OFF)
+
+if(NORD_ENABLE_SDL3)
+    find_package(SDL3 CONFIG REQUIRED)
+endif()
+
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
 pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client>=1.23 wayland-egl)

@@ -16,6 +16,7 @@
 #include "ui/check_box.h"
 #include "ui/combo_box.h"
 #include "ui/dialog_window.h"
+#include "ui/file_chooser.h"
 #include "ui/icon.h"
 #include "ui/keys.h"
 #include "ui/label.h"
@@ -288,6 +289,7 @@ private:
     Animation m_motion;
     std::unique_ptr<ConfirmDialog> m_confirm;
     std::unique_ptr<DialogWindow> m_details;
+    std::unique_ptr<FileChooser> m_fileChooser;
     std::unique_ptr<View> m_root;
     Sidebar* m_header = nullptr;
     SplitView* m_split = nullptr;
@@ -623,6 +625,78 @@ Gallery::Gallery(Window& window)
     area->setPlaceholder("Notes");
     area->setPadding(Margins::all(12));
     area->setLayoutHints({.fillWidth = true});
+
+    heading(page, "File Choosers");
+
+    auto* fileButtons = row(page);
+    auto* fileResult = page->addChild<Label>(
+        "No file selected");
+
+    const auto addFileChooser = [
+        this, fileButtons, fileResult
+    ](const char* name, FileChooser::Mode mode) {
+
+        auto* button =
+            fileButtons->addChild<Button>(name);
+
+        button->onClicked = [
+            this, fileResult, mode
+        ] {
+            if (m_fileChooser &&
+                m_fileChooser->isOpen())
+                return;
+
+            m_fileChooser =
+                std::make_unique<FileChooser>(&m_window);
+
+            m_fileChooser->setMode(mode);
+
+            if (mode != FileChooser::Mode::OpenFolder) {
+                m_fileChooser->setFilters({
+                    FileChooser::Filter::fromNameFilter(
+                        "Text files (*.txt *.md)"),
+                    FileChooser::Filter::fromNameFilter(
+                        "All files (*)")
+                });
+            }
+
+            if (mode == FileChooser::Mode::SaveFile)
+                m_fileChooser->setCurrentFile(
+                    "Untitled.txt");
+
+            m_fileChooser->onAccepted = [
+                fileResult
+            ](const std::vector<std::string>& paths,
+              const std::string&) {
+
+                fileResult->setText(
+                    std::to_string(paths.size()) +
+                    " selected");
+
+                for (const auto& path : paths)
+                    std::fprintf(stderr,
+                        "Selected: %s\\n", path.c_str());
+            };
+
+            m_fileChooser->onRejected = [
+                fileResult
+            ] {
+                fileResult->setText(
+                    "File selection canceled or unavailable");
+            };
+
+            m_fileChooser->open();
+        };
+    };
+
+    addFileChooser(
+        "Open file", FileChooser::Mode::OpenFile);
+    addFileChooser(
+        "Open multiple", FileChooser::Mode::OpenFiles);
+    addFileChooser(
+        "Open folder", FileChooser::Mode::OpenFolder);
+    addFileChooser(
+        "Save file", FileChooser::Mode::SaveFile);
 
     heading(page, "Dialogs");
     Row* dialogs = row(page);
@@ -961,7 +1035,7 @@ int main(int argc, char** argv)
     Application application(
         argc, argv,
         captureDirectory.empty()
-            ? Application::Platform::Wayland
+            ? Application::Platform::Automatic
             : Application::Platform::Headless);
     double quitAfter = 0;
     auto theme = loadNordAppearance();

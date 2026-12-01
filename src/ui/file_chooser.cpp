@@ -4,6 +4,12 @@
 #include "ui/file_chooser.h"
 
 #include <algorithm>
+#include <cstdio>
+
+#ifdef NORD_TOOLKIT_HAS_SDL3
+#include <SDL3/SDL.h>
+#include "ui/sdl_platform_window.h"
+#endif
 #include <cstdint>
 #include <random>
 #include <tuple>
@@ -41,7 +47,94 @@ struct FileChooser::Request
     base::dbus::VariantMap options;
     base::dbus::Match response;
     base::dbus::PendingCall call;
+
+#ifdef NORD_TOOLKIT_HAS_SDL3
+    std::shared_ptr<char> sdlToken;
+#endif
 };
+
+#ifdef NORD_TOOLKIT_HAS_SDL3
+
+struct SdlFileDialog
+{
+    base::LoopHandle loop;
+
+    std::vector<std::pair<std::string, std::string>> filters;
+    std::vector<SDL_DialogFileFilter> nativeFilters;
+
+    std::function<void(
+        std::vector<std::string>,
+        std::string)> complete;
+};
+
+static std::string sdlFilterPattern(
+    const FileChooser::Filter& filter)
+{
+    std::string result;
+
+    for (const auto& pattern : filter.patterns) {
+        if (pattern == "*" || pattern == "*.*")
+            return "*";
+
+        if (!pattern.starts_with("*."))
+            continue;
+
+        const auto extension = pattern.substr(2);
+
+        if (extension.empty() ||
+            extension.find_first_not_of(
+                "abcdefghijklmnopqrstuvwxyz"
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                "0123456789-_.") != std::string::npos)
+            continue;
+
+        if (!result.empty())
+            result += ";";
+
+        result += extension;
+    }
+
+    return result.empty() ? "*" : result;
+}
+
+static void SDLCALL sdlFileDialogResult(
+    void* userdata,
+    const char* const* files,
+    int filter)
+{
+    std::unique_ptr<SdlFileDialog> state(
+        static_cast<SdlFileDialog*>(userdata));
+
+    std::vector<std::string> paths;
+    std::string selected;
+
+    if (!files) {
+        std::fprintf(stderr,
+            "SDL file dialog error: %s\n",
+            SDL_GetError());
+    } else {
+        for (auto file = files; *file; ++file)
+            paths.emplace_back(*file);
+    }
+
+    std::fprintf(stderr,
+        "SDL file dialog: %zu selected, filter=%d\n",
+        paths.size(), filter);
+
+    if (filter >= 0 &&
+        size_t(filter) < state->filters.size())
+        selected = state->filters[size_t(filter)].first;
+
+    state->loop.post([
+        complete = std::move(state->complete),
+        paths = std::move(paths),
+        selected = std::move(selected)
+    ]() mutable {
+        complete(std::move(paths), std::move(selected));
+    });
+}
+
+#endif
 
 FileChooser::Filter FileChooser::Filter::fromNameFilter(std::string_view nameFilter)
 {
@@ -191,6 +284,155 @@ void FileChooser::close()
 
 void FileChooser::open()
 {
+#ifdef NORD_TOOLKIT_HAS_SDL3
+    auto* app = Application::instance();
+
+    if (app &&
+        app->platform() == Application::Platform::Sdl3) {
+
+        if (isOpen())
+            return;
+
+        auto request = std::make_unique<Request>();
+        request->sdlToken = std::make_shared<char>();
+
+        auto state = std::make_unique<SdlFileDialog>();
+        state->loop = app->loop().handle();
+
+        state->complete = [
+            this,
+            token = std::weak_ptr<char>(request->sdlToken)
+        ](std::vector<std::string> paths,
+          std::string selected) {
+
+            if (token.expired())
+                return;
+
+            m_request.reset();
+            m_chosenOptions.clear();
+
+            if (!paths.empty()) {
+                if (auto accepted = onAccepted)
+                    accepted(paths, selected);
+            } else {
+                if (auto rejected = onRejected)
+                    rejected();
+            }
+        };
+
+        for (const auto& filter : m_filters) {
+            state->filters.emplace_back(
+                filter.name,
+                sdlFilterPattern(filter));
+        }
+
+        for (const auto& [name, pattern] : state->filters) {
+            state->nativeFilters.push_back({
+                name.c_str(),
+                pattern.c_str()
+            });
+        }
+
+        SDL_FileDialogType type = SDL_FILEDIALOG_OPENFILE;
+
+        if (m_mode == Mode::SaveFile)
+            type = SDL_FILEDIALOG_SAVEFILE;
+        else if (m_mode == Mode::OpenFolder)
+            type = SDL_FILEDIALOG_OPENFOLDER;
+
+        auto* parent = m_modal
+            ? sdlNativeWindow(m_parent)
+            : nullptr;
+
+        std::string location = m_currentFolder;
+
+        if (m_mode == Mode::SaveFile &&
+            !m_currentFile.empty()) {
+
+            location = m_currentFile;
+
+            if (!m_currentFolder.empty() &&
+                location.find_first_of("/\\")
+                    == std::string::npos)
+                location = m_currentFolder +
+                    "/" + location;
+        }
+
+        m_chosenOptions.clear();
+        m_request = std::move(request);
+
+        const auto props = SDL_CreateProperties();
+
+        if (!props) {
+            sdlFileDialogResult(
+                state.release(), nullptr, -1);
+            return;
+        }
+
+        bool ok = true;
+
+        if (parent)
+            ok &= SDL_SetPointerProperty(
+                props,
+                SDL_PROP_FILE_DIALOG_WINDOW_POINTER,
+                parent);
+
+        if (!m_title.empty())
+            ok &= SDL_SetStringProperty(
+                props,
+                SDL_PROP_FILE_DIALOG_TITLE_STRING,
+                m_title.c_str());
+
+        if (!m_acceptLabel.empty())
+            ok &= SDL_SetStringProperty(
+                props,
+                SDL_PROP_FILE_DIALOG_ACCEPT_STRING,
+                m_acceptLabel.c_str());
+
+        if (!location.empty())
+            ok &= SDL_SetStringProperty(
+                props,
+                SDL_PROP_FILE_DIALOG_LOCATION_STRING,
+                location.c_str());
+
+        ok &= SDL_SetBooleanProperty(
+            props,
+            SDL_PROP_FILE_DIALOG_MANY_BOOLEAN,
+            m_mode == Mode::OpenFiles);
+
+        if (!state->nativeFilters.empty() &&
+            m_mode != Mode::OpenFolder) {
+
+            ok &= SDL_SetPointerProperty(
+                props,
+                SDL_PROP_FILE_DIALOG_FILTERS_POINTER,
+                state->nativeFilters.data());
+
+            ok &= SDL_SetNumberProperty(
+                props,
+                SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER,
+                state->nativeFilters.size());
+        }
+
+        std::fprintf(stderr,
+            "SDL file dialog requested: mode=%d\n",
+            int(m_mode));
+
+        if (ok)
+            SDL_ShowFileDialogWithProperties(
+                type,
+                sdlFileDialogResult,
+                state.release(),
+                props);
+        else
+            sdlFileDialogResult(
+                state.release(), nullptr, -1);
+
+        SDL_DestroyProperties(props);
+        return;
+    }
+#endif
+
     close();
     base::dbus::Connection* bus = Application::instance() ? Application::instance()->sessionBus() : nullptr;
     if (!bus) {

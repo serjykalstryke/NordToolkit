@@ -166,6 +166,8 @@ protected:
     // Another window's platform side, such as a window a drag carries.
     static PlatformWindow* platformOf(Window* window);
 
+    bool isWindowDragRegion(PointF point) const;
+
     void notifyConfigure(int width, int height, const WindowStates& states);
     void notifyConfigureBounds(int width, int height);
     void notifyInteractiveResize(bool active);

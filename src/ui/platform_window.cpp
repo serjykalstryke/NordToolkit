@@ -9,9 +9,15 @@
 #include "include/core/SkSurface.h"
 
 #include "ui/application.h"
+
+#ifdef NORD_TOOLKIT_HAS_SDL3
+#include "ui/sdl_platform_window.h"
+#endif
 #include "ui/embedded_platform_window.h"
 #include "ui/text_context.h"
 #include "ui/window.h"
+#include "ui/window_header.h"
+#include "ui/window_controls.h"
 #include "wayland/connection.h"
 #include "wayland/wayland_window.h"
 
@@ -135,6 +141,10 @@ std::unique_ptr<PlatformWindow> PlatformWindow::create(Window* window, PlatformW
 {
     if (Application::instance()->platform() == Application::Platform::Headless)
         return std::make_unique<HeadlessWindow>(window);
+#ifdef NORD_TOOLKIT_HAS_SDL3
+    if (Application::instance()->platform() == Application::Platform::Sdl3)
+        return createSdlPlatformWindow(window, parent, placement, grab);
+#endif
     // Popups included: an embedded host draws what it is given and nothing else.
     if (Application::instance()->platform() == Application::Platform::Embedded) {
         return std::make_unique<EmbeddedPlatformWindow>(window, static_cast<EmbeddedPlatformWindow*>(parent),
@@ -159,6 +169,32 @@ bool PlatformWindow::statusItemsSupported()
     Application* application = Application::instance();
     return application && application->platform() == Application::Platform::Wayland
             && application->connection().statusItems();
+}
+
+bool PlatformWindow::isWindowDragRegion(PointF point) const
+{
+    if (!m_window->m_configured ||
+        m_window->isPopup() ||
+        m_window->states().fullScreen ||
+        m_window->blockedByModal())
+        return false;
+
+    // Interactive controls always take priority.
+    if (auto* target = m_window->viewAt(point, true)) {
+        return dynamic_cast<WindowHeader*>(target) ||
+               dynamic_cast<WindowDragRegion*>(target);
+    }
+
+    // Disabled interactive controls must not become
+    // accidental window dragging regions.
+    for (auto* view = m_window->viewAt(point, false);
+         view; view = view->parent()) {
+        if (view->acceptsPointer())
+            return false;
+    }
+
+    return point.y >= 0 &&
+           point.y < m_window->m_topDragHeight;
 }
 
 void PlatformWindow::notifyConfigure(int width, int height, const WindowStates& states)
