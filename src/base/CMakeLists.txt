@@ -63,6 +63,7 @@ add_library(nord-toolkit-base SHARED
     mime_database.cpp
     mime_detection.cpp
     paths.cpp
+    $<$<PLATFORM_ID:Windows>:paths_windows.cpp>
     process.cpp
     property_list.cpp
     region.cpp
@@ -100,6 +101,9 @@ target_link_libraries(nord-toolkit-base
         PkgConfig::Icu
         PkgConfig::Systemd
         $<$<PLATFORM_ID:Windows>:bcrypt>
+        $<$<PLATFORM_ID:Windows>:shell32>
+        $<$<PLATFORM_ID:Windows>:ole32>
+        $<$<PLATFORM_ID:Windows>:uuid>
         Threads::Threads
 )
 

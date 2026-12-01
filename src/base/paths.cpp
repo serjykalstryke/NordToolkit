@@ -4,14 +4,17 @@
 #include "base/paths.h"
 
 #include <optional>
-#include <pwd.h>
 #include <regex>
+#ifndef _WIN32
+#include <pwd.h>
 #include <unistd.h>
+#endif
 
 #include "base/file.h"
 
 namespace nord::base::paths {
 
+#ifndef _WIN32
 std::string home()
 {
     static const std::string directory = [] {
@@ -64,15 +67,20 @@ std::vector<std::string> configDirectories()
     return {"/etc/xdg"};
 }
 
+#endif
+
 std::string cutefishConfig(const std::string& name)
 {
     return configHome() + "/cutefish/" + name + ".conf";
 }
 
+#ifndef _WIN32
 std::string userDirectory(UserDirectory directory)
 {
     return userDirectory(directory, configHome() + "/user-dirs.dirs");
 }
+
+#endif
 
 std::string userDirectory(UserDirectory directory, const std::string& userDirsFile)
 {
@@ -120,6 +128,7 @@ std::string userDirectory(UserDirectory directory, const std::string& userDirsFi
     return home() + name.fallback;
 }
 
+#ifndef _WIN32
 std::string findExecutable(const std::string& program)
 {
     if (program.empty())
@@ -136,5 +145,7 @@ std::string findExecutable(const std::string& program)
     }
     return {};
 }
+
+#endif
 
 } // namespace nord::base::paths
