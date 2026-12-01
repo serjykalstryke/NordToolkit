@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unordered_map>
+#include <string_view>
 
 #include "base/event_loop.h"
 #include "include/core/SkSurface.h"
@@ -80,6 +81,29 @@ uint32_t modifiers(SDL_Keymod mod)
     if (mod & SDL_KMOD_GUI)   result |= SuperModifier;
 
     return result;
+}
+
+// SDL composition offsets count Unicode characters.
+// Nord Toolkit's text editing interface uses UTF-8 bytes.
+int utf8ByteOffset(std::string_view text, int64_t characters)
+{
+    if (characters < 0)
+        return -1;
+
+    size_t offset = 0;
+
+    while (offset < text.size() && characters > 0) {
+        ++offset;
+
+        while (offset < text.size() &&
+               (static_cast<unsigned char>(text[offset])
+                & 0xc0) == 0x80)
+            ++offset;
+
+        --characters;
+    }
+
+    return int(offset);
 }
 
 uint32_t translateKey(SDL_Keycode code)
@@ -227,7 +251,14 @@ public:
             return;
 
         if (state) {
-            SDL_StartTextInput(m_native);
+            if (!SDL_TextInputActive(m_native)) {
+                if (!SDL_StartTextInput(m_native)) {
+                    std::fprintf(stderr,
+                        "SDL text input: %s\\n",
+                        SDL_GetError());
+                    return;
+                }
+            }
 
             const auto& r = state->cursorRectangle;
 
@@ -239,7 +270,8 @@ public:
 
             SDL_SetTextInputArea(m_native, &area, 0);
         } else {
-            SDL_StopTextInput(m_native);
+            if (SDL_TextInputActive(m_native))
+                SDL_StopTextInput(m_native);
         }
     }
 
@@ -519,15 +551,68 @@ public:
                 keyEvent.modifiers = modifiers(event.key.mod);
                 keyEvent.repeat = event.key.repeat;
 
+                // Controls without active IME input still need
+                // printable keys for menu navigation and editing.
+                // Never duplicate committed SDL text input.
+                if (event.type == SDL_EVENT_KEY_DOWN &&
+                    !SDL_TextInputActive(m_native) &&
+                    !(keyEvent.modifiers &
+                      (ControlModifier |
+                       AltModifier |
+                       SuperModifier))) {
+
+                    const auto character = SDL_GetKeyFromScancode(
+                        event.key.scancode,
+                        event.key.mod,
+                        false);
+
+                    if (character >= 0x20 &&
+                        character <= 0x7e)
+                        keyEvent.text =
+                            std::string(1, char(character));
+                }
+
                 notifyKey(
                     keyEvent,
                     event.type == SDL_EVENT_KEY_DOWN);
                 break;
             }
 
-            case SDL_EVENT_TEXT_INPUT: {
+            case SDL_EVENT_TEXT_EDITING: {
+                if (!SDL_TextInputActive(m_native))
+                    break;
+
                 TextInputEvent textEvent;
-                textEvent.commit = event.text.text;
+
+                textEvent.preedit =
+                    event.edit.text ? event.edit.text : "";
+
+                textEvent.preeditCursorBegin =
+                    utf8ByteOffset(
+                        textEvent.preedit,
+                        event.edit.start);
+
+                textEvent.preeditCursorEnd =
+                    event.edit.length >= 0 &&
+                    event.edit.start >= 0
+                    ? utf8ByteOffset(
+                        textEvent.preedit,
+                        int64_t(event.edit.start) +
+                            event.edit.length)
+                    : textEvent.preeditCursorBegin;
+
+                notifyTextInput(textEvent);
+                break;
+            }
+
+            case SDL_EVENT_TEXT_INPUT: {
+                if (!SDL_TextInputActive(m_native))
+                    break;
+
+                TextInputEvent textEvent;
+                textEvent.commit =
+                    event.text.text ? event.text.text : "";
+
                 notifyTextInput(textEvent);
                 break;
             }
@@ -668,6 +753,9 @@ void pumpEvents()
                 case SDL_EVENT_KEY_UP:
                     id = event.key.windowID;
                     break;
+                case SDL_EVENT_TEXT_EDITING:
+                    id = event.edit.windowID;
+                    break;
                 case SDL_EVENT_TEXT_INPUT:
                     id = event.text.windowID;
                     break;
@@ -696,6 +784,10 @@ void pumpEvents()
 
 bool initializeSdlBackend(base::EventLoop& loop)
 {
+    // Nord Toolkit renders composition text. The host
+    // input method remains responsible for candidate UI.
+    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return false;
