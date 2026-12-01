@@ -41,7 +41,7 @@ set(CUTEFISH_TOOLKIT_BASE_PUBLIC_HEADERS
     weak_ptr.h
 )
 
-add_library(nord-toolkit-base SHARED
+set(NORD_TOOLKIT_BASE_SOURCES
     application_bundle.cpp
     application_registry.cpp
     collator.cpp
@@ -82,6 +82,47 @@ add_library(nord-toolkit-base SHARED
     user_api.cpp
 )
 
+# Transitional portable-core validation.
+if(NORD_BASE_CORE_ONLY)
+    list(REMOVE_ITEM NORD_TOOLKIT_BASE_SOURCES
+        application_bundle.cpp
+        application_registry.cpp
+        dbus.cpp
+        desktop_entry.cpp
+        i18n.cpp
+        locale.cpp
+        mime_apps.cpp
+        mime_database.cpp
+        mime_detection.cpp
+        session_language.cpp
+        user_api.cpp
+    )
+
+    list(REMOVE_ITEM CUTEFISH_TOOLKIT_BASE_PUBLIC_HEADERS
+        application_bundle.h
+        application_registry.h
+        dbus.h
+        dbus_types.h
+        desktop_entry.h
+        i18n.h
+        locale.h
+        mime_apps.h
+        mime_database.h
+        session_language.h
+        user_api.h
+    )
+endif()
+
+add_library(nord-toolkit-base SHARED
+    ${NORD_TOOLKIT_BASE_SOURCES}
+)
+
+if(WIN32)
+    set_target_properties(nord-toolkit-base PROPERTIES
+        WINDOWS_EXPORT_ALL_SYMBOLS ON
+    )
+endif()
+
 add_library(Nord::ToolkitBase ALIAS nord-toolkit-base)
 
 set_target_properties(nord-toolkit-base PROPERTIES
@@ -92,7 +133,7 @@ set_target_properties(nord-toolkit-base PROPERTIES
 
 target_include_directories(nord-toolkit-base
     PUBLIC
-        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/nord-toolkit>
 )
 
@@ -102,8 +143,6 @@ target_compile_definitions(nord-toolkit-base PRIVATE
 
 target_link_libraries(nord-toolkit-base
     PRIVATE
-        PkgConfig::Icu
-        PkgConfig::Systemd
         $<$<PLATFORM_ID:Windows>:bcrypt>
         $<$<PLATFORM_ID:Windows>:advapi32>
         $<$<PLATFORM_ID:Windows>:shell32>
@@ -112,8 +151,21 @@ target_link_libraries(nord-toolkit-base
         Threads::Threads
 )
 
+if(NORD_BASE_CORE_ONLY)
+    target_link_libraries(nord-toolkit-base PRIVATE
+        ICU::uc ICU::i18n
+    )
+else()
+    target_link_libraries(nord-toolkit-base PRIVATE
+        PkgConfig::Icu
+        PkgConfig::Systemd
+    )
+endif()
+
 install(TARGETS nord-toolkit-base EXPORT NordToolkitTargets
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
 install(FILES ${CUTEFISH_TOOLKIT_BASE_PUBLIC_HEADERS}

@@ -10,7 +10,11 @@
 #include <mutex>
 #include <optional>
 #include <sstream>
+#ifdef _WIN32
+#include <io.h>
+#else
 #include <unistd.h>
+#endif
 #include <vector>
 
 #include "base/file.h"
@@ -221,9 +225,15 @@ LogStream::~LogStream()
         // One write, so that lines from several threads never interleave.
         std::string line = logging::formatLine(m_category, m_level, m_message);
         line += '\n';
+#ifdef _WIN32
+        const int outputFd = _fileno(stderr);
+#else
+        const int outputFd = STDERR_FILENO;
+#endif
+
         size_t written = 0;
         while (written < line.size()) {
-            const ssize_t result = file::writeWithoutSigpipe(STDERR_FILENO, line.data() + written,
+            const auto result = file::writeWithoutSigpipe(outputFd, line.data() + written,
                                                              line.size() - written);
             if (result <= 0)
                 break;
