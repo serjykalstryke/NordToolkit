@@ -12,13 +12,15 @@ add_executable(nord-portability-tests
     smoke.cpp
     ../../src/base/event_loop.cpp
     ../../src/base/uuid.cpp
+    ../../src/base/paths.cpp
 )
 
 if(WIN32)
     target_sources(nord-portability-tests PRIVATE
-        ../../src/base/file_windows.cpp)
+        ../../src/base/file_windows.cpp
+        ../../src/base/paths_windows.cpp)
     target_link_libraries(nord-portability-tests PRIVATE
-        bcrypt)
+        bcrypt shell32 ole32 uuid)
 else()
     target_sources(nord-portability-tests PRIVATE
         ../../src/base/file.cpp)

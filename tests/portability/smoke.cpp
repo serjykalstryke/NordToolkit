@@ -1,4 +1,5 @@
 #include "base/file.h"
+#include "base/paths.h"
 #include "base/uuid.h"
 #include "base/event_loop.h"
 
@@ -135,6 +136,37 @@ int main()
 
         check(result == 7, "Portable event loop wakeup");
     }
+
+
+    for (const auto& path : {
+        paths::home(),
+        paths::configHome(),
+        paths::dataHome(),
+        paths::cacheHome(),
+        paths::stateHome(),
+        paths::runtimeDirectory()
+    }) {
+        check(fs::u8path(path).is_absolute(),
+              "Standard directory is absolute");
+    }
+
+    for (int i = 0; i < 8; ++i) {
+        check(fs::u8path(paths::userDirectory(
+            static_cast<paths::UserDirectory>(i)
+        )).is_absolute(), "User directory discovery");
+    }
+
+#ifdef _WIN32
+    check(!paths::findExecutable("cmd").empty(),
+          "Windows executable discovery");
+#else
+    check(!paths::findExecutable("sh").empty(),
+          "Linux executable discovery");
+#endif
+
+    check(paths::findExecutable(
+        "nord-nonexistent-test-72f19"
+    ).empty(), "Missing executable handling");
 
     std::cout << "ALL PORTABILITY TESTS PASSED\n";
 }
