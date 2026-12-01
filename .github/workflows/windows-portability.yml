@@ -44,9 +44,32 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
 
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-binary-cache
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Prepare dependency cache
+        id: dependency-key
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force `
+            -Path $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+
+          $version = (vcpkg version | Select-Object -First 1) `
+            -replace '[^A-Za-z0-9._-]', '-'
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "image=$env:ImageVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Restore ICU binary cache
+        id: icu-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .vcpkg-binary-cache
+          key: nord-icu-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-key.outputs.version }}-${{ steps.dependency-key.outputs.image }}
 
       - name: Install Windows ICU dependency
         shell: pwsh
@@ -55,6 +78,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
+
+      - name: Save ICU binary cache
+        if: steps.icu-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .vcpkg-binary-cache
+          key: ${{ steps.icu-cache.outputs.cache-primary-key }}
 
       - name: Configure production base library
         shell: pwsh

@@ -90,7 +90,6 @@ if(NORD_BASE_CORE_ONLY)
         dbus.cpp
         desktop_entry.cpp
         i18n.cpp
-        locale.cpp
         mime_apps.cpp
         mime_database.cpp
         mime_detection.cpp
@@ -105,7 +104,6 @@ if(NORD_BASE_CORE_ONLY)
         dbus_types.h
         desktop_entry.h
         i18n.h
-        locale.h
         mime_apps.h
         mime_database.h
         session_language.h

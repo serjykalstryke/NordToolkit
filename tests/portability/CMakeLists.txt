@@ -148,6 +148,10 @@ if(NORD_TEST_BASE_LIBRARY)
 
     add_executable(nord-base-library-tests smoke.cpp)
 
+    target_compile_definitions(
+        nord-base-library-tests PRIVATE
+        NORD_TEST_BASE_LOCALE=1)
+
     target_link_libraries(nord-base-library-tests PRIVATE
         Nord::ToolkitBase
         Threads::Threads

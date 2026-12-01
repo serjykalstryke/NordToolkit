@@ -6,12 +6,20 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
 #include <langinfo.h>
+#endif
 #include <locale.h>
 #include <mutex>
 #include <optional>
@@ -687,6 +695,30 @@ static std::string regionalId(const std::string& language, const std::string& re
 
 // What the C library's locale setup names for the category: LC_ALL, the
 // category's own variable, then LANG.
+#ifdef _WIN32
+static std::string windowsLocaleName(bool language)
+{
+    wchar_t name[LOCALE_NAME_MAX_LENGTH]{};
+
+    const int length = language
+        ? LCIDToLocaleName(
+            MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT),
+            name, LOCALE_NAME_MAX_LENGTH, 0)
+        : GetUserDefaultLocaleName(
+            name, LOCALE_NAME_MAX_LENGTH);
+
+    if (length <= 0)
+        return uloc_getDefault();
+
+    std::string result;
+
+    // Windows locale identifiers contain ASCII characters.
+    for (int i = 0; i < length - 1; ++i)
+        result.push_back(static_cast<char>(name[i]));
+
+    return result;
+}
+#else
 static std::string categoryName(int mask, int category)
 {
     locale_t locale = newlocale(mask, "", locale_t(nullptr));
@@ -697,6 +729,8 @@ static std::string categoryName(int mask, int category)
     freelocale(locale);
     return result;
 }
+
+#endif
 
 static int64_t daysFromCivil(int year, int month, int day)
 {
@@ -743,6 +777,60 @@ static std::string systemZoneId()
 
 DateTime DateTime::fromSecondsSinceEpoch(int64_t seconds)
 {
+#ifdef _WIN32
+    UErrorCode status = U_ZERO_ERROR;
+
+    std::unique_ptr<UCalendar, decltype(&ucal_close)> calendar(
+        ucal_open(nullptr, 0, "en_US", UCAL_GREGORIAN, &status),
+        ucal_close);
+
+    if (U_FAILURE(status) || !calendar)
+        return {};
+
+    ucal_setMillis(
+        calendar.get(), double(seconds) * 1000.0, &status);
+
+    const auto field = [&](UCalendarDateFields key) {
+        return ucal_get(calendar.get(), key, &status);
+    };
+
+    DateTime result;
+
+    result.date = {
+        field(UCAL_YEAR),
+        field(UCAL_MONTH) + 1,
+        field(UCAL_DATE)
+    };
+
+    result.time = {
+        field(UCAL_HOUR_OF_DAY),
+        field(UCAL_MINUTE),
+        field(UCAL_SECOND),
+        0
+    };
+
+    const int daylight = field(UCAL_DST_OFFSET);
+
+    result.utcOffset =
+        (field(UCAL_ZONE_OFFSET) + daylight) / 1000;
+
+    if (U_FAILURE(status))
+        return {};
+
+    result.zoneId = systemZoneId();
+
+    UChar name[128]{};
+
+    const int32_t length = ucal_getTimeZoneDisplayName(
+        calendar.get(),
+        daylight ? UCAL_SHORT_DST : UCAL_SHORT_STANDARD,
+        "en_US", name, 128, &status);
+
+    if (U_SUCCESS(status))
+        result.zoneAbbreviation = toUtf8(name, length);
+
+    return result;
+#else
     const std::time_t time = std::time_t(seconds);
     std::tm tm{};
     localtime_r(&time, &tm);
@@ -753,6 +841,7 @@ DateTime DateTime::fromSecondsSinceEpoch(int64_t seconds)
     result.zoneAbbreviation = tm.tm_zone ? tm.tm_zone : "";
     result.zoneId = systemZoneId();
     return result;
+#endif
 }
 
 DateTime DateTime::utc(CalendarDate date, ClockTime time)
@@ -774,21 +863,35 @@ const Locale* Locale::readSystem()
         preferences = s_preferences;
     }
     auto* system = new Locale;
-    const std::string messages = categoryName(LC_MESSAGES_MASK, LC_MESSAGES);
+#ifdef _WIN32
+    const std::string messages = windowsLocaleName(true);
+    const std::string timeLocale = windowsLocaleName(false);
+    const std::string numericLocale = timeLocale;
+    const std::string collateLocale = timeLocale;
+#else
+    const std::string messages =
+        categoryName(LC_MESSAGES_MASK, LC_MESSAGES);
+    const std::string timeLocale =
+        categoryName(LC_TIME_MASK, LC_TIME);
+    const std::string numericLocale =
+        categoryName(LC_NUMERIC_MASK, LC_NUMERIC);
+    const std::string collateLocale =
+        categoryName(LC_COLLATE_MASK, LC_COLLATE);
+#endif
     system->m_messages = dataFor(messages);
     std::string region;
     if (preferences)
-        region = preferences->region.empty() ? territoryOf(localeId(categoryName(LC_TIME_MASK, LC_TIME)))
+        region = preferences->region.empty() ? territoryOf(localeId(timeLocale))
                                              : preferences->region;
     // Formats of the C locale stay as they are without a region.
     if (!region.empty()) {
         system->m_time = cachedData(regionalId(localeId(messages), region, *preferences));
         system->m_numeric = system->m_time;
     } else {
-        system->m_time = dataFor(categoryName(LC_TIME_MASK, LC_TIME));
-        system->m_numeric = dataFor(categoryName(LC_NUMERIC_MASK, LC_NUMERIC));
+        system->m_time = dataFor(timeLocale);
+        system->m_numeric = dataFor(numericLocale);
     }
-    system->m_collation = localeId(categoryName(LC_COLLATE_MASK, LC_COLLATE));
+    system->m_collation = localeId(collateLocale);
     return system;
 }
 
@@ -833,6 +936,7 @@ void Locale::setProcessLocale()
 
 // A variable of /etc/default/locale or /etc/locale.conf without its codeset,
 // such as "en_SG" or "sr_RS@latin"; empty for none, C and POSIX.
+#ifndef _WIN32
 static std::string systemLocaleVariable(std::string_view name)
 {
     const std::string prefix = std::string(name) + '=';
@@ -857,20 +961,31 @@ static std::string systemLocaleVariable(std::string_view name)
     return {};
 }
 
+#endif
+
 std::string Locale::systemLanguage()
 {
+#ifdef _WIN32
+    const auto language = localeId(windowsLocaleName(true));
+    return language.empty() ? "en_US" : language;
+#else
     const std::string language = systemLocaleVariable("LANG");
     return language.empty() ? "en_US" : language;
+#endif
 }
 
 std::string Locale::systemRegion()
 {
+#ifdef _WIN32
+    return territoryOf(localeId(windowsLocaleName(false)));
+#else
     for (const char* name : {"LC_TIME", "LANG"}) {
         const std::string territory = territoryOf(localeId(systemLocaleVariable(name)));
         if (!territory.empty())
             return territory;
     }
     return {};
+#endif
 }
 
 Locale::Locale(std::string_view name)
@@ -1404,7 +1519,7 @@ std::string Locale::formattedDataSize(int64_t bytes, int precision, DataSizeForm
         if (format == DataSizeFormat::Si) {
             power = int(std::log10(double(magnitude)) / 3);
         } else {
-            power = (63 - __builtin_clzll(magnitude)) / 10;
+            power = (int(std::bit_width(magnitude)) - 1) / 10;
             base = 1024;
         }
     }

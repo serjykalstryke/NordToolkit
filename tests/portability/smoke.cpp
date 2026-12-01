@@ -1,3 +1,8 @@
+#ifdef NORD_TEST_BASE_LOCALE
+#include "base/locale.h"
+#include "base/collator.h"
+#endif
+
 #include "base/file.h"
 #include "base/file_watcher.h"
 #include "base/paths.h"
@@ -267,6 +272,66 @@ int main()
         check(seen, "Directory entry notification");
 
         folder.reset();
+    }
+#endif
+
+#ifdef NORD_TEST_BASE_LOCALE
+    {
+        Locale english("en_US");
+
+        check(english.language() == "en",
+              "Explicit locale language");
+
+        check(english.territory() == "US",
+              "Explicit locale territory");
+
+        check(english.toString(1234.5, 2) == "1,234.50",
+              "English number formatting");
+
+        Locale german("de_DE");
+
+        check(german.decimalPoint() == ",",
+              "German decimal separator");
+
+        check(!Locale::system().name().empty(),
+              "System locale discovery");
+
+        check(!Locale::systemLanguage().empty(),
+              "System language discovery");
+
+        Collator collator(english);
+        collator.setNumericMode(true);
+
+        check(collator.compare("File 2", "File 10") < 0,
+              "Numeric collation");
+
+        const auto local =
+            DateTime::fromSecondsSinceEpoch(1704067200);
+
+        check(local.date.isValid() && local.time.isValid(),
+              "Local date and time conversion");
+
+        using namespace std::chrono;
+
+        const auto day = sys_days{
+            year{local.date.year} /
+            month{unsigned(local.date.month)} /
+            std::chrono::day{unsigned(local.date.day)}
+        };
+
+        const auto reconstructed =
+            day + hours(local.time.hour)
+                + minutes(local.time.minute)
+                + seconds(local.time.second)
+                - seconds(local.utcOffset);
+
+        check(duration_cast<seconds>(
+                  reconstructed.time_since_epoch()).count()
+                  == 1704067200,
+              "Timezone offset round-trip");
+
+        check(!local.zoneId.empty(),
+              "System timezone discovery");
     }
 #endif
 
