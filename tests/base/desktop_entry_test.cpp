@@ -12,6 +12,8 @@
 #include "base/event_loop.h"
 #include "base/file.h"
 #include "base/paths.h"
+#include "base/process.h"
+#include "base/json.h"
 
 using namespace cutefish::base;
 using namespace std::chrono_literals;
@@ -229,4 +231,77 @@ TEST(DesktopEntryTest, KeepsEmptyQuotedArguments)
 {
     EXPECT_EQ(DesktopEntry::parseExec(R"(app --title "" '' --next %f)"),
               (std::vector<std::string>{"app", "--title", "", "", "--next"}));
+}
+
+
+TEST(ApplicationRegistryTest, NordPreviewCatalogMetadata)
+{
+    if (!std::filesystem::exists(
+            paths::home() + "/Applications/ChatGPT.nord"))
+        GTEST_SKIP() << "Requires the NordOS preview.";
+
+    EventLoop loop;
+
+    Process process(&loop);
+
+    bool successful = false;
+
+    process.onFinished = [&](int code, bool crashed) {
+        successful = code == 0 && !crashed;
+    };
+
+    ASSERT_TRUE(process.start(
+        "/usr/local/bin/nord-user-api", {"list"}));
+
+    ASSERT_TRUE(process.waitForFinished(10s));
+    ASSERT_TRUE(successful);
+
+    const auto response =
+        json::Value::parse(process.standardOutput());
+
+    ASSERT_TRUE(response);
+    ASSERT_TRUE((*response)["ok"].toBool());
+
+    auto& registry =
+        ApplicationRegistry::instance(&loop);
+
+    ASSERT_TRUE(waitForScan(loop, registry, 15s));
+
+    size_t expected = 0;
+
+    for (const auto& app : (*response)["result"].toArray()) {
+        if (app["category"].toString() != "Applications")
+            continue;
+
+        const auto reference = app["reference"].toString();
+
+        if (std::filesystem::path(reference).extension()
+            != ".nord")
+            continue;
+
+        ++expected;
+
+        const auto entry = registry.byPath(reference);
+
+        ASSERT_TRUE(entry) << reference;
+
+        EXPECT_EQ(entry->name, app["name"].toString());
+        EXPECT_EQ(entry->icon, app["icon"].toString());
+        EXPECT_EQ(entry->id, app["desktop_id"].toString());
+
+        EXPECT_EQ(
+            entry->startupWMClass,
+            app["startup_wm_class"].toString());
+
+        EXPECT_EQ(
+            entry->command(),
+            (std::vector<std::string>{
+                "/usr/local/bin/nord-user-api",
+                "launch",
+                app["id"].toString()
+            }));
+    }
+
+    EXPECT_GT(expected, 0u);
+    EXPECT_EQ(registry.applications().size(), expected);
 }

@@ -14,6 +14,8 @@
 #include "base/event_loop.h"
 #include "base/file.h"
 #include "base/paths.h"
+#include "base/json.h"
+#include "base/process.h"
 
 namespace cutefish::base {
 
@@ -104,6 +106,139 @@ static std::vector<DesktopEntry> scanBundles(const std::string& directory, const
     return results;
 }
 
+static bool usesNordPointers()
+{
+    const auto release = file::read("/etc/os-release");
+    if (!release)
+        return false;
+
+    const std::string text = "\n" + *release + "\n";
+
+    return text.find("\nID=nordos\n") != std::string::npos
+        || text.find("\nID=\"nordos\"\n") != std::string::npos;
+}
+
+static bool validApplicationId(const std::string& id)
+{
+    return !id.empty()
+        && id.size() <= 128
+        && id.find_first_of(
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            "abcdefghijklmnopqrstuvwxyz"
+            "0123456789") == 0
+        && id.find_first_not_of(
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            "abcdefghijklmnopqrstuvwxyz"
+            "0123456789._-") == std::string::npos;
+}
+
+static void projectNordPointers(
+    std::vector<DesktopEntry>& entries,
+    const std::string& executable,
+    const std::vector<std::string>& directories)
+{
+    // Desktop entries remain useful for compatibility,
+    // but cannot independently populate the application menu.
+    for (auto& entry : entries)
+        entry.noDisplay = true;
+
+    // This scan already runs on a worker thread.
+    EventLoop loop;
+    Process process(&loop);
+
+    bool successful = false;
+
+    process.onFinished = [&](int code, bool crashed) {
+        successful = code == 0 && !crashed;
+    };
+
+    if (!process.start(executable, {"list"})
+        || !process.waitForFinished(std::chrono::seconds(10))
+        || !successful)
+        return;
+
+    const auto response =
+        json::Value::parse(process.standardOutput());
+
+    if (!response
+        || (*response)["version"].toDouble() != 1
+        || !(*response)["ok"].toBool()
+        || !(*response)["result"].isArray())
+        return;
+
+    for (const auto& app : (*response)["result"].toArray()) {
+        const std::string id = app["id"].toString();
+        const std::string name = app["name"].toString();
+        const std::string reference =
+            app["reference"].toString();
+
+        const fs::path pointer(reference);
+
+        if (!validApplicationId(id)
+            || name.empty()
+            || app["category"].toString() != "Applications"
+            || !pointer.is_absolute()
+            || pointer.extension() != ".nord")
+            continue;
+
+        bool inApplications = false;
+
+        for (const auto& directory : directories) {
+            if (pointer.parent_path().lexically_normal()
+                == fs::path(directory).lexically_normal()
+                && fs::path(directory).filename()
+                    == "Applications") {
+                inApplications = true;
+                break;
+            }
+        }
+
+        if (!inApplications)
+            continue;
+
+        DesktopEntry projected;
+
+        // The canonical identity and compatibility alias
+        // are supplied by the authoritative NordOS catalog.
+        const std::string alias =
+            app["desktop_id"].toString();
+
+        projected.id =
+            validApplicationId(alias) ? alias : id;
+
+        projected.path = reference;
+        projected.type = "Application";
+        projected.name = name;
+
+        // Presentation metadata belongs to NordOS,
+        // not the underlying execution environment.
+        projected.icon = app["icon"].toString();
+
+        if (projected.icon.empty())
+            projected.icon = "application-x-executable";
+
+        projected.startupWMClass =
+            app["startup_wm_class"].toString();
+
+        // Launch through the User API using canonical identity.
+        projected.exec =
+            "/usr/local/bin/nord-user-api launch " + id;
+
+        // Replace compatibility records without inheriting
+        // their metadata, commands or presentation rules.
+        entries.erase(
+            std::remove_if(
+                entries.begin(), entries.end(),
+                [&](const DesktopEntry& entry) {
+                    return entry.id == id
+                        || entry.id == projected.id;
+                }),
+            entries.end());
+
+        entries.push_back(std::move(projected));
+    }
+}
+
 static std::vector<DesktopEntry> scan(const std::vector<std::string>& directories,
                                       const std::vector<std::string>& bundleDirectories, const std::string& language)
 {
@@ -142,6 +277,18 @@ static std::vector<DesktopEntry> scan(const std::vector<std::string>& directorie
 
     // Without a program that runs them, bundles keep their names and icons
     // and have no command.
+    if (usesNordPointers()
+        && bundleDirectories == std::vector<std::string>{
+            paths::home() + "/Applications"}) {
+
+        projectNordPointers(
+            results,
+            "/usr/local/bin/nord-user-api",
+            bundleDirectories);
+
+        return results;
+    }
+
     const auto handler = std::find_if(results.begin(), results.end(), opensBundles);
     const DesktopEntry bundleHandler = handler != results.end() ? *handler : DesktopEntry();
     for (const std::string& directory : bundleDirectories) {
@@ -164,7 +311,15 @@ ApplicationRegistry& ApplicationRegistry::instance(EventLoop* loop)
         loop = EventLoop::current();
     auto& registry = instances()[loop];
     if (!registry) {
-        registry.reset(new ApplicationRegistry(*loop, desktopPaths(), bundle::applicationsDirectories()));
+        registry.reset(new ApplicationRegistry(
+            *loop,
+            desktopPaths(),
+            usesNordPointers()
+                ? std::vector<std::string>{
+                    paths::home() + "/Applications"
+                }
+                : bundle::applicationsDirectories()
+        ));
         loop->addDestroyHook([loop] { instances().erase(loop); });
     }
     return *registry;
@@ -376,6 +531,25 @@ void ApplicationRegistry::monitorPaths()
             else
                 complete = false;
         }
+    }
+
+    // NordOS application lifecycle notifications.
+    // The catalog revision is an invalidation signal:
+    // application metadata must be queried through User API.
+    if (usesNordPointers()
+        && m_bundleDirectories == std::vector<std::string>{
+            paths::home() + "/Applications"}) {
+
+        const std::string catalogDirectory =
+            "/ApplicationSpace/NordOS/System/Services/"
+            "ApplicationCatalog";
+
+        std::error_code error;
+
+        if (fs::is_directory(catalogDirectory, error))
+            watch(catalogDirectory);
+        else
+            complete = false;
     }
 
     if (complete) {
