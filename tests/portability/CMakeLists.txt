@@ -130,3 +130,43 @@ if(WIN32)
     set_tests_properties(
         nord-local-socket PROPERTIES TIMEOUT 60)
 endif()
+
+option(NORD_TEST_BASE_LIBRARY
+    "Build and validate the production portable base library" OFF)
+
+if(NORD_TEST_BASE_LIBRARY)
+    include(GNUInstallDirs)
+
+    find_package(ICU REQUIRED COMPONENTS uc i18n)
+
+    set(NORD_BASE_CORE_ONLY ON)
+
+    add_subdirectory(
+        ../../src/base
+        ${CMAKE_CURRENT_BINARY_DIR}/production-base
+    )
+
+    add_executable(nord-base-library-tests smoke.cpp)
+
+    target_link_libraries(nord-base-library-tests PRIVATE
+        Nord::ToolkitBase
+        Threads::Threads
+    )
+
+    if(WIN32)
+        add_custom_command(TARGET nord-base-library-tests
+            POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_FILE:nord-toolkit-base>
+                $<TARGET_FILE_DIR:nord-base-library-tests>
+        )
+    endif()
+
+    add_test(
+        NAME nord-base-library
+        COMMAND nord-base-library-tests
+    )
+
+    set_tests_properties(
+        nord-base-library PROPERTIES TIMEOUT 30)
+endif()

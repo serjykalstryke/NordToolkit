@@ -39,3 +39,44 @@ jobs:
           -C Release
           --output-on-failure
           --verbose
+
+  base-library:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Windows ICU dependency
+        shell: pwsh
+        run: |
+          vcpkg install icu:x64-windows
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Configure production base library
+        shell: pwsh
+        run: |
+          cmake -S tests/portability `
+            -B build-base-library `
+            -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DNORD_TEST_BASE_LIBRARY=ON
+
+      - name: Compile production base library
+        run: >-
+          cmake --build build-base-library
+          --config Release
+          --target nord-base-library-tests
+          --parallel
+
+      - name: Validate production base library
+        run: >-
+          ctest --test-dir build-base-library
+          -C Release
+          -R "^nord-base-library$"
+          --output-on-failure
+          --verbose
