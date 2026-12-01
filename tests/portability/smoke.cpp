@@ -26,6 +26,10 @@ static void check(bool passed, const char* name)
 
 int main()
 {
+
+    std::cout << std::unitbuf;
+    std::cout << "START: Nord portability tests\\n";
+
     const auto utf8 =
         fs::temp_directory_path().generic_u8string();
 

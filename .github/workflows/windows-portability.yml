@@ -73,6 +73,19 @@ jobs:
           --target nord-base-library-tests
           --parallel
 
+      - name: Stage production runtime dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $source = "build-base-library/production-base/Release"
+          $destination = "build-base-library/Release"
+
+          Copy-Item "$source/*.dll" `
+            -Destination $destination -Force
+
+          Get-ChildItem $destination -Filter "*.dll" |
+            Select-Object Name, Length
+
       - name: Validate production base library
         run: >-
           ctest --test-dir build-base-library
