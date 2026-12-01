@@ -6,10 +6,12 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#if defined(__linux__) && !defined(NORD_TEST_PORTABLE_EVENT_LOOP)
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <sys/timerfd.h>
 #include <unistd.h>
+#endif
 
 #include "base/auto_reset.h"
 
@@ -36,6 +38,7 @@ EventLoop::EventLoop()
     s_current = this;
     m_handle.m_link = std::make_shared<LoopHandle::Link>();
     m_handle.m_link->loop = this;
+#if defined(__linux__) && !defined(NORD_TEST_PORTABLE_EVENT_LOOP)
     m_epoll = epoll_create1(EPOLL_CLOEXEC);
     m_wakeFd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     watch(m_wakeFd, EPOLLIN, [this](uint32_t) {
@@ -43,6 +46,7 @@ EventLoop::EventLoop()
         while (read(m_wakeFd, &count, sizeof(count)) > 0) {
         }
     });
+#endif
 }
 
 EventLoop::~EventLoop()
@@ -61,14 +65,19 @@ EventLoop::~EventLoop()
     }
     if (s_current == this)
         s_current = m_previous;
+#if defined(__linux__) && !defined(NORD_TEST_PORTABLE_EVENT_LOOP)
     for (const auto& [id, watch] : m_watches) {
         if (watch->ownsFd)
             close(watch->fd);
     }
     close(m_wakeFd);
     close(m_epoll);
+#else
+    dropPosted();
+#endif
 }
 
+#if defined(__linux__) && !defined(NORD_TEST_PORTABLE_EVENT_LOOP)
 int EventLoop::watch(int fd, uint32_t events, FdCallback callback)
 {
     const int id = m_nextId++;
@@ -87,6 +96,14 @@ int EventLoop::watch(int fd, uint32_t events, FdCallback callback)
     return id;
 }
 
+#else
+int EventLoop::watch(int, uint32_t, FdCallback)
+{
+    // POSIX descriptor monitoring is unavailable.
+    return 0;
+}
+#endif
+
 EventLoop* EventLoop::current()
 {
     return s_current;
@@ -97,6 +114,7 @@ LoopHandle EventLoop::handle() const
     return m_handle;
 }
 
+#if defined(__linux__) && !defined(NORD_TEST_PORTABLE_EVENT_LOOP)
 void EventLoop::setWatchEvents(int id, uint32_t events)
 {
     const auto it = m_watches.find(id);
@@ -191,6 +209,58 @@ bool EventLoop::restartTimer(int id, std::chrono::nanoseconds interval)
     return true;
 }
 
+#else
+void EventLoop::setWatchEvents(int, uint32_t)
+{
+}
+
+void EventLoop::unwatch(int id)
+{
+    m_timers.erase(id);
+}
+
+int EventLoop::startTimer(
+    std::chrono::nanoseconds interval,
+    bool repeat,
+    Task task)
+{
+    const int id = m_nextId++;
+    auto timer = std::make_shared<TimerEntry>();
+
+    timer->interval =
+        std::max(interval, std::chrono::nanoseconds(1));
+
+    timer->deadline =
+        std::chrono::steady_clock::now() + timer->interval;
+
+    timer->repeat = repeat;
+    timer->task = std::move(task);
+
+    m_timers.emplace(id, std::move(timer));
+    return id;
+}
+
+bool EventLoop::restartTimer(
+    int id,
+    std::chrono::nanoseconds interval)
+{
+    const auto it = m_timers.find(id);
+
+    if (it == m_timers.end())
+        return false;
+
+    auto& timer = *it->second;
+
+    timer.interval =
+        std::max(interval, std::chrono::nanoseconds(1));
+
+    timer.deadline =
+        std::chrono::steady_clock::now() + timer.interval;
+
+    return true;
+}
+#endif
+
 void EventLoop::fireTimer(int id)
 {
     const auto it = m_timers.find(id);
@@ -206,8 +276,10 @@ void EventLoop::fireTimer(int id)
         timer->deadline += timer->interval;
         if (timer->deadline <= now)
             timer->deadline = now + timer->interval;
+#if defined(__linux__) && !defined(NORD_TEST_PORTABLE_EVENT_LOOP)
         arm(timer->fd, timer->deadline);
         timer->armed = timer->deadline;
+#endif
     }
     timer->task();
 }
@@ -242,11 +314,16 @@ void EventLoop::post(Task task)
         std::lock_guard lock(m_postedMutex);
         m_posted.push_back(std::move(task));
     }
+#if defined(__linux__) && !defined(NORD_TEST_PORTABLE_EVENT_LOOP)
     // run() looks at the queue before it waits.
     if (s_running == this)
         return;
     const uint64_t one = 1;
-    [[maybe_unused]] const auto written = write(m_wakeFd, &one, sizeof(one));
+    [[maybe_unused]] const auto written =
+        write(m_wakeFd, &one, sizeof(one));
+#else
+    m_wake.notify_one();
+#endif
 }
 
 void EventLoop::dropPosted()
@@ -316,6 +393,7 @@ void EventLoop::runPrepareHooks()
     }
 }
 
+#if defined(__linux__) && !defined(NORD_TEST_PORTABLE_EVENT_LOOP)
 bool EventLoop::dispatchEvents(int timeout)
 {
     epoll_event events[32];
@@ -338,6 +416,38 @@ bool EventLoop::dispatchEvents(int timeout)
     runDueTimers();
     return true;
 }
+
+#else
+bool EventLoop::dispatchEvents(int timeout)
+{
+    if (timeout != 0) {
+        using Clock = std::chrono::steady_clock;
+
+        auto deadline = Clock::time_point::max();
+
+        if (timeout > 0)
+            deadline = Clock::now() +
+                std::chrono::milliseconds(timeout);
+
+        for (const auto& [id, timer] : m_timers)
+            deadline = std::min(deadline, timer->deadline);
+
+        std::unique_lock lock(m_postedMutex);
+
+        const auto ready = [this] {
+            return !m_posted.empty();
+        };
+
+        if (deadline == Clock::time_point::max())
+            m_wake.wait(lock, ready);
+        else
+            m_wake.wait_until(lock, deadline, ready);
+    }
+
+    runDueTimers();
+    return true;
+}
+#endif
 
 void EventLoop::quit(int exitCode)
 {

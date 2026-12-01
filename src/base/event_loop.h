@@ -4,6 +4,9 @@
 #pragma once
 
 #include <chrono>
+#if !(defined(__linux__) && !defined(NORD_TEST_PORTABLE_EVENT_LOOP))
+#include <condition_variable>
+#endif
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -138,6 +141,9 @@ private:
     std::vector<std::pair<int, Task>> m_prepareHooks;
     std::vector<Task> m_destroyHooks;
     std::mutex m_postedMutex;
+#if !(defined(__linux__) && !defined(NORD_TEST_PORTABLE_EVENT_LOOP))
+    std::condition_variable m_wake;
+#endif
     std::vector<Task> m_posted;
 };
 
