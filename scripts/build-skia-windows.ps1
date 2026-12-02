@@ -109,6 +109,7 @@ clang_win = "$llvm"
 win_vc = "$vc"
 
 is_trivial_abi = false
+extra_cflags = [ "/MD" ]
 extra_cflags_cc = [ "/GR" ]
 
 skia_use_partition_alloc = false
@@ -232,6 +233,39 @@ skia_use_system_expat = false
     Copy-Item LICENSE "$sdk/metadata/Skia-LICENSE.txt"
 
     Write-Host "Exported $($libraries.Count) libraries"
+
+    Write-Host "=== VERIFY DYNAMIC CRT COMPATIBILITY ==="
+
+    $staticPattern = '(?i)RuntimeLibrary=MT_|[/-]DEFAULTLIB:"?(?:libcmt[d]?|libcpmt[d]?|libucrt[d]?|libvcruntime[d]?)(?:\.lib)?(?=["\s]|$)'
+
+    $dynamicPattern = '(?i)RuntimeLibrary=MD_DynamicRelease|[/-]DEFAULTLIB:"?msvcrt(?:\.lib)?(?=["\s]|$)'
+
+    $dynamicCount = 0
+
+    foreach ($library in Get-ChildItem "$sdk/lib" -Recurse -Filter "*.lib") {
+        $bytes = [IO.File]::ReadAllBytes($library.FullName)
+        $content = [Text.Encoding]::ASCII.GetString($bytes)
+
+        if ($content -match $staticPattern) {
+            throw "Static CRT dependency detected: $($library.Name)"
+        }
+
+        if ($content -match $dynamicPattern) {
+            $dynamicCount++
+            Write-Host "PASS: Dynamic CRT - $($library.Name)"
+        } else {
+            Write-Host "PASS: No static CRT directives - $($library.Name)"
+        }
+    }
+
+    if ($dynamicCount -eq 0) {
+        throw "Dynamic CRT configuration could not be confirmed"
+    }
+
+    "MD_DynamicRelease" |
+        Set-Content "$sdk/metadata/runtime.txt"
+
+    Write-Host "ALL SKIA LIBRARIES PASSED CRT VALIDATION"
 
     Write-Host "=== WINDOWS SKIA BUILD PASSED ==="
 }

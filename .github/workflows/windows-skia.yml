@@ -81,7 +81,7 @@ jobs:
       - name: Upload validated Windows Skia SDK
         uses: actions/upload-artifact@v4
         with:
-          name: nord-skia-windows-x64
+          name: nord-skia-windows-x64-md
           path: windows-skia-sdk/
           if-no-files-found: error
           retention-days: 30
