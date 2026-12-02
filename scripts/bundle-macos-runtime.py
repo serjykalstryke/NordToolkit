@@ -69,6 +69,12 @@ def rpaths(path):
 
 
 def expand_path(name, origin, executable):
+    if name == "@loader_path":
+        return origin.parent
+
+    if name == "@executable_path":
+        return executable.parent
+
     if name.startswith("@loader_path/"):
         return origin.parent / name[len("@loader_path/"):]
 
