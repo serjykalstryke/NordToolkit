@@ -3,13 +3,15 @@ name: Windows Toolkit UI
 on:
   push:
     branches:
-      - feature/sdl3-windows-port
-      - feature/sdl3-macos-port
+      - main
+      - 'feature/sdl3-*'
     paths:
       - 'src/ui/**'
       - 'src/CMakeLists.txt'
-      - 'cmake/PortableUI.cmake'
-      - 'cmake/PortableGallery.cmake'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'src/base/**'
+      - 'third_party/fast_float/**'
       - 'tests/portability/portable-sdk/**'
       - 'examples/gallery/**'
       - 'tests/portability/windows-ui/**'
@@ -110,12 +112,15 @@ jobs:
       - name: Configure Windows UI compilation
         shell: pwsh
         run: |
-          cmake -S tests/portability/windows-ui `
+          cmake -S . `
             -B build-windows-ui `
             -A x64 `
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
-            -DNORD_BUILD_WINDOWS_GALLERY=ON `
+            -DNORD_ENABLE_NATIVE_BACKEND=OFF `
+            -DNORD_ENABLE_SDL3=ON `
+            -DNORD_BUILD_GRAPHICS=ON `
+            -DBUILD_TESTING=OFF `
             "-DNORD_SKIA_SDK=$env:GITHUB_WORKSPACE/windows-skia-sdk"
 
       - name: Compile and link Windows Gallery

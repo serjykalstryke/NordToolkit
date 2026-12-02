@@ -3,7 +3,8 @@ name: macOS Portability
 on:
   push:
     branches:
-      - feature/sdl3-macos-port
+      - main
+      - 'feature/sdl3-*'
   workflow_dispatch:
 
 permissions:

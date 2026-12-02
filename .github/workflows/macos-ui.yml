@@ -3,12 +3,15 @@ name: macOS Toolkit UI
 on:
   push:
     branches:
-      - feature/sdl3-macos-port
+      - main
+      - 'feature/sdl3-*'
     paths:
       - 'src/ui/**'
       - 'src/CMakeLists.txt'
-      - 'cmake/PortableUI.cmake'
-      - 'cmake/PortableGallery.cmake'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'src/base/**'
+      - 'third_party/fast_float/**'
       - 'scripts/bundle-macos-runtime.py'
       - 'tests/portability/portable-sdk/**'
       - 'examples/gallery/**'
@@ -154,8 +157,12 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          cmake -S tests/portability/macos-ui \
+          cmake -S . \
             -B build-macos-ui \
+            -DNORD_ENABLE_NATIVE_BACKEND=OFF \
+            -DNORD_ENABLE_SDL3=ON \
+            -DNORD_BUILD_GRAPHICS=ON \
+            -DBUILD_TESTING=OFF \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
             "-DCMAKE_PREFIX_PATH=$NORD_PREFIX_PATH" \
@@ -175,7 +182,7 @@ jobs:
           set -Eeuo pipefail
 
           library="build-macos-ui/libnord-toolkit.1.0.dylib"
-          base="build-macos-ui/production-base/src/base/libnord-toolkit-base.1.0.dylib"
+          base="build-macos-ui/src/base/libnord-toolkit-base.1.0.dylib"
           gallery="build-macos-ui/nord-gallery-macos"
 
           for binary in "$library" "$base" "$gallery"; do
