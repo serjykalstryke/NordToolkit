@@ -216,7 +216,9 @@ add_executable(nord-json-number-tests
 )
 
 target_include_directories(nord-json-number-tests
-    PRIVATE ../../src)
+    PRIVATE
+        ../../src
+        ../../third_party/fast_float/include)
 
 add_test(
     NAME nord-json-numbers

@@ -132,6 +132,8 @@ set_target_properties(nord-toolkit-base PROPERTIES
 )
 
 target_include_directories(nord-toolkit-base
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/fast_float/include
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/nord-toolkit>
@@ -178,4 +180,16 @@ install(TARGETS nord-toolkit-base EXPORT NordToolkitTargets
 
 install(FILES ${CUTEFISH_TOOLKIT_BASE_PUBLIC_HEADERS}
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nord-toolkit/base
+)
+
+
+# Bundled numeric conversion dependency notices.
+file(GLOB NORD_FAST_FLOAT_LICENSES
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/fast_float/LICENSE*")
+
+install(FILES
+    ${NORD_FAST_FLOAT_LICENSES}
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/fast_float/UPSTREAM.txt"
+    DESTINATION
+        ${CMAKE_INSTALL_DATADIR}/licenses/nord-toolkit/fast_float
 )

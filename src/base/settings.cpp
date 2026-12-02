@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "base/file.h"
+#include "base/number_conversion.h"
 
 namespace nord::base {
 
@@ -683,8 +684,8 @@ double Settings::doubleValue(const std::string& key, double fallback) const
         return fallback;
     const std::string text = trimmed(value.string);
     double number = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
-    return error == std::errc() && end == text.data() + text.size() ? number : fallback;
+    const auto error = detail::parseDouble(text, number);
+    return error == std::errc() ? number : fallback;
 }
 
 std::vector<std::string> Settings::stringListValue(const std::string& key,

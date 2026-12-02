@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/sdl3-windows-port
+      - feature/sdl3-macos-port
   pull_request:
     branches:
       - main

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "base/strings.h"
+#include "base/number_conversion.h"
 
 #include <algorithm>
 #include <cmath>
@@ -257,8 +258,7 @@ std::optional<double> toDouble(std::string_view text)
             return std::nullopt;
     }
     double value = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (error != std::errc() || end != text.data() + text.size())
+    if (detail::parseDouble(text, value) != std::errc())
         return std::nullopt;
     return value;
 }

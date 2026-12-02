@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "base/json.h"
+#include "base/number_conversion.h"
 
 #include <clocale>
 #include <cmath>
@@ -30,6 +31,47 @@ static double number(const char* text)
 
 int main()
 {
+    using nord::base::detail::parseDouble;
+
+    double parsed = 0;
+
+    check(parseDouble("12.5", parsed) == std::errc()
+          && parsed == 12.5,
+          "Shared decimal conversion");
+
+    for (const char* invalid :
+         {"", "+1", " 1", "1 ", "0x1p1",
+          "-0X1P1", "1,5", "1.2junk", "1e"}) {
+
+        parsed = 42;
+
+        check(parseDouble(invalid, parsed)
+                  == std::errc::invalid_argument
+              && parsed == 42,
+              "Invalid conversion preserves destination");
+    }
+
+    check(parseDouble("1e4000", parsed)
+              == std::errc::result_out_of_range,
+          "Shared overflow detection");
+
+    check(parseDouble("1e-4000", parsed)
+              == std::errc::result_out_of_range,
+          "Shared underflow detection");
+
+    check(parseDouble("5e-324", parsed) == std::errc()
+          && parsed ==
+             std::numeric_limits<double>::denorm_min(),
+          "Shared subnormal conversion");
+
+    check(parseDouble("inf", parsed) == std::errc()
+          && std::isinf(parsed),
+          "Infinity conversion");
+
+    check(parseDouble("nan", parsed) == std::errc()
+          && std::isnan(parsed),
+          "NaN conversion");
+
     check(number("123") == 123,
           "Integer parsing");
 

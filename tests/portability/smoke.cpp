@@ -2,6 +2,9 @@
 #include "base/locale.h"
 #include "base/collator.h"
 #include "base/i18n.h"
+#include "base/settings.h"
+#include "base/strings.h"
+#include "base/json.h"
 #endif
 
 #include "base/file.h"
@@ -310,6 +313,59 @@ int main()
 
 #ifdef NORD_TEST_BASE_LOCALE
     {
+        check(strings::toDouble(" +12.5 ") == 12.5,
+              "String decimal conversion");
+
+        check(!strings::toDouble("0x1p1"),
+              "String hexadecimal rejection");
+
+        check(!strings::toDouble("+-1"),
+              "String invalid sign rejection");
+
+        check(!strings::toDouble("1e4000"),
+              "String numeric overflow rejection");
+
+        const auto parsed =
+            json::Value::parse("1234.125");
+
+        check(parsed && parsed->toDouble() == 1234.125,
+              "Linked JSON numeric conversion");
+
+        {
+            file::TemporaryDirectory directory(parent);
+
+            check(directory.isValid(),
+                  "Settings test directory");
+
+            const auto path =
+                directory.path() + "/numbers.ini";
+
+            {
+                Settings settings(path);
+
+                settings.setValue("decimal", 12.5);
+                settings.setValue("invalid", "1.2junk");
+                settings.setValue("plus", "+1");
+
+                check(settings.doubleValue("decimal") == 12.5,
+                      "Settings decimal conversion");
+
+                check(settings.doubleValue("invalid", -1) == -1,
+                      "Settings invalid number fallback");
+
+                check(settings.doubleValue("plus", -1) == -1,
+                      "Settings invalid sign fallback");
+
+                check(settings.sync(),
+                      "Numeric settings saved");
+            }
+
+            Settings reopened(path);
+
+            check(reopened.doubleValue("decimal") == 12.5,
+                  "Numeric settings persistence");
+        }
+
         Locale english("en_US");
 
         check(english.language() == "en",

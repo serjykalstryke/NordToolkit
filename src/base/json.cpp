@@ -9,11 +9,7 @@
 #include <cstdio>
 #include <limits>
 
-#ifdef __APPLE__
-#include <stdlib.h>
-#include <locale.h>
-#include <xlocale.h>
-#endif
+#include "base/number_conversion.h"
 
 namespace nord::base::json {
 
@@ -257,44 +253,17 @@ private:
         double value = 0;
         const char* first = m_text.data() + start;
         const char* last = m_text.data() + m_position;
-#ifdef __APPLE__
-        // Apple's libc++ does not provide floating-point
-        // from_chars on all supported toolchains.
-        struct NumericLocale
-        {
-            locale_t locale = newlocale(
-                LC_NUMERIC_MASK, "C", nullptr);
+        const std::string_view token(
+            first, size_t(last - first));
 
-            ~NumericLocale()
-            {
-                if (locale)
-                    freelocale(locale);
-            }
-        };
+        const auto error =
+            detail::parseDouble(token, value);
 
-        static const NumericLocale numeric;
+        if (error == std::errc::result_out_of_range)
+            return Value(outOfRange(token));
 
-        if (!numeric.locale)
+        if (error != std::errc())
             return std::nullopt;
-
-        // JSON grammar has already been validated above.
-        // strtod_l also handles subnormal numbers, signed
-        // zero, overflow and underflow.
-        const std::string token(first, last);
-        char* end = nullptr;
-
-        value = strtod_l(
-            token.c_str(), &end, numeric.locale);
-
-        if (end != token.c_str() + token.size())
-            return std::nullopt;
-#else
-        const std::from_chars_result result = std::from_chars(first, last, value);
-        if (result.ec == std::errc::result_out_of_range)
-            return Value(outOfRange(std::string_view(first, size_t(last - first))));
-        if (result.ec != std::errc())
-            return std::nullopt;
-#endif
         return Value(value);
     }
 
