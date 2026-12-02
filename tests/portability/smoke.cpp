@@ -24,8 +24,10 @@ namespace fs = std::filesystem;
 
 static void check(bool passed, const char* name)
 {
-    if (!passed)
+    if (!passed) {
+        std::cerr << "FAIL: " << name << std::endl;
         throw std::runtime_error(name);
+    }
 
     std::cout << "PASS: " << name << '\n';
 }
@@ -34,7 +36,7 @@ int main()
 {
 
     std::cout << std::unitbuf;
-    std::cout << "START: Nord portability tests\\n";
+    std::cout << "START: Nord portability tests\n";
 
     const auto utf8 =
         fs::temp_directory_path().generic_u8string();
@@ -348,7 +350,7 @@ int main()
 
         check(
             std::string(nord::i18n::trc("menu", "Open"))
-                == "\\xc3\\x96" "ffnen",
+                == "\xc3\x96" "ffnen",
             "Context-aware UTF-8 translation");
 
         check(
