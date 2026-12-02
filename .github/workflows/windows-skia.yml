@@ -1,0 +1,27 @@
+name: Windows Skia Graphics
+
+on:
+  push:
+    branches:
+      - feature/sdl3-windows-port
+    paths:
+      - scripts/build-skia-windows.ps1
+      - tests/portability/skia_smoke.cpp
+      - .github/workflows/windows-skia.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  skia:
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout Nord Toolkit
+        uses: actions/checkout@v4
+
+      - name: Build and validate Windows Skia
+        shell: pwsh
+        run: ./scripts/build-skia-windows.ps1
