@@ -9,6 +9,7 @@ on:
       - 'src/CMakeLists.txt'
       - 'cmake/PortableUI.cmake'
       - 'cmake/PortableGallery.cmake'
+      - 'scripts/bundle-macos-runtime.py'
       - 'tests/portability/portable-sdk/**'
       - 'examples/gallery/**'
       - 'tests/portability/macos-ui/**'
@@ -387,3 +388,132 @@ jobs:
           path: ${{ runner.temp }}/nord-sdk-consumer/captures/
           if-no-files-found: error
           retention-days: 30
+
+
+      - name: Bundle self-contained macOS runtime
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          sdk="$GITHUB_WORKSPACE/NordToolkit-SDK"
+
+          python3 scripts/bundle-macos-runtime.py \
+            --sdk "$sdk" \
+            --arch "${{ matrix.arch }}" \
+            --cellar "$(brew --cellar)"
+
+          mkdir -p "$sdk/share/licenses/nord-toolkit/skia"
+
+          cp third_party/skia/LICENSE \
+            "$sdk/share/licenses/nord-toolkit/skia/LICENSE"
+
+      - name: Relocate bundled SDK
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          relocated="$RUNNER_TEMP/relocated-nord-sdk"
+
+          mkdir -p "$relocated"
+
+          mv "$GITHUB_WORKSPACE/NordToolkit-SDK" \
+            "$relocated/NordToolkit-SDK"
+
+          echo "NORD_RELOCATED_SDK=$relocated/NordToolkit-SDK" \
+            >> "$GITHUB_ENV"
+
+          test ! -e "$GITHUB_WORKSPACE/NordToolkit-SDK"
+
+      - name: Validate relocated Gallery
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -Eeuo pipefail
+
+          captures="$RUNNER_TEMP/relocated-gallery-captures"
+
+          mkdir -p "$captures"
+
+          env \
+            -u DYLD_LIBRARY_PATH \
+            -u DYLD_FALLBACK_LIBRARY_PATH \
+            -u DYLD_INSERT_LIBRARIES \
+            "$NORD_RELOCATED_SDK/bin/nord-gallery-macos" \
+            "--capture=$captures"
+
+          count="$(find "$captures" -name '*.png' |
+            wc -l | tr -d ' ')"
+
+          test "$count" -eq 8
+
+          echo "RELOCATED MACOS GALLERY PASSED"
+
+      - name: Build against relocated SDK
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -Eeuo pipefail
+
+          consumer="$RUNNER_TEMP/nord-relocated-consumer"
+
+          mkdir -p "$consumer"
+
+          cp tests/portability/portable-sdk/CMakeLists.txt \
+            "$consumer/CMakeLists.txt"
+
+          cp examples/gallery/main.cpp \
+            "$consumer/main.cpp"
+
+          cmake -S "$consumer" \
+            -B "$consumer/build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            "-DCMAKE_PREFIX_PATH=$NORD_RELOCATED_SDK"
+
+          cmake --build "$consumer/build" --parallel 4
+
+          otool -L "$consumer/build/nord-sdk-gallery"
+
+          cp -R \
+            "$NORD_RELOCATED_SDK/share/fonts/truetype/nord-lora" \
+            "$consumer/build/nord-fonts"
+
+          mkdir -p "$consumer/captures"
+
+          env \
+            -u DYLD_LIBRARY_PATH \
+            -u DYLD_FALLBACK_LIBRARY_PATH \
+            -u DYLD_INSERT_LIBRARIES \
+            "$consumer/build/nord-sdk-gallery" \
+            "--capture=$consumer/captures"
+
+          count="$(find "$consumer/captures" -name '*.png' |
+            wc -l | tr -d ' ')"
+
+          test "$count" -eq 8
+
+          echo "RELOCATED INDEPENDENT SDK CONSUMER PASSED"
+
+      - name: Archive bundled SDK
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          archive="$GITHUB_WORKSPACE/nord-toolkit-macos-${{ matrix.arch }}-runtime-sdk.tar.gz"
+
+          tar -czf "$archive" \
+            -C "$(dirname "$NORD_RELOCATED_SDK")" \
+            NordToolkit-SDK
+
+          shasum -a 256 "$archive"
+
+          echo "SELF-CONTAINED LINKED RUNTIME ARCHIVED"
+
+      - name: Upload bundled runtime SDK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-toolkit-macos-${{ matrix.arch }}-runtime-sdk
+          path: nord-toolkit-macos-${{ matrix.arch }}-runtime-sdk.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
