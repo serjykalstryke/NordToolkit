@@ -1,5 +1,5 @@
 #include <iostream>
-#include <stdexcept>
+#include <cstdlib>
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColor.h"
@@ -20,7 +20,7 @@ static void check(bool condition, const char* name)
 {
     if (!condition) {
         std::cerr << "FAIL: " << name << std::endl;
-        throw std::runtime_error(name);
+        std::exit(EXIT_FAILURE);
     }
 
     std::cout << "PASS: " << name << std::endl;
