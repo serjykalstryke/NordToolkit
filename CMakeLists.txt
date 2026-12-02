@@ -129,6 +129,27 @@ else()
     add_subdirectory(src/base)
 endif()
 
+# Common SDK redistribution notices.
+install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+    DESTINATION
+        "${CMAKE_INSTALL_DATADIR}/licenses/nord-toolkit"
+)
+
+if(NORD_BUILD_GRAPHICS)
+    install(FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/skia/LICENSE"
+        DESTINATION
+            "${CMAKE_INSTALL_DATADIR}/licenses/nord-toolkit/skia"
+    )
+
+    install(FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/skia/modules/skcms/LICENSE"
+        DESTINATION
+            "${CMAKE_INSTALL_DATADIR}/licenses/nord-toolkit/skcms"
+    )
+endif()
+
 install(EXPORT NordToolkitTargets
     NAMESPACE Nord::
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NordToolkit
