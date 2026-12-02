@@ -122,6 +122,34 @@ jobs:
           --parallel 4
 
 
+      - name: Fetch pinned Skia Unicode data
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          Push-Location third_party/skia
+
+          try {
+              $env:GIT_SYNC_DEPS_SKIP_EMSDK = "1"
+
+              python tools/git-sync-deps
+
+              $data = "third_party/externals/icu/common/icudtl.dat"
+
+              if (!(Test-Path $data)) {
+                  throw "Pinned Skia ICU data missing"
+              }
+
+              Get-Item $data |
+                  Select-Object Name, Length
+
+              Get-FileHash $data -Algorithm SHA256
+          }
+          finally {
+              Pop-Location
+          }
+
       - name: Stage Windows Gallery runtime
         shell: pwsh
         run: |
@@ -132,6 +160,18 @@ jobs:
 
           Copy-Item "$dependencies/*.dll" `
             -Destination $destination -Force
+
+          $icuData = "third_party/skia/third_party/externals/icu/common/icudtl.dat"
+
+          Copy-Item $icuData `
+            -Destination "$destination/icudtl.dat" -Force
+
+          if (!(Test-Path "$destination/icudtl.dat")) {
+              throw "Skia Unicode runtime staging failed"
+          }
+
+          Write-Host "SKIA UNICODE RUNTIME STAGED"
+
 
           Get-ChildItem $destination |
             Select-Object Name, Length
@@ -167,3 +207,16 @@ jobs:
           name: nord-gallery-windows-captures
           path: gallery-captures/
           if-no-files-found: error
+
+
+      - name: Upload validated Windows Gallery
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-gallery-windows-x64-poc
+          path: |
+            build-windows-ui/Release/*.exe
+            build-windows-ui/Release/*.dll
+            build-windows-ui/Release/icudtl.dat
+            build-windows-ui/Release/nord-fonts/
+          if-no-files-found: error
+          retention-days: 30
