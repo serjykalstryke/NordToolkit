@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import re
 import runpy
 import shutil
 import tempfile
@@ -68,6 +69,28 @@ def dependency_names(manifest):
     }
 
 
+CMAKE_EXPORT = Path(
+    "lib/cmake/NordToolkit/NordToolkitTargets.cmake"
+)
+
+
+def normalize_cmake_export(path):
+    text = path.read_text()
+
+    normalized, count = re.subn(
+        r"(?m)^cmake_policy\(VERSION 2\.8\.12\.\.\.4\.[23]\)$",
+        "cmake_policy(VERSION 2.8.12...4.2)",
+        text,
+    )
+
+    if count != 1:
+        raise RuntimeError(
+            f"Unexpected CMake export policy: {path}"
+        )
+
+    return normalized
+
+
 def common_files(root, manifest):
     excluded = {
         Path("lib") / name
@@ -94,9 +117,17 @@ def common_files(root, manifest):
                 str(path.readlink()),
             )
         elif path.is_file():
+            digest = (
+                hashlib.sha256(
+                    normalize_cmake_export(path).encode("utf-8")
+                ).hexdigest()
+                if relative == CMAKE_EXPORT
+                else sha256(path)
+            )
+
             result[str(relative)] = (
                 "file",
-                sha256(path),
+                digest,
             )
 
     return result
@@ -169,6 +200,13 @@ def main():
         output,
         symlinks=True,
     )
+
+    # Normalize the installed export as well as its comparison.
+    export = output / CMAKE_EXPORT
+
+    export.write_text(normalize_cmake_export(export))
+
+    print("CMAKE EXPORT POLICY NORMALIZED")
 
     # Remove the original flat third-party runtime.
     for name in dependency_names(manifests["arm64"]):
