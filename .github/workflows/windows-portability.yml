@@ -3,8 +3,8 @@ name: Windows Portability
 on:
   push:
     branches:
-      - feature/sdl3-windows-port
-      - feature/sdl3-macos-port
+      - main
+      - 'feature/sdl3-*'
   pull_request:
     branches:
       - main

@@ -3,13 +3,15 @@ name: Windows Toolkit UI
 on:
   push:
     branches:
-      - feature/sdl3-windows-port
-      - feature/sdl3-macos-port
+      - main
+      - 'feature/sdl3-*'
     paths:
       - 'src/ui/**'
       - 'src/CMakeLists.txt'
-      - 'cmake/PortableUI.cmake'
-      - 'cmake/PortableGallery.cmake'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'src/base/**'
+      - 'third_party/fast_float/**'
       - 'tests/portability/portable-sdk/**'
       - 'examples/gallery/**'
       - 'tests/portability/windows-ui/**'
@@ -65,7 +67,7 @@ jobs:
             libwebp:x64-windows `
             freetype:x64-windows `
             tiff:x64-windows `
-            libheif:x64-windows `
+            "libheif[core,aom,libde265]:x64-windows" `
             libjxl:x64-windows `
             icu:x64-windows `
             gettext-libintl:x64-windows
@@ -110,12 +112,15 @@ jobs:
       - name: Configure Windows UI compilation
         shell: pwsh
         run: |
-          cmake -S tests/portability/windows-ui `
+          cmake -S . `
             -B build-windows-ui `
             -A x64 `
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
-            -DNORD_BUILD_WINDOWS_GALLERY=ON `
+            -DNORD_ENABLE_NATIVE_BACKEND=OFF `
+            -DNORD_ENABLE_SDL3=ON `
+            -DNORD_BUILD_GRAPHICS=ON `
+            -DBUILD_TESTING=OFF `
             "-DNORD_SKIA_SDK=$env:GITHUB_WORKSPACE/windows-skia-sdk"
 
       - name: Compile and link Windows Gallery
@@ -161,6 +166,13 @@ jobs:
 
           $destination = "build-windows-ui/Release"
           $dependencies = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin"
+
+          $forbidden = Get-ChildItem $dependencies -File |
+              Where-Object { $_.Name -match 'x265|x264' }
+
+          if ($forbidden) {
+              throw "Unexpected GPL encoder in Windows runtime"
+          }
 
           Copy-Item "$dependencies/*.dll" `
             -Destination $destination -Force
@@ -260,6 +272,47 @@ jobs:
                   throw "SDK component missing: $file"
               }
           }
+
+          $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/installed"
+          $licenses = "$sdk/share/licenses/nord-toolkit/runtime/vcpkg"
+
+          $records = @(
+              Get-ChildItem "$vcpkg/vcpkg/info" `
+                -File -Filter "*_x64-windows.list"
+          )
+
+          if ($records.Count -eq 0) {
+              throw "No vcpkg package records found"
+          }
+
+          foreach ($record in $records) {
+              $port = $record.Name.Split("_")[0]
+              $source = "$vcpkg/x64-windows/share/$port/copyright"
+              $entries = Get-Content $record.FullName
+
+              if (!(Test-Path $source)) {
+                  if ($entries -match '^x64-windows/(bin/.*\.dll|lib/.*\.lib)$') {
+                      throw "Missing redistribution notice: $port"
+                  }
+
+                  continue
+              }
+
+              $destination = "$licenses/$port"
+
+              New-Item -ItemType Directory -Force `
+                -Path $destination | Out-Null
+
+              Copy-Item $source "$destination/copyright"
+
+              Write-Host "LICENSE INCLUDED: $port"
+          }
+
+          if (!(Test-Path $licenses)) {
+              throw "No vcpkg redistribution notices installed"
+          }
+
+          Write-Host "VCPKG REDISTRIBUTION NOTICES COLLECTED"
 
           Write-Host "WINDOWS SDK INSTALLATION PASSED"
 

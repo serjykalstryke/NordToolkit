@@ -123,6 +123,9 @@ elseif(APPLE)
     target_compile_definitions(${NORD_PORTABLE_UI_TARGET}
         PRIVATE ${NORD_SKIA_DEFINITIONS})
 
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(${NORD_PORTABLE_UI_TARGET}
+        PRIVATE skia)
 else()
     message(FATAL_ERROR
         "Portable desktop build configuration unavailable")

@@ -17,16 +17,19 @@ find_library(NORD_JXL_LIBRARY
 find_library(NORD_JXL_THREADS_LIBRARY
     NAMES jxl_threads libjxl_threads REQUIRED)
 
-# Build the validated production base library.
-set(NORD_ENABLE_NATIVE_BACKEND OFF)
-set(NORD_ENABLE_SDL3 OFF)
-set(NORD_BUILD_GRAPHICS OFF)
-set(BUILD_TESTING OFF)
+# Reuse the production base when configured from the root.
+# Legacy validation entry points remain supported.
+if(NOT TARGET nord-toolkit-base)
+    set(NORD_ENABLE_NATIVE_BACKEND OFF)
+    set(NORD_ENABLE_SDL3 OFF)
+    set(NORD_BUILD_GRAPHICS OFF)
+    set(BUILD_TESTING OFF)
 
-add_subdirectory(
-    "${NORD_ROOT}"
-    "${CMAKE_CURRENT_BINARY_DIR}/production-base"
-)
+    add_subdirectory(
+        "${NORD_ROOT}"
+        "${CMAKE_CURRENT_BINARY_DIR}/production-base"
+    )
+endif()
 
 # Generate the same embedded icons as the native toolkit.
 file(GLOB NORD_ICONS CONFIGURE_DEPENDS
@@ -146,6 +149,21 @@ if(APPLE)
         PROPERTIES
         INSTALL_RPATH
             "@loader_path/../${CMAKE_INSTALL_LIBDIR}"
+        INSTALL_RPATH_USE_LINK_PATH FALSE
+    )
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_target_properties(
+        nord-toolkit
+        nord-toolkit-base
+        PROPERTIES
+        INSTALL_RPATH "$ORIGIN"
+        INSTALL_RPATH_USE_LINK_PATH FALSE
+    )
+
+    set_target_properties(
+        ${NORD_GALLERY_TARGET}
+        PROPERTIES
+        INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}"
         INSTALL_RPATH_USE_LINK_PATH FALSE
     )
 endif()

@@ -1,0 +1,5 @@
+Repository: https://chromium.googlesource.com/external/github.com/libexpat/libexpat.git
+Revision: 6154446fccefbf3ca644894f598969113b0c7bcd
+
+File: expat/COPYING
+SHA256: 31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87

@@ -1,0 +1,5 @@
+Repository: https://chromium.googlesource.com/external/github.com/harfbuzz/harfbuzz.git
+Revision: 9cb1fee51069b206effb4736e443b038d230789d
+
+File: COPYING
+SHA256: ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64
