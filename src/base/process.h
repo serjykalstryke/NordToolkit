@@ -117,6 +117,12 @@ private:
         std::shared_ptr<WindowsState> state);
 #endif
 
+#ifdef __APPLE__
+    struct MacState;
+    std::shared_ptr<MacState> m_mac;
+    static void pollMac(std::shared_ptr<MacState> state);
+#endif
+
     EventLoop& m_loop;
     std::string m_workingDirectory;
     std::string m_input;

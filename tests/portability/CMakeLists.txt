@@ -161,6 +161,31 @@ if(APPLE)
         nord-macos-process-spawn PROPERTIES TIMEOUT 30)
 endif()
 
+if(APPLE)
+    add_executable(nord-macos-process-managed-tests
+        process_managed_macos.cpp
+        ../../src/base/process_macos.cpp
+        ../../src/base/process_macos_spawn.cpp
+        ../../src/base/event_loop.cpp
+        ../../src/base/file.cpp
+    )
+
+    target_include_directories(
+        nord-macos-process-managed-tests PRIVATE
+        ../../src)
+
+    target_link_libraries(
+        nord-macos-process-managed-tests PRIVATE
+        Threads::Threads)
+
+    add_test(
+        NAME nord-macos-process-managed
+        COMMAND nord-macos-process-managed-tests)
+
+    set_tests_properties(
+        nord-macos-process-managed PROPERTIES TIMEOUT 60)
+endif()
+
 option(NORD_TEST_BASE_LIBRARY
     "Build and validate the production portable base library" OFF)
 

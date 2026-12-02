@@ -90,10 +90,18 @@ int spawnMacProcess(
     if (result)
         return result;
 
-    const short flags =
+    short flags =
         POSIX_SPAWN_CLOEXEC_DEFAULT |
         POSIX_SPAWN_SETSIGMASK |
         POSIX_SPAWN_SETSIGDEF;
+
+    if (options.newSession) {
+#ifdef POSIX_SPAWN_SETSID
+        flags |= POSIX_SPAWN_SETSID;
+#else
+        return ENOTSUP;
+#endif
+    }
 
     result = posix_spawnattr_setflags(
         &resources.attributes, flags);

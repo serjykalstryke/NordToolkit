@@ -69,7 +69,9 @@ set(NORD_TOOLKIT_BASE_SOURCES
     $<$<PLATFORM_ID:Windows>:paths_windows.cpp>
     $<$<PLATFORM_ID:Windows>:process_windows.cpp>
     $<$<PLATFORM_ID:Windows>:process_windows_spawn.cpp>
-    $<$<NOT:$<PLATFORM_ID:Windows>>:process.cpp>
+    $<$<PLATFORM_ID:Linux>:process.cpp>
+    $<$<PLATFORM_ID:Darwin>:process_macos.cpp>
+    $<$<PLATFORM_ID:Darwin>:process_macos_spawn.cpp>
     property_list.cpp
     region.cpp
     session_language.cpp

@@ -16,6 +16,7 @@ struct MacSpawnOptions
     int output = -1;
     int error = -1;
     int inherited = -1;
+    bool newSession = false;
 };
 
 // Returns zero on success or a POSIX error number.
