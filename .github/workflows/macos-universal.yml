@@ -1,13 +1,12 @@
 name: macOS Universal Toolkit
 
 on:
-  push:
-    branches:
-      - feature/sdl3-macos-port
-    paths:
-      - 'scripts/assemble-macos-universal.py'
-      - '.github/workflows/macos-universal.yml'
   workflow_dispatch:
+    inputs:
+      sdk_run_id:
+        description: Successful production macOS Toolkit UI run ID
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -16,17 +15,47 @@ permissions:
 jobs:
   assemble:
     name: Assemble Universal 2 SDK
-    runs-on: macos-latest
-    timeout-minutes: 15
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+
+    outputs:
+      sdk_version: ${{ steps.provenance.outputs.version }}
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify production SDK provenance
+        id: provenance
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDK_RUN_ID: ${{ inputs.sdk_run_id }}
+        run: |
+          set -Eeuo pipefail
+
+          [[ "$SDK_RUN_ID" =~ ^[0-9]+$ ]]
+
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SDK_RUN_ID")"
+
+          test "$(jq -r '.conclusion' <<< "$run")" = success
+          test "$(jq -r '.name' <<< "$run")" = "macOS Toolkit UI"
+
+          sha="$(jq -r '.head_sha' <<< "$run")"
+
+          git merge-base --is-ancestor 1f361f3 "$sha"
+          git merge-base --is-ancestor "$sha" HEAD
+
+          echo "version=1.0-preview1+git${sha:0:12}" >> "$GITHUB_OUTPUT"
+
+          echo "VALIDATED SDK SOURCE: $sha"
 
       - name: Download validated ARM64 runtime SDK
         uses: actions/download-artifact@v4
         with:
           name: nord-toolkit-macos-arm64-runtime-sdk
-          run-id: 46936980552
+          run-id: ${{ inputs.sdk_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: inputs/arm64
 
@@ -34,7 +63,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: nord-toolkit-macos-x86_64-runtime-sdk
-          run-id: 46936980552
+          run-id: ${{ inputs.sdk_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: inputs/x86_64
 
@@ -207,3 +236,42 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+
+  installer:
+    name: Build validated macOS installer
+    needs:
+      - assemble
+      - publish
+
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download validated Universal 2 SDK
+        uses: actions/download-artifact@v4
+        with:
+          name: nord-toolkit-macos-universal2-sdk
+          path: universal-artifact
+
+      - name: Build macOS disk image
+        shell: bash
+        env:
+          SDK_VERSION: ${{ needs.assemble.outputs.sdk_version }}
+        run: |
+          set -Eeuo pipefail
+
+          mkdir -p universal dist
+
+          tar -xzf universal-artifact/nord-toolkit-macos-universal2-sdk.tar.gz -C universal
+
+          scripts/package-macos-sdk.sh universal/NordToolkit-SDK dist "$SDK_VERSION"
+
+      - name: Upload macOS installer candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-toolkit-macos-universal2-installer
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
