@@ -109,7 +109,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $source = "build-base-library/production-base/Release"
+          $source = "build-base-library/production-base/src/base/Release"
           $destination = "build-base-library/Release"
 
           Copy-Item "$source/*.dll" `

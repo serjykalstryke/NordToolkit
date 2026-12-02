@@ -319,6 +319,11 @@ install(FILES
 
 add_library(Nord::Toolkit ALIAS nord-toolkit)
 
+target_compile_definitions(nord-toolkit PRIVATE
+    NORD_TOOLKIT_HAS_WAYLAND=1
+)
+
+
 if(NORD_ENABLE_SDL3)
     target_sources(nord-toolkit PRIVATE
         ui/sdl_platform_window.cpp
@@ -379,8 +384,3 @@ foreach(header ${CUTEFISH_TOOLKIT_PUBLIC_HEADERS})
     get_filename_component(directory ${header} DIRECTORY)
     install(FILES ${header} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nord-toolkit/${directory})
 endforeach()
-
-install(EXPORT NordToolkitTargets
-    NAMESPACE Nord::
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NordToolkit
-)

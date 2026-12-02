@@ -135,15 +135,13 @@ option(NORD_TEST_BASE_LIBRARY
     "Build and validate the production portable base library" OFF)
 
 if(NORD_TEST_BASE_LIBRARY)
-    include(GNUInstallDirs)
-
-    find_package(ICU REQUIRED COMPONENTS uc i18n)
-    find_package(Intl REQUIRED)
-
-    set(NORD_BASE_CORE_ONLY ON)
+    set(NORD_ENABLE_NATIVE_BACKEND OFF)
+    set(NORD_ENABLE_SDL3 OFF)
+    set(NORD_BUILD_GRAPHICS OFF)
+    set(BUILD_TESTING OFF)
 
     add_subdirectory(
-        ../../src/base
+        ../..
         ${CMAKE_CURRENT_BINARY_DIR}/production-base
     )
 
