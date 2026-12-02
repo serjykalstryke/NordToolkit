@@ -1,0 +1,97 @@
+name: Windows Toolkit UI
+
+on:
+  push:
+    branches:
+      - feature/sdl3-windows-port
+    paths:
+      - 'src/ui/**'
+      - 'src/CMakeLists.txt'
+      - 'examples/gallery/**'
+      - 'tests/portability/windows-ui/**'
+      - '.github/workflows/windows-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui-compilation:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-binary-cache
+
+    steps:
+      - name: Checkout Nord Toolkit
+        uses: actions/checkout@v4
+
+      - name: Prepare dependency cache
+        id: dependency-key
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force `
+            -Path $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+
+          $version = (vcpkg version | Select-Object -First 1) `
+            -replace '[^A-Za-z0-9._-]', '-'
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "image=$env:ImageVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Restore dependency cache
+        uses: actions/cache@v4
+        with:
+          path: .vcpkg-binary-cache
+          key: nord-ui-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-key.outputs.version }}-${{ steps.dependency-key.outputs.image }}-v1
+          restore-keys: |
+            nord-icu-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-key.outputs.version }}-${{ steps.dependency-key.outputs.image }}
+
+      - name: Install Windows UI dependencies
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          vcpkg install `
+            sdl3:x64-windows `
+            icu:x64-windows `
+            gettext-libintl:x64-windows
+
+      - name: Fetch pinned Skia headers
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $revision = "ea1e651d7a105f5ca327dfd65d28957957279e2e"
+          $source = "third_party/skia"
+
+          New-Item -ItemType Directory -Force `
+            -Path $source | Out-Null
+
+          git -C $source init
+
+          git -C $source fetch --depth 1 `
+            https://skia.googlesource.com/skia $revision
+
+          git -C $source checkout --detach FETCH_HEAD
+
+          if ((git -C $source rev-parse HEAD).Trim() -ne $revision) {
+            throw "Incorrect Skia revision"
+          }
+
+      - name: Configure Windows UI compilation
+        shell: pwsh
+        run: |
+          cmake -S tests/portability/windows-ui `
+            -B build-windows-ui `
+            -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows
+
+      - name: Compile production UI and Gallery
+        run: >
+          cmake --build build-windows-ui
+          --config Release
+          --target nord-windows-ui
+          --parallel 4

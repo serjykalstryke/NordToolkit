@@ -10,7 +10,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#ifndef _MSC_VER
 #include <cxxabi.h>
+#endif
+#include <stdexcept>
 #include <typeinfo>
 #include <unordered_map>
 #include <utility>
@@ -22,8 +25,12 @@
 #include "base/event_loop.h"
 #include "ui/application.h"
 #include "ui/drag.h"
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "ui/embedded_platform_window.h"
+#endif
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "ui/embedded_window.h"
+#endif
 #include "ui/frame_client.h"
 #include "ui/keys.h"
 #include "ui/label.h"
@@ -34,10 +41,14 @@
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
 #include "ui/theme.h"
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "ui/trusted_connection.h"
+#endif
 #include "ui/view.h"
 #include "ui/window_header.h"
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "wayland/wayland_window.h"
+#endif
 
 namespace nord::ui {
 
@@ -103,9 +114,16 @@ static constexpr double kWindowDragDistance = 8;
 
 static uint64_t monotonicNs()
 {
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    return uint64_t(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()
+        ).count());
+#else
     timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     return uint64_t(now.tv_sec) * 1000000000 + uint64_t(now.tv_nsec);
+#endif
 }
 
 // How often a frame lays out while views keep asking from inside a pass.
@@ -117,10 +135,18 @@ static int s_layoutMismatches = 0;
 static std::string typeName(const View& view)
 {
     const char* mangled = typeid(view).name();
+#ifdef _MSC_VER
+    std::string name = mangled;
+    if (name.starts_with("class "))
+        name.erase(0, 6);
+    else if (name.starts_with("struct "))
+        name.erase(0, 7);
+#else
     int status = 0;
     char* demangled = abi::__cxa_demangle(mangled, nullptr, nullptr, &status);
     std::string name = status == 0 ? demangled : mangled;
     free(demangled);
+#endif
     const std::string prefix = "nord::ui::";
     if (name.starts_with(prefix))
         name.erase(0, prefix.size());
@@ -167,6 +193,13 @@ Window::Window()
         m_scale = expectedScale();
 }
 
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+Window::Window(TrustedConnection&)
+{
+    throw std::logic_error(
+        "Trusted Wayland connections require the native backend");
+}
+#else
 Window::Window(TrustedConnection& connection)
     : m_frameDamage(std::make_unique<FrameDamage>())
     , m_self(std::make_shared<Window*>(this))
@@ -176,6 +209,8 @@ Window::Window(TrustedConnection& connection)
     m_platform->setMainMenu(Application::instance()->mainMenu());
     Application::instance()->m_windows.push_back(this);
 }
+
+#endif
 
 Window::Window(StatusItemClient* statusItem)
     : m_frameDamage(std::make_unique<FrameDamage>())
@@ -372,8 +407,10 @@ void Window::resize(SizeF size)
     m_size = {std::round(size.width), std::round(size.height)};
     requestLayout();
     // An embedded popup's host places it again.
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     if (m_shown && m_parent && m_platform->isEmbedded() && !(m_size == previous))
         static_cast<EmbeddedPlatformWindow*>(m_platform.get())->popupRepositioned();
+#endif
 }
 
 void Window::setPopupPlacement(const PopupPlacement& placement)
@@ -685,10 +722,12 @@ void Window::show()
         if (!m_hidden)
             return;
         m_hidden = false;
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
         if (m_parent && static_cast<EmbeddedPlatformWindow*>(m_platform.get())->grabs()
             && std::find(m_parent->m_grabbingPopups.begin(), m_parent->m_grabbingPopups.end(), this)
                     == m_parent->m_grabbingPopups.end())
             m_parent->m_grabbingPopups.push_back(this);
+#endif
         m_platform->show(int(std::ceil(m_size.width)), int(std::ceil(m_size.height)));
         return;
     }
