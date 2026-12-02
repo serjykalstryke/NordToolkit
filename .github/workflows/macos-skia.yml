@@ -1,0 +1,70 @@
+name: macOS Skia Graphics
+
+on:
+  push:
+    branches:
+      - feature/sdl3-macos-port
+    paths:
+      - scripts/build-skia-macos.sh
+      - tests/portability/skia_smoke.cpp
+      - .github/workflows/macos-skia.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  skia:
+    name: Skia (${{ matrix.arch }})
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+
+    steps:
+      - name: Verify runner architecture
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          sw_vers
+          xcode-select -p
+          xcrun clang++ --version
+
+      - name: Checkout Nord Toolkit
+        uses: actions/checkout@v4
+
+      - name: Prepare build tools
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          set -Eeuo pipefail
+
+          if ! command -v ninja >/dev/null; then
+            brew install ninja
+          fi
+
+          python3 --version
+          ninja --version
+
+      - name: Build and validate macOS Skia
+        shell: bash
+        run: bash scripts/build-skia-macos.sh
+
+      - name: Upload validated macOS Skia SDK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-skia-macos-${{ matrix.arch }}
+          path: macos-skia-sdk-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 1

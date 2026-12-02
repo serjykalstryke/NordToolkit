@@ -7,7 +7,13 @@
 #include "include/core/SkPixmap.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkTypeface.h"
+#if defined(_WIN32)
 #include "include/ports/SkTypeface_win.h"
+#elif defined(__APPLE__)
+#include "include/ports/SkFontMgr_mac_ct.h"
+#else
+#error No native font manager configured
+#endif
 
 #include "modules/skparagraph/include/FontCollection.h"
 #include "modules/skparagraph/include/Paragraph.h"
@@ -45,17 +51,23 @@ int main()
     check(pixels.getColor(0, 0) == SK_ColorRED,
           "Rendered pixel matches requested color");
 
+#if defined(_WIN32)
     auto manager = SkFontMgr_New_DirectWrite();
+    constexpr const char* systemFamily = "Segoe UI";
+#elif defined(__APPLE__)
+    auto manager = SkFontMgr_New_CoreText(nullptr);
+    constexpr const char* systemFamily = "Helvetica";
+#endif
 
-    check(bool(manager), "DirectWrite font manager");
+    check(bool(manager), "Native system font manager");
 
     check(manager->countFamilies() > 0,
-          "Windows font discovery");
+          "System font discovery");
 
     auto systemFont = manager->matchFamilyStyle(
-        "Segoe UI", SkFontStyle());
+        systemFamily, SkFontStyle());
 
-    check(bool(systemFont), "Windows system typeface");
+    check(bool(systemFont), "System typeface");
 
     auto lora = manager->makeFromFile(
         "nord_smoke/Lora-Regular.ttf");
@@ -65,7 +77,7 @@ int main()
     auto collection = sk_make_sp<FontCollection>();
 
     collection->setDefaultFontManager(
-        manager, "Segoe UI");
+        manager, systemFamily);
 
     collection->enableFontFallback();
 
@@ -86,7 +98,7 @@ int main()
     textStyle.setFontSize(24);
 
     builder->pushStyle(textStyle);
-    builder->addText("Nord Toolkit - Windows");
+    builder->addText("Nord Toolkit - Cross-platform graphics");
     builder->pop();
 
     auto paragraph = builder->Build();
@@ -118,7 +130,7 @@ int main()
 
     check(painted, "Rendered paragraph pixels");
 
-    std::cout << "ALL WINDOWS SKIA TESTS PASSED\n";
+    std::cout << "ALL SKIA GRAPHICS TESTS PASSED\n";
 
     return 0;
 }
