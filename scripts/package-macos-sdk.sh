@@ -8,14 +8,28 @@ SDK="$(cd "${1:?SDK directory required}" && pwd)"
 mkdir -p "${2:?Output directory required}"
 OUTPUT="$(cd "$2" && pwd)"
 VERSION="${3:?Version required}"
+ARCH="${4:-universal2}"
+
+case "$ARCH" in
+    universal2)
+        ARCHS=(arm64 x86_64)
+        ;;
+    arm64|x86_64)
+        ARCHS=("$ARCH")
+        test "$(uname -m)" = "$ARCH"
+        ;;
+    *)
+        exit 1
+        ;;
+esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 [[ "$VERSION" =~ ^[A-Za-z0-9.+-]+$ ]]
 
-echo "=== VERIFY UNIVERSAL SDK ==="
+echo "=== VERIFY $ARCH SDK ==="
 
-python3 - "$SDK" <<'PY'
+python3 - "$SDK" "$ARCH" <<'PY'
 import hashlib
 import json
 import sys
@@ -26,6 +40,22 @@ sdk = Path(sys.argv[1])
 manifest = json.loads(
     (sdk / "share/nord-toolkit/runtime/manifest.json").read_text()
 )
+
+arch = sys.argv[2]
+
+if arch != "universal2":
+    assert manifest["architecture"] == arch
+
+    for entry in manifest["third_party_libraries"]:
+        path = sdk / "lib" / entry["library"]
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        assert digest == entry["bundled_sha256"], path
+
+        assert entry["formula"] not in {"x265", "x264"}
+
+        print("VERIFIED:", path.name)
+
+    sys.exit(0)
 
 assert set(manifest["architectures"]) == {
     "arm64", "x86_64"
@@ -54,7 +84,7 @@ for binary in \
     "$SDK/lib/libnord-toolkit.1.0.dylib" \
     "$SDK/lib/libnord-toolkit-base.1.0.dylib"
 do
-    lipo "$binary" -verify_arch arm64 x86_64
+    lipo "$binary" -verify_arch "${ARCHS[@]}"
     codesign --verify --strict "$binary"
 done
 
@@ -115,8 +145,10 @@ codesign --verify --strict "$APP"
 
 ln -s /Applications "$STAGE/Applications"
 
-cat > "$DEST/README.txt" <<'EOF'
-Nord Toolkit SDL3 SDK — macOS Universal 2
+printf 'Nord Toolkit SDL3 SDK — macOS %s\n' \
+    "$ARCH" > "$DEST/README.txt"
+
+cat >> "$DEST/README.txt" <<'EOF'
 
 INSTALLATION
 
@@ -153,7 +185,7 @@ echo "PASS: Eight packaged Gallery captures"
 
 echo "=== BUILD DISK IMAGE ==="
 
-FILE="nord-toolkit-macos-universal2-${VERSION}.dmg"
+FILE="nord-toolkit-macos-${ARCH}-${VERSION}.dmg"
 
 hdiutil create \
     -volname "Nord Toolkit SDK" \

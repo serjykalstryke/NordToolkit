@@ -210,6 +210,147 @@ jobs:
 
           echo "UNIVERSAL SDK CONSUMER PASSED"
 
+      - name: Download validated native SDK
+        uses: actions/download-artifact@v4
+        with:
+          name: nord-toolkit-macos-${{ matrix.arch }}-runtime-sdk
+          run-id: ${{ inputs.sdk_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: native-input
+
+      - name: Build architecture-specific DMG
+        shell: bash
+        env:
+          SDK_VERSION: ${{ needs.assemble.outputs.sdk_version }}
+        run: |
+          set -Eeuo pipefail
+
+          mkdir -p native-sdk native-dist
+
+          tar -xzf \
+            "native-input/nord-toolkit-macos-${{ matrix.arch }}-runtime-sdk.tar.gz" \
+            -C native-sdk
+
+          scripts/package-macos-sdk.sh \
+            native-sdk/NordToolkit-SDK \
+            native-dist "$SDK_VERSION" "${{ matrix.arch }}"
+
+      - name: Validate macOS disk image installation
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          set -Eeuo pipefail
+
+          images=(native-dist/*.dmg)
+          test "${#images[@]}" -eq 1
+          test -f "${images[0]}"
+
+          image="$PWD/${images[0]}"
+
+          (
+            cd native-dist
+            shasum -a 256 -c "$(basename "$image").sha256"
+          )
+
+          hdiutil verify "$image"
+
+          validation="$(mktemp -d "$RUNNER_TEMP/nord-install.XXXXXX")"
+          mount="$validation/mounted"
+          installed="$validation/Applications/NordToolkit-SDK"
+
+          mkdir -p "$mount" "$(dirname "$installed")"
+
+          mounted=0
+
+          cleanup() {
+            if [ "$mounted" -eq 1 ]; then
+              hdiutil detach "$mount"
+            fi
+          }
+
+          trap cleanup EXIT
+
+          hdiutil attach "$image" \
+            -readonly -nobrowse \
+            -mountpoint "$mount"
+
+          mounted=1
+
+          ditto "$mount/NordToolkit-SDK" "$installed"
+
+          hdiutil detach "$mount"
+          mounted=0
+
+          app="$installed/Nord Toolkit Gallery.app"
+
+          test -x "$app/Contents/MacOS/launcher"
+          test -f "$installed/lib/cmake/NordToolkit/NordToolkitConfig.cmake"
+
+          codesign --verify --strict "$app"
+
+          echo "PASS: macOS SDK installation"
+
+          mkdir -p "$validation/captures"
+
+          env \
+            -u DYLD_LIBRARY_PATH \
+            -u DYLD_FALLBACK_LIBRARY_PATH \
+            -u DYLD_INSERT_LIBRARIES \
+            "$app/Contents/MacOS/launcher" \
+            "--capture=$validation/captures"
+
+          test "$(find "$validation/captures" -name '*.png' | wc -l | tr -d ' ')" -eq 8
+
+          echo "PASS: Installed Gallery application"
+
+          consumer="$validation/consumer"
+
+          mkdir -p "$consumer"
+
+          cp tests/portability/portable-sdk/CMakeLists.txt \
+            "$consumer/CMakeLists.txt"
+
+          cp examples/gallery/main.cpp \
+            "$consumer/main.cpp"
+
+          cmake -S "$consumer" \
+            -B "$consumer/build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            "-DCMAKE_OSX_ARCHITECTURES=$(uname -m)" \
+            "-DCMAKE_PREFIX_PATH=$installed"
+
+          cmake --build "$consumer/build" --parallel 4
+
+          cp -R "$installed/share/fonts/truetype/nord-lora" \
+            "$consumer/build/nord-fonts"
+
+          mkdir -p "$consumer/captures"
+
+          env \
+            -u DYLD_LIBRARY_PATH \
+            -u DYLD_FALLBACK_LIBRARY_PATH \
+            -u DYLD_INSERT_LIBRARIES \
+            "$consumer/build/nord-sdk-gallery" \
+            "--capture=$consumer/captures"
+
+          test "$(find "$consumer/captures" -name '*.png' | wc -l | tr -d ' ')" -eq 8
+
+          echo "PASS: Independent installed SDK consumer"
+
+          rm -rf "$installed"
+          test ! -e "$installed"
+
+          echo "PASS: macOS SDK and Gallery removal"
+          echo "ALL MACOS INSTALLER VALIDATION PASSED"
+
+      - name: Upload validated native installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-toolkit-macos-${{ matrix.arch }}-installer
+          path: native-dist/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload native rendering results
         uses: actions/upload-artifact@v4
         with:
