@@ -1,0 +1,45 @@
+name: macOS Portability
+
+on:
+  push:
+    branches:
+      - feature/sdl3-macos-port
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portability:
+    runs-on: macos-15
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout Nord Toolkit
+        uses: actions/checkout@v4
+
+      - name: Verify Apple Silicon environment
+        run: |
+          uname -a
+          sw_vers
+          xcodebuild -version
+          clang++ --version
+          test "$(uname -m)" = arm64
+
+      - name: Configure portable system services
+        run: >
+          cmake -S tests/portability
+          -B build-macos-portability
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES=arm64
+
+      - name: Compile portable system services
+        run: >
+          cmake --build build-macos-portability
+          --parallel 3
+
+      - name: Validate portable system services
+        run: >
+          ctest --test-dir build-macos-portability
+          --output-on-failure
+          --verbose

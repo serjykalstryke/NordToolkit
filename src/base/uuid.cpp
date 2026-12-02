@@ -12,7 +12,7 @@
 #endif
 #include <windows.h>
 #include <bcrypt.h>
-#else
+#elif !defined(__APPLE__)
 #include <sys/random.h>
 #endif
 
@@ -28,6 +28,8 @@ Uuid Uuid::generate()
             static_cast<ULONG>(bytes.size()),
             BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
         std::abort();
+#elif defined(__APPLE__)
+    arc4random_buf(bytes.data(), bytes.size());
 #else
     size_t filled = 0;
     while (filled < bytes.size()) {

@@ -40,6 +40,7 @@ std::optional<std::string> read(const std::string& path)
 }
 
 // umask() can only be read by changing it, which races with other threads.
+#ifndef __APPLE__
 static mode_t currentUmask()
 {
     const std::optional<std::string> status = read("/proc/self/status");
@@ -47,6 +48,38 @@ static mode_t currentUmask()
     if (start == std::string::npos)
         return 022;
     return mode_t(std::stoul(status->substr(start + 7, 4), nullptr, 8));
+}
+
+#endif
+
+static int createTemporaryFile(std::string& pattern)
+{
+#ifdef __APPLE__
+    // Atomic creation with close-on-exec.
+    // Avoid a separate descriptor flag update.
+    static constexpr char digits[] =
+        "0123456789abcdefghijklmnopqrstuvwxyz";
+
+    const size_t start = pattern.size() - 6;
+
+    for (int attempt = 0; attempt < 256; ++attempt) {
+        for (size_t i = start; i < pattern.size(); ++i)
+            pattern[i] = digits[arc4random_uniform(36)];
+
+        const int fd = open(
+            pattern.c_str(),
+            O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC,
+            0600);
+
+        if (fd >= 0 || errno != EEXIST)
+            return fd;
+    }
+
+    errno = EEXIST;
+    return -1;
+#else
+    return mkostemp(pattern.data(), O_CLOEXEC);
+#endif
 }
 
 static bool writeAll(int fd, std::string_view contents)
@@ -69,12 +102,29 @@ ssize_t writeWithoutSigpipe(int fd, const void* data, size_t size)
     sigaddset(&sigpipe, SIGPIPE);
     sigset_t previous;
     pthread_sigmask(SIG_BLOCK, &sigpipe, &previous);
+#ifdef __APPLE__
+    sigset_t pending;
+    sigpending(&pending);
+    const bool alreadyPending =
+        sigismember(&pending, SIGPIPE) == 1;
+#endif
+
     const ssize_t n = ::write(fd, data, size);
     const int error = errno;
     if (n < 0 && error == EPIPE) {
+#ifdef __APPLE__
+        sigpending(&pending);
+
+        if (!alreadyPending &&
+            sigismember(&pending, SIGPIPE) == 1) {
+            int received = 0;
+            sigwait(&sigpipe, &received);
+        }
+#else
         const timespec zero = {0, 0};
         while (sigtimedwait(&sigpipe, nullptr, &zero) == -1 && errno == EINTR) {
         }
+#endif
     }
     pthread_sigmask(SIG_SETMASK, &previous, nullptr);
     errno = error;
@@ -106,17 +156,24 @@ bool writeAtomically(const std::string& path, std::string_view contents)
         std::filesystem::create_directories(target.parent_path(), error);
 
     std::string temporary = file + ".XXXXXX";
-    const int fd = mkostemp(temporary.data(), O_CLOEXEC);
+    const int fd = createTemporaryFile(temporary);
     if (fd < 0)
         return false;
 
     struct stat existing{};
     if (stat(file.c_str(), &existing) == 0)
         fchmod(fd, existing.st_mode & 07777);
+#ifndef __APPLE__
     else
         fchmod(fd, 0666 & ~currentUmask());
+#endif
 
+#ifdef __APPLE__
+    // New files retain their private 0600 mode.
+    const bool written = writeAll(fd, contents) && fsync(fd) == 0;
+#else
     const bool written = writeAll(fd, contents) && fdatasync(fd) == 0;
+#endif
     close(fd);
     if (!written || rename(temporary.c_str(), file.c_str()) != 0) {
         unlink(temporary.c_str());
@@ -143,7 +200,7 @@ TemporaryDirectory::~TemporaryDirectory()
 TemporaryFile::TemporaryFile(const std::string& directory, const std::string& prefix)
 {
     std::string pattern = directory + "/" + prefix + "XXXXXX";
-    m_fd = mkostemp(pattern.data(), O_CLOEXEC);
+    m_fd = createTemporaryFile(pattern);
     if (m_fd >= 0)
         m_path = std::move(pattern);
 }

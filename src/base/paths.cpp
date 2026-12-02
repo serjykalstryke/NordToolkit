@@ -30,41 +30,90 @@ std::string home()
 
 std::string configHome()
 {
+#ifdef __APPLE__
+    return home() + "/Library/Preferences/Nord Software";
+#else
     return home() + "/.config";
+#endif
 }
 
 std::string dataHome()
 {
+#ifdef __APPLE__
+    return home() + "/Library/Application Support/Nord Software";
+#else
     return home() + "/.local/share";
+#endif
 }
 
 std::string cacheHome()
 {
+#ifdef __APPLE__
+    return home() + "/Library/Caches/Nord Software";
+#else
     return home() + "/.cache";
+#endif
 }
 
 std::string stateHome()
 {
+#ifdef __APPLE__
+    return home() + "/Library/Application Support/Nord Software/State";
+#else
     return home() + "/.local/state";
+#endif
 }
 
 std::string runtimeDirectory()
 {
+#ifdef __APPLE__
+    const size_t size = confstr(
+        _CS_DARWIN_USER_TEMP_DIR, nullptr, 0);
+
+    if (size == 0)
+        return {};
+
+    std::string directory(size, '\0');
+
+    if (confstr(_CS_DARWIN_USER_TEMP_DIR,
+                directory.data(), size) == 0)
+        return {};
+
+    directory.resize(size - 1);
+
+    if (directory.size() > 1 && directory.back() == '/')
+        directory.pop_back();
+
+    return directory;
+#else
     return "/run/user/" + std::to_string(getuid());
+#endif
 }
 
 std::vector<std::string> dataDirectories()
 {
+#ifdef __APPLE__
+    return {
+        dataHome(),
+        "/Library/Application Support",
+        "/System/Library"
+    };
+#else
     // Where Flatpak exports its installed applications' entries and icons,
     // ahead of the system's as Flatpak orders them. Snap exports its entries
     // and icons under /var/lib/snapd/desktop, after the system's directories.
     return {dataHome() + "/flatpak/exports/share", "/var/lib/flatpak/exports/share", "/usr/local/share", "/usr/share",
             "/var/lib/snapd/desktop"};
+#endif
 }
 
 std::vector<std::string> configDirectories()
 {
+#ifdef __APPLE__
+    return {"/Library/Preferences"};
+#else
     return {"/etc/xdg"};
+#endif
 }
 
 #endif
@@ -77,7 +126,14 @@ std::string cutefishConfig(const std::string& name)
 #ifndef _WIN32
 std::string userDirectory(UserDirectory directory)
 {
+#ifdef __APPLE__
+    if (directory == UserDirectory::Videos)
+        return home() + "/Movies";
+
+    return userDirectory(directory, "");
+#else
     return userDirectory(directory, configHome() + "/user-dirs.dirs");
+#endif
 }
 
 #endif
@@ -136,7 +192,12 @@ std::string findExecutable(const std::string& program)
     if (program.find('/') != std::string::npos)
         return access(program.c_str(), X_OK) == 0 ? program : std::string();
 
-    const std::string directories[] = {home() + "/.local/bin", "/usr/local/sbin", "/usr/local/bin",
+    const std::string directories[] = {
+#ifdef __APPLE__
+        "/opt/homebrew/bin",
+        "/opt/homebrew/sbin",
+#endif
+        home() + "/.local/bin", "/usr/local/sbin", "/usr/local/bin",
                                        "/usr/sbin", "/usr/bin", "/sbin", "/bin", "/snap/bin"};
     for (const std::string& directory : directories) {
         const std::string path = directory + "/" + program;
