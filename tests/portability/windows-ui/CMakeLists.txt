@@ -124,3 +124,161 @@ target_link_libraries(nord-windows-ui PRIVATE
     Freetype::Freetype
     TIFF::TIFF
 )
+
+
+# Link the actual portable Gallery using the validated Skia SDK.
+option(NORD_BUILD_WINDOWS_GALLERY
+    "Link the Windows Gallery executable" OFF)
+
+if(NORD_BUILD_WINDOWS_GALLERY)
+
+    set(NORD_SKIA_SDK "" CACHE PATH
+        "Validated Windows Skia SDK directory")
+
+    file(READ "${NORD_SKIA_SDK}/metadata/runtime.txt"
+        SDK_RUNTIME)
+
+    string(STRIP "${SDK_RUNTIME}" SDK_RUNTIME)
+
+    if(NOT SDK_RUNTIME STREQUAL "MD_DynamicRelease")
+        message(FATAL_ERROR "Incompatible Skia CRT")
+    endif()
+
+    file(READ "${NORD_SKIA_SDK}/metadata/skia-revision.txt"
+        SDK_REVISION)
+
+    string(STRIP "${SDK_REVISION}" SDK_REVISION)
+
+    if(NOT SDK_REVISION STREQUAL
+        "ea1e651d7a105f5ca327dfd65d28957957279e2e")
+        message(FATAL_ERROR "Incompatible Skia revision")
+    endif()
+
+    # Libraries from the validated GN linker response.
+    set(SKIA_LIBRARIES)
+
+    foreach(name
+        skia
+        skparagraph
+        skshaper
+        svg
+        skresources
+        skunicode_core
+        skunicode_icu
+        skcms
+    )
+        file(GLOB_RECURSE candidates
+            "${NORD_SKIA_SDK}/lib/${name}.lib")
+
+        list(LENGTH candidates count)
+
+        if(NOT count EQUAL 1)
+            message(FATAL_ERROR
+                "Expected one ${name}.lib: ${candidates}")
+        endif()
+
+        list(APPEND SKIA_LIBRARIES ${candidates})
+    endforeach()
+
+    find_library(NORD_WEBP_LIBRARY
+        NAMES webp libwebp REQUIRED)
+
+    find_library(NORD_WEBP_DEMUX_LIBRARY
+        NAMES webpdemux libwebpdemux REQUIRED)
+
+    find_library(NORD_HEIF_LIBRARY
+        NAMES heif libheif REQUIRED)
+
+    find_library(NORD_JXL_LIBRARY
+        NAMES jxl libjxl REQUIRED)
+
+    find_library(NORD_JXL_THREADS_LIBRARY
+        NAMES jxl_threads libjxl_threads REQUIRED)
+
+    # Build the already validated production base DLL.
+    set(NORD_ENABLE_NATIVE_BACKEND OFF)
+    set(NORD_ENABLE_SDL3 OFF)
+    set(NORD_BUILD_GRAPHICS OFF)
+    set(BUILD_TESTING OFF)
+
+    add_subdirectory(
+        "${NORD_ROOT}"
+        "${CMAKE_CURRENT_BINARY_DIR}/production-base"
+    )
+
+    # Generate the same embedded icons as the native toolkit.
+    file(GLOB NORD_ICONS CONFIGURE_DEPENDS
+        "${NORD_ROOT}/data/icons/*.svg")
+
+    string(REPLACE ";" "|" NORD_ICON_LIST "${NORD_ICONS}")
+
+    set(NORD_EMBEDDED_ICONS
+        "${CMAKE_CURRENT_BINARY_DIR}/embedded_files.cpp")
+
+    add_custom_command(
+        OUTPUT "${NORD_EMBEDDED_ICONS}"
+        COMMAND ${CMAKE_COMMAND}
+            "-DOUTPUT=${NORD_EMBEDDED_ICONS}"
+            "-DFILES=${NORD_ICON_LIST}"
+            -P "${NORD_ROOT}/cmake/EmbedFiles.cmake"
+        DEPENDS
+            ${NORD_ICONS}
+            "${NORD_ROOT}/cmake/EmbedFiles.cmake"
+        VERBATIM
+    )
+
+    add_executable(nord-gallery-windows
+        "${NORD_EMBEDDED_ICONS}"
+    )
+
+    target_include_directories(nord-gallery-windows PRIVATE
+        "${NORD_ROOT}/src")
+
+    set_target_properties(
+        nord-windows-ui
+        nord-gallery-windows
+        PROPERTIES
+        MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"
+    )
+
+    target_link_libraries(nord-gallery-windows PRIVATE
+        nord-windows-ui
+        Nord::ToolkitBase
+
+        ${SKIA_LIBRARIES}
+
+        SDL3::SDL3
+        ICU::uc
+        ICU::i18n
+        Intl::Intl
+        Threads::Threads
+        Freetype::Freetype
+        TIFF::TIFF
+
+        ${NORD_WEBP_LIBRARY}
+        ${NORD_WEBP_DEMUX_LIBRARY}
+        ${NORD_HEIF_LIBRARY}
+        ${NORD_JXL_LIBRARY}
+        ${NORD_JXL_THREADS_LIBRARY}
+
+        Ole32
+        OleAut32
+        FontSub
+        User32
+        Usp10
+        Gdi32
+        Advapi32
+        uuid
+    )
+
+    add_custom_command(
+        TARGET nord-gallery-windows POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:nord-toolkit-base>
+            $<TARGET_FILE_DIR:nord-gallery-windows>
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${NORD_ROOT}/data/fonts/lora"
+            "$<TARGET_FILE_DIR:nord-gallery-windows>/nord-fonts"
+    )
+
+endif()

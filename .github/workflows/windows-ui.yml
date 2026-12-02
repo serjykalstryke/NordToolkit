@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   ui-compilation:
@@ -94,6 +95,14 @@ jobs:
             throw "Incorrect Skia revision"
           }
 
+      - name: Download validated Skia SDK
+        uses: actions/download-artifact@v4
+        with:
+          name: nord-skia-windows-x64-md
+          run-id: 46802544940
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: windows-skia-sdk
+
       - name: Configure Windows UI compilation
         shell: pwsh
         run: |
@@ -101,11 +110,60 @@ jobs:
             -B build-windows-ui `
             -A x64 `
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
-            -DVCPKG_TARGET_TRIPLET=x64-windows
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DNORD_BUILD_WINDOWS_GALLERY=ON `
+            "-DNORD_SKIA_SDK=$env:GITHUB_WORKSPACE/windows-skia-sdk"
 
-      - name: Compile production UI and Gallery
+      - name: Compile and link Windows Gallery
         run: >
           cmake --build build-windows-ui
           --config Release
-          --target nord-windows-ui
+          --target nord-gallery-windows
           --parallel 4
+
+
+      - name: Stage Windows Gallery runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $destination = "build-windows-ui/Release"
+          $dependencies = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin"
+
+          Copy-Item "$dependencies/*.dll" `
+            -Destination $destination -Force
+
+          Get-ChildItem $destination |
+            Select-Object Name, Length
+
+      - name: Validate headless Gallery rendering
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $captures = "$env:GITHUB_WORKSPACE/gallery-captures"
+
+          New-Item -ItemType Directory -Force `
+            -Path $captures | Out-Null
+
+          & ./build-windows-ui/Release/nord-gallery-windows.exe `
+            "--capture=$captures"
+
+          $images = @(Get-ChildItem $captures -Filter "*.png")
+
+          if ($images.Count -ne 8) {
+            throw "Expected eight Gallery screenshots"
+          }
+
+          $images | Select-Object Name, Length
+
+          Write-Host "WINDOWS GALLERY HEADLESS RENDERING PASSED"
+
+      - name: Upload Windows Gallery screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-gallery-windows-captures
+          path: gallery-captures/
+          if-no-files-found: error
