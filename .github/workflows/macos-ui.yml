@@ -91,6 +91,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$heif" \
             -DCMAKE_INSTALL_LIBDIR=lib \
+            "-DCMAKE_INSTALL_NAME_DIR=$heif/lib" \
             -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
             "-DCMAKE_PREFIX_PATH=$prefix_path" \
             -DBUILD_SHARED_LIBS=ON \
@@ -108,6 +109,13 @@ jobs:
           cmake --install "$source/build"
 
           cp "$source/COPYING" "$heif/COPYING"
+
+          echo "=== VERIFY LIBHEIF INSTALL NAME ==="
+
+          otool -D "$heif/lib/libheif.dylib"
+
+          otool -D "$heif/lib/libheif.dylib" |
+            grep -Fx "$heif/lib/libheif.1.dylib"
 
           links="$(otool -L "$heif/lib/libheif.dylib")"
 
