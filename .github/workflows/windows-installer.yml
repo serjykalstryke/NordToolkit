@@ -166,7 +166,117 @@ jobs:
 
           Write-Host "WINDOWS INSTALLER BUILT"
 
-      - name: Upload Windows installer candidate
+      - name: Validate Windows installation and Gallery
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $installer = "$env:GITHUB_WORKSPACE/dist/nord-toolkit-windows-x64-setup.exe"
+          $installed = "$env:RUNNER_TEMP/Nord Toolkit Installed"
+
+          $process = Start-Process `
+            -FilePath $installer `
+            -ArgumentList @(
+                "/VERYSILENT",
+                "/SUPPRESSMSGBOXES",
+                "/NORESTART",
+                "/DIR=`"$installed`""
+            ) `
+            -Wait -PassThru
+
+          if ($process.ExitCode -ne 0) {
+              throw "Installer failed: $($process.ExitCode)"
+          }
+
+          foreach ($file in @(
+              "bin/nord-gallery-windows.exe",
+              "bin/nord-toolkit.dll",
+              "bin/nord-toolkit-base.dll",
+              "bin/icudtl.dat",
+              "lib/nord-toolkit.lib",
+              "lib/cmake/NordToolkit/NordToolkitConfig.cmake",
+              "unins000.exe"
+          )) {
+              if (!(Test-Path "$installed/$file")) {
+                  throw "Missing installed component: $file"
+              }
+          }
+
+          Write-Host "PASS: Windows SDK installation"
+
+          $captures = "$env:RUNNER_TEMP/installed-captures"
+
+          New-Item -ItemType Directory -Force $captures | Out-Null
+
+          & "$installed/bin/nord-gallery-windows.exe" `
+            "--capture=$captures"
+
+          if (@(Get-ChildItem $captures -Filter "*.png").Count -ne 8) {
+              throw "Installed Gallery rendering failed"
+          }
+
+          Write-Host "PASS: Installed Gallery rendering"
+
+          $consumer = "$env:RUNNER_TEMP/installed-consumer"
+
+          New-Item -ItemType Directory -Force $consumer | Out-Null
+
+          Copy-Item tests/portability/portable-sdk/CMakeLists.txt `
+            "$consumer/CMakeLists.txt"
+
+          Copy-Item examples/gallery/main.cpp `
+            "$consumer/main.cpp"
+
+          cmake -S "$consumer" `
+            -B "$consumer/build" `
+            -A x64 `
+            "-DCMAKE_PREFIX_PATH=$installed"
+
+          cmake --build "$consumer/build" `
+            --config Release --parallel 4
+
+          $output = "$consumer/build/Release"
+
+          Copy-Item "$installed/bin/*" `
+            -Destination $output -Recurse -Force
+
+          $captures = "$consumer/captures"
+
+          New-Item -ItemType Directory -Force $captures | Out-Null
+
+          & "$output/nord-sdk-gallery.exe" "--capture=$captures"
+
+          if (@(Get-ChildItem $captures -Filter "*.png").Count -ne 8) {
+              throw "Independent SDK consumer failed"
+          }
+
+          Write-Host "PASS: Independent installed SDK consumer"
+
+          $process = Start-Process `
+            -FilePath "$installed/unins000.exe" `
+            -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" `
+            -Wait -PassThru
+
+          if ($process.ExitCode -ne 0) {
+              throw "Uninstallation failed"
+          }
+
+          foreach ($file in @(
+              "bin/nord-gallery-windows.exe",
+              "bin/nord-toolkit.dll",
+              "bin/nord-toolkit-base.dll",
+              "lib/cmake/NordToolkit/NordToolkitConfig.cmake"
+          )) {
+              if (Test-Path "$installed/$file") {
+                  throw "Component remains after uninstall: $file"
+              }
+          }
+
+          Write-Host "ALL WINDOWS INSTALLER VALIDATION PASSED"
+
+      - name: Upload Windows installer validated
         uses: actions/upload-artifact@v4
         with:
           name: nord-toolkit-windows-x64-installer
