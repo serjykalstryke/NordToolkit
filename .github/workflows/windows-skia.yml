@@ -54,6 +54,38 @@ jobs:
 
           "$destination/bin" >> $env:GITHUB_PATH
 
+      - name: Install compatible LLVM toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $version = "22.1.8"
+          $installer = "$env:RUNNER_TEMP/llvm-installer.exe"
+          $destination = "$env:RUNNER_TEMP/LLVM"
+
+          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/LLVM-$version-win64.exe"
+
+          Invoke-WebRequest -Uri $url -OutFile $installer
+
+          $process = Start-Process `
+            -FilePath $installer `
+            -ArgumentList "/S", "/D=$destination" `
+            -Wait -PassThru
+
+          if ($process.ExitCode -ne 0) {
+            throw "LLVM installation failed"
+          }
+
+          $clang = "$destination/bin/clang-cl.exe"
+
+          if (!(Test-Path $clang)) {
+            throw "Clang installation not found"
+          }
+
+          & $clang --version
+
+          "$destination/bin" >> $env:GITHUB_PATH
+
       - name: Build and validate Windows Skia
         shell: pwsh
         run: ./scripts/build-skia-windows.ps1
