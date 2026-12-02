@@ -7,7 +7,11 @@
 #include <cmath>
 #include <memory>
 #include <cstring>
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include <fontconfig/fontconfig.h>
+#endif
+#include <cctype>
+#include "include/core/SkString.h"
 #include <ft2build.h>
 #include FT_DRIVER_H
 #include FT_FREETYPE_H
@@ -394,7 +398,16 @@ static bool presentsAsEmoji(char32_t character)
 int GlyphRendererPrivate::emojiFace(char32_t character)
 {
     if (!emojiTypeface) {
-        emojiTypeface = fontManager->matchFamilyStyle("emoji", SkFontStyle());
+#ifdef _WIN32
+        emojiTypeface = fontManager->matchFamilyStyle(
+            "Segoe UI Emoji", SkFontStyle());
+#elif defined(__APPLE__)
+        emojiTypeface = fontManager->matchFamilyStyle(
+            "Apple Color Emoji", SkFontStyle());
+#else
+        emojiTypeface = fontManager->matchFamilyStyle(
+            "emoji", SkFontStyle());
+#endif
         if (!emojiTypeface)
             emojiTypeface = fontManager->matchFamilyStyle("Noto Color Emoji", SkFontStyle());
     }
@@ -903,6 +916,65 @@ void fillDeviceRect(Painter& painter, const Rect& rect, Color color)
     painter.canvas()->drawIRect(SkIRect::MakeXYWH(x, y, rect.width, rect.height), paint);
 }
 
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+static std::vector<FontFamily> listFamilies(const std::string& only)
+{
+    auto* application = Application::instance();
+
+    if (!application)
+        return {};
+
+    auto manager =
+        application->text().fontCollection()->getFallbackManager();
+
+    if (!manager)
+        return {};
+
+    const auto lowercase = [](std::string value) {
+        for (char& c : value)
+            c = char(std::tolower(static_cast<unsigned char>(c)));
+        return value;
+    };
+
+    std::map<std::string, FontFamily> families;
+
+    const auto registerFamily =
+        [&](const std::string& name, bool fixed) {
+
+        const auto key = lowercase(name);
+
+        if (!only.empty() && key != lowercase(only))
+            return;
+
+        families.try_emplace(key, FontFamily{name, fixed});
+    };
+
+    for (int i = 0; i < manager->countFamilies(); ++i) {
+        SkString name;
+        manager->getFamilyName(i, &name);
+
+        auto typeface = manager->matchFamilyStyle(
+            name.c_str(), SkFontStyle());
+
+        if (typeface)
+            registerFamily(
+                name.c_str(), typeface->isFixedPitch());
+    }
+
+    registerFamily("Serif", false);
+    registerFamily("Sans Serif", false);
+    registerFamily("Monospace", true);
+
+    std::vector<FontFamily> result;
+    result.reserve(families.size());
+
+    for (const auto& [key, family] : families)
+        result.push_back(family);
+
+    return result;
+}
+
+#else
 static const char* patternString(FcPattern* pattern, const char* object, int index)
 {
     FcChar8* value = nullptr;
@@ -975,6 +1047,8 @@ static std::vector<FontFamily> listFamilies(const std::string& only)
         list.push_back(family);
     return list;
 }
+
+#endif
 
 std::vector<FontFamily> fontFamilies()
 {

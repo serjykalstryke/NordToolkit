@@ -19,6 +19,14 @@ find_package(SDL3 CONFIG REQUIRED)
 find_package(ICU REQUIRED COMPONENTS uc i18n)
 find_package(Intl REQUIRED)
 find_package(Threads REQUIRED)
+find_package(Freetype REQUIRED)
+find_package(TIFF REQUIRED)
+
+find_path(NORD_HEIF_INCLUDE_DIR
+    NAMES libheif/heif.h REQUIRED)
+
+find_path(NORD_JXL_INCLUDE_DIR
+    NAMES jxl/decode.h REQUIRED)
 find_path(NORD_WEBP_INCLUDE_DIR
     NAMES webp/demux.h
     REQUIRED)
@@ -39,10 +47,7 @@ list(REMOVE_ITEM UI_SOURCES
     ui/subsurface.cpp
     ui/trusted_connection.cpp
     ui/jxl_library.cpp
-    ui/image_decoder.cpp
-    ui/color_profile.cpp
     ui/thumbnail_cache.cpp
-    ui/glyph_run.cpp
 )
 
 list(APPEND UI_SOURCES ui/sdl_platform_window.cpp)
@@ -64,6 +69,8 @@ target_include_directories(nord-windows-ui PRIVATE
     "${NORD_ROOT}/src"
     "${SKIA_ROOT}"
     "${NORD_WEBP_INCLUDE_DIR}"
+    "${NORD_HEIF_INCLUDE_DIR}"
+    "${NORD_JXL_INCLUDE_DIR}"
 )
 
 target_compile_definitions(nord-windows-ui PRIVATE
@@ -111,4 +118,6 @@ target_link_libraries(nord-windows-ui PRIVATE
     ICU::i18n
     Intl::Intl
     Threads::Threads
+    Freetype::Freetype
+    TIFF::TIFF
 )

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -170,7 +171,15 @@ static Source decodeTiff(const std::string& path)
     // Unknown tags and the like are not worth a line on stderr.
     TIFFSetWarningHandler(nullptr);
     TIFFSetErrorHandler(nullptr);
-    std::unique_ptr<TIFF, decltype(&TIFFClose)> tiff(TIFFOpen(path.c_str(), "r"), TIFFClose);
+#ifdef _WIN32
+    const auto nativePath = std::filesystem::u8path(path);
+
+    std::unique_ptr<TIFF, decltype(&TIFFClose)> tiff(
+        TIFFOpenW(nativePath.c_str(), "r"), TIFFClose);
+#else
+    std::unique_ptr<TIFF, decltype(&TIFFClose)> tiff(
+        TIFFOpen(path.c_str(), "r"), TIFFClose);
+#endif
     if (!tiff)
         return {};
     uint32_t width = 0;
