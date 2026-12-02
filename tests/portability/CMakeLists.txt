@@ -143,6 +143,24 @@ if(WIN32)
         nord-local-socket PROPERTIES TIMEOUT 60)
 endif()
 
+
+if(APPLE)
+    add_executable(nord-macos-process-spawn-tests
+        process_spawn_macos.cpp
+        ../../src/base/process_macos_spawn.cpp
+    )
+
+    target_include_directories(
+        nord-macos-process-spawn-tests PRIVATE ../../src)
+
+    add_test(
+        NAME nord-macos-process-spawn
+        COMMAND nord-macos-process-spawn-tests)
+
+    set_tests_properties(
+        nord-macos-process-spawn PROPERTIES TIMEOUT 30)
+endif()
+
 option(NORD_TEST_BASE_LIBRARY
     "Build and validate the production portable base library" OFF)
 
