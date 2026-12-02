@@ -1,0 +1,182 @@
+name: macOS Toolkit UI
+
+on:
+  push:
+    branches:
+      - feature/sdl3-macos-port
+    paths:
+      - 'src/ui/**'
+      - 'src/CMakeLists.txt'
+      - 'cmake/PortableUI.cmake'
+      - 'examples/gallery/**'
+      - 'tests/portability/macos-ui/**'
+      - '.github/workflows/macos-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  ui:
+    name: UI (${{ matrix.arch }})
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout Nord Toolkit
+        uses: actions/checkout@v4
+
+      - name: Prepare portable UI dependencies
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
+        run: |
+          set -Eeuo pipefail
+
+          test "$(uname -m)" = "${{ matrix.arch }}"
+
+          packages=(
+            sdl3
+            webp
+            freetype
+            libtiff
+            libheif
+            jpeg-xl
+            icu4c
+            gettext
+          )
+
+          brew install "${packages[@]}"
+
+          prefixes=()
+
+          for package in "${packages[@]}"; do
+            prefixes+=("$(brew --prefix "$package")")
+            brew list --versions "$package"
+          done
+
+          prefix_path="$(IFS=';'; echo "${prefixes[*]}")"
+
+          echo "NORD_PREFIX_PATH=$prefix_path" >> "$GITHUB_ENV"
+          echo "NORD_ICU_ROOT=$(brew --prefix icu4c)" >> "$GITHUB_ENV"
+          echo "NORD_INTL_ROOT=$(brew --prefix gettext)" >> "$GITHUB_ENV"
+
+      - name: Fetch pinned Skia headers
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          revision="ea1e651d7a105f5ca327dfd65d28957957279e2e"
+          source="third_party/skia"
+
+          mkdir -p "$source"
+
+          git -C "$source" init
+
+          git -C "$source" fetch \
+            --depth 1 \
+            https://skia.googlesource.com/skia \
+            "$revision"
+
+          git -C "$source" checkout --detach FETCH_HEAD
+
+          test "$(git -C "$source" rev-parse HEAD)" = "$revision"
+
+      - name: Download validated Skia SDK
+        uses: actions/download-artifact@v4
+        with:
+          name: nord-skia-macos-${{ matrix.arch }}
+          run-id: 46933651868
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: macos-skia-sdk
+
+      - name: Verify downloaded Skia libraries
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          python3 - "${{ matrix.arch }}" <<'PY'
+          import hashlib
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          sdk = Path("macos-skia-sdk")
+          arch = sys.argv[1]
+
+          manifest = json.loads(
+              (sdk / "metadata/libraries.json").read_text()
+          )
+
+          assert manifest
+
+          for entry in manifest:
+              library = sdk / "lib" / entry["path"]
+
+              assert library.stat().st_size == entry["bytes"]
+
+              actual = hashlib.sha256(
+                  library.read_bytes()
+              ).hexdigest()
+
+              assert actual == entry["sha256"], library
+
+              binary_arch = subprocess.check_output(
+                  ["lipo", "-archs", str(library)],
+                  text=True
+              ).strip()
+
+              assert binary_arch == arch, library
+
+              print("PASS:", library, binary_arch)
+
+          print("ALL SKIA LIBRARIES VERIFIED")
+          PY
+
+      - name: Configure shared portable UI
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          cmake -S tests/portability/macos-ui \
+            -B build-macos-ui \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            "-DCMAKE_PREFIX_PATH=$NORD_PREFIX_PATH" \
+            "-DICU_ROOT=$NORD_ICU_ROOT" \
+            "-DIntl_ROOT=$NORD_INTL_ROOT" \
+            "-DNORD_SKIA_SDK=$GITHUB_WORKSPACE/macos-skia-sdk"
+
+      - name: Compile production UI sources and Gallery
+        run: |
+          cmake --build build-macos-ui \
+            --parallel 4 \
+            --target nord-macos-ui \
+                     nord-macos-gallery-compile
+
+      - name: Verify compilation results
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          count="$(find build-macos-ui/CMakeFiles/nord-macos-ui.dir \
+              -name '*.o' | wc -l | tr -d ' ')"
+
+          test "$count" -gt 80
+
+          echo "Compiled UI objects: $count"
+          echo "ALL MACOS PORTABLE UI SOURCES COMPILED"
+          echo "MACOS GALLERY APPLICATION COMPILED"

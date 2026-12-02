@@ -238,8 +238,14 @@ static std::string fileStamp(const std::string& path)
     struct stat info;
     if (path.empty() || stat(path.c_str(), &info) != 0)
         return {};
+#ifdef __APPLE__
+    const auto& modified = info.st_mtimespec;
+#else
+    const auto& modified = info.st_mtim;
+#endif
+
     return std::to_string(info.st_ino) + ":" + std::to_string(info.st_size) + ":"
-            + std::to_string(info.st_mtim.tv_sec) + "." + std::to_string(info.st_mtim.tv_nsec);
+            + std::to_string(modified.tv_sec) + "." + std::to_string(modified.tv_nsec);
 #endif
 }
 

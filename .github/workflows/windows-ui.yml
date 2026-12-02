@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/sdl3-windows-port
+      - feature/sdl3-macos-port
     paths:
       - 'src/ui/**'
       - 'src/CMakeLists.txt'
+      - 'cmake/PortableUI.cmake'
       - 'examples/gallery/**'
       - 'tests/portability/windows-ui/**'
       - '.github/workflows/windows-ui.yml'
