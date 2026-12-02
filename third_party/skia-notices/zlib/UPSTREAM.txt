@@ -1,0 +1,5 @@
+Repository: https://chromium.googlesource.com/chromium/src/third_party/zlib
+Revision: 646b7f569718921d7d4b5b8e22572ff6c76f2596
+
+File: LICENSE
+SHA256: e1cfcc55c325b3f78cf55df9664abaa066e2271dffe8213347d9fccdfbac8f2c

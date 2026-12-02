@@ -266,6 +266,47 @@ jobs:
               }
           }
 
+          $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/installed"
+          $licenses = "$sdk/share/licenses/nord-toolkit/runtime/vcpkg"
+
+          $records = @(
+              Get-ChildItem "$vcpkg/vcpkg/info" `
+                -File -Filter "*_x64-windows.list"
+          )
+
+          if ($records.Count -eq 0) {
+              throw "No vcpkg package records found"
+          }
+
+          foreach ($record in $records) {
+              $port = $record.Name.Split("_")[0]
+              $source = "$vcpkg/x64-windows/share/$port/copyright"
+              $entries = Get-Content $record.FullName
+
+              if (!(Test-Path $source)) {
+                  if ($entries -match '^x64-windows/(bin/.*\.dll|lib/.*\.lib)$') {
+                      throw "Missing redistribution notice: $port"
+                  }
+
+                  continue
+              }
+
+              $destination = "$licenses/$port"
+
+              New-Item -ItemType Directory -Force `
+                -Path $destination | Out-Null
+
+              Copy-Item $source "$destination/copyright"
+
+              Write-Host "LICENSE INCLUDED: $port"
+          }
+
+          if (!(Test-Path $licenses)) {
+              throw "No vcpkg redistribution notices installed"
+          }
+
+          Write-Host "VCPKG REDISTRIBUTION NOTICES COLLECTED"
+
           Write-Host "WINDOWS SDK INSTALLATION PASSED"
 
       - name: Validate installed Windows SDK

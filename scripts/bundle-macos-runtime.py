@@ -364,6 +364,18 @@ def main():
                     destination / item.name,
                 )
 
+    for formula, version in formulas:
+        destination = license_root / formula / version
+
+        if not destination.is_dir() or not any(
+            item.is_file() for item in destination.iterdir()
+        ):
+            raise RuntimeError(
+                f"Missing redistribution notice: {formula} {version}"
+            )
+
+        print("LICENSE INCLUDED:", formula, version)
+
     for entry in provenance:
         entry["bundled_sha256"] = sha256(
             library_dir / entry["library"]

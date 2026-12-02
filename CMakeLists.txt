@@ -150,6 +150,15 @@ if(NORD_BUILD_GRAPHICS)
     )
 endif()
 
+# Notices for bundled cross-platform Skia dependencies.
+if(NORD_BUILD_GRAPHICS AND (WIN32 OR APPLE))
+    install(DIRECTORY
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/skia-notices/"
+        DESTINATION
+            "${CMAKE_INSTALL_DATADIR}/licenses/nord-toolkit/skia-dependencies"
+    )
+endif()
+
 install(EXPORT NordToolkitTargets
     NAMESPACE Nord::
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NordToolkit

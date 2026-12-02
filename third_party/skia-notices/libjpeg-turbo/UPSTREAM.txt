@@ -1,0 +1,8 @@
+Repository: https://chromium.googlesource.com/chromium/deps/libjpeg_turbo.git
+Revision: e14cbfaa85529d47f9f55b0f104a579c1061f9ad
+
+File: LICENSE.md
+SHA256: 96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430
+
+File: README.ijg
+SHA256: 75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6

@@ -1,0 +1,5 @@
+Repository: https://chromium.googlesource.com/chromium/deps/icu.git
+Revision: d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738
+
+File: LICENSE
+SHA256: e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af
