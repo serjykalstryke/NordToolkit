@@ -394,6 +394,8 @@ if(NORD_ENABLE_SDL3)
         ui/platform_window.cpp
         ui/clipboard.cpp
         ui/file_chooser.cpp
+        ui/text_context.cpp
+        ui/font_fallback.cpp
     )
 
     target_compile_definitions(nord-portable-ui-boundary PRIVATE

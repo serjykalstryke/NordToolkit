@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <cctype>
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include <fontconfig/fontconfig.h>
+#endif
 
 #include "include/core/SkFontMgr.h"
 #include "include/core/SkTypeface.h"
@@ -35,6 +37,7 @@ FontFallback::FontFallback(std::string family, SkFontStyle style)
 
 FontFallback::~FontFallback() = default;
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 void FontFallback::sort()
 {
     m_sorted = true;
@@ -76,16 +79,35 @@ void FontFallback::sort()
     m_typefaces.resize(m_families.size());
 }
 
+#endif
+
 sk_sp<SkTypeface> FontFallback::typefaceFor(char32_t character)
 {
     if (const auto it = m_found.find(character); it != m_found.end())
         return it->second;
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     if (!m_sorted)
         sort();
+#endif
     if (m_found.size() >= kMaximumFound)
         m_found.clear();
     sk_sp<SkFontMgr> manager = Application::instance()->text().fontCollection()->getFallbackManager();
     sk_sp<SkTypeface> found;
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    if (manager) {
+        const auto& locale =
+            Application::instance()->text().locale();
+
+        const char* languages[] = {locale.c_str()};
+
+        found = manager->matchFamilyStyleCharacter(
+            m_family.c_str(),
+            m_style,
+            languages,
+            locale.empty() ? 0 : 1,
+            SkUnichar(character));
+    }
+#else
     for (size_t i = 0; i < m_families.size() && manager; ++i) {
         if (!m_typefaces[i]) {
             m_typefaces[i] = manager->matchFamilyStyle(m_families[i].c_str(), m_style);
@@ -97,6 +119,7 @@ sk_sp<SkTypeface> FontFallback::typefaceFor(char32_t character)
             break;
         }
     }
+#endif
     m_found.emplace(character, found);
     return found;
 }

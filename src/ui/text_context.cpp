@@ -3,6 +3,39 @@
 
 #include "ui/text_context.h"
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
+#include <strings.h>
+#include <fontconfig/fontconfig.h>
+#include <dlfcn.h>
+#include "include/ports/SkFontMgr_fontconfig.h"
+#include "include/ports/SkFontScanner_FreeType.h"
+#else
+#include <SDL3/SDL.h>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+
+#if defined(_WIN32)
+#include "include/ports/SkTypeface_win.h"
+#elif defined(__APPLE__)
+#include "include/ports/SkFontMgr_mac_ct.h"
+#else
+#include "include/ports/SkFontMgr_fontconfig.h"
+#include "include/ports/SkFontScanner_FreeType.h"
+#endif
+
+#if __has_include("modules/skparagraph/include/TypefaceFontProvider.h")
+#include "modules/skparagraph/include/TypefaceFontProvider.h"
+#else
+#include "modules/skparagraph/src/TypefaceFontProvider.h"
+#endif
+
+#endif
+
+#include "include/core/SkFontMetrics.h"
+#include "include/core/SkString.h"
+
+
 #include <algorithm>
 #include <clocale>
 #include <cmath>
@@ -10,11 +43,11 @@
 #include <functional>
 #include <map>
 #include <mutex>
-#include <strings.h>
+
 #include <tuple>
-#include <fontconfig/fontconfig.h>
+
 #include <filesystem>
-#include <dlfcn.h>
+
 #include <vector>
 
 #include "include/core/SkData.h"
@@ -22,8 +55,8 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkFontStyle.h"
 #include "include/core/SkTypeface.h"
-#include "include/ports/SkFontMgr_fontconfig.h"
-#include "include/ports/SkFontScanner_FreeType.h"
+
+
 #include "modules/skparagraph/include/FontCollection.h"
 #include "modules/skunicode/include/SkUnicode_icu.h"
 
@@ -47,6 +80,7 @@ static double interTracking(double pixelSize)
 }
 
 // "zh_CN.UTF-8" becomes "zh-CN"; "C" and "POSIX" name no language.
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 namespace {
 
 // The fonts of one family out of fontconfig's sorted set.
@@ -441,6 +475,8 @@ private:
 
 } // namespace
 
+#endif
+
 static std::string localeName(const std::string& ctypeLocale)
 {
     std::string locale = ctypeLocale;
@@ -454,6 +490,7 @@ static std::string localeName(const std::string& ctypeLocale)
     return locale;
 }
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 static void registerNordFonts(FcConfig* config)
 {
     namespace fs = std::filesystem;
@@ -488,6 +525,74 @@ static void registerNordFonts(FcConfig* config)
     }
 }
 
+#endif
+
+
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+
+static void registerPortableFonts(
+    const sk_sp<SkFontMgr>& manager,
+    const sk_sp<skia::textlayout::FontCollection>& collection)
+{
+    namespace fs = std::filesystem;
+
+    const char* basePath = SDL_GetBasePath();
+    if (!basePath)
+        return;
+
+    const auto base = fs::u8path(basePath);
+
+    const fs::path candidates[] = {
+        base / "nord-fonts",
+        base.parent_path() / "share/fonts/truetype/nord-lora",
+        base.parent_path() / "src/nord-fonts"
+    };
+
+    auto provider =
+        sk_make_sp<skia::textlayout::TypefaceFontProvider>();
+
+    for (const auto& directory : candidates) {
+        std::error_code error;
+
+        if (!fs::is_regular_file(
+                directory / "Lora-Regular.ttf", error))
+            continue;
+
+        for (const auto& entry :
+             fs::directory_iterator(directory, error)) {
+
+            if (entry.path().extension() != ".ttf")
+                continue;
+
+            std::ifstream input(
+                entry.path(), std::ios::binary);
+
+            if (!input)
+                continue;
+
+            std::vector<char> bytes(
+                (std::istreambuf_iterator<char>(input)),
+                std::istreambuf_iterator<char>());
+
+            if (bytes.empty())
+                continue;
+
+            auto face = manager->makeFromData(
+                SkData::MakeWithCopy(
+                    bytes.data(), bytes.size()), 0);
+
+            if (face)
+                provider->registerTypeface(face);
+        }
+
+        break;
+    }
+
+    collection->setAssetFontManager(provider);
+}
+
+#endif
+
 TextContext::TextContext(const std::string& ctypeLocale)
     : m_locale(localeName(ctypeLocale))
 {
@@ -497,6 +602,24 @@ TextContext::TextContext(const std::string& ctypeLocale)
     // list stays empty, and nothing here enumerates families through it. The
     // same configuration becomes the current one, which the other fontconfig
     // calls would otherwise load again.
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+
+#if defined(_WIN32)
+    m_fontManager = SkFontMgr_New_DirectWrite();
+    m_family = "Segoe UI";
+#elif defined(__APPLE__)
+    m_fontManager = SkFontMgr_New_CoreText(nullptr);
+    m_family = "Helvetica";
+#else
+    m_fontManager = SkFontMgr_New_FontConfig(
+        nullptr, SkFontScanner_Make_FreeType());
+#endif
+
+    if (!m_fontManager)
+        throw std::runtime_error(
+            "Unable to initialize the platform font manager");
+
+#else
     FcConfig* config = FcInitLoadConfig();
     if (config) {
         m_fontManager = sk_make_sp<FallbackCachingFontMgr>(
@@ -509,20 +632,34 @@ TextContext::TextContext(const std::string& ctypeLocale)
         m_fontManager = sk_make_sp<FallbackCachingFontMgr>(
             SkFontMgr_New_FontConfig(nullptr, SkFontScanner_Make_FreeType()));
     }
+#endif
+
     m_fontCollection = sk_make_sp<skia::textlayout::FontCollection>();
+
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    m_fontCollection->setDefaultFontManager(
+        m_fontManager, m_family.c_str());
+
+    registerPortableFonts(m_fontManager, m_fontCollection);
+#else
     m_fontCollection->setDefaultFontManager(m_fontManager);
+#endif
     m_fontCollection->enableFontFallback();
     // Lines wrap by line_breaks.h, also after breakable white space; ICU's
     // rules keep "WireGuard .conf" together.
     m_unicode = makeLineBreakUnicode(SkUnicodes::ICU::Make());
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     readFontconfigDefaults();
+#endif
 }
 
 TextContext::~TextContext() = default;
 
 void TextContext::clearFontCaches()
 {
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     static_cast<FallbackCachingFontMgr*>(m_fontManager.get())->clear();
+#endif
     m_fontCollection->clearCaches();
 }
 
@@ -757,6 +894,7 @@ SkFontHinting TextContext::hinting() const
         SkFontHinting::kSlight);
 }
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 void TextContext::readFontconfigDefaults()
 {
     FcPattern* pattern = FcNameParse(reinterpret_cast<const FcChar8*>("sans-serif"));
@@ -832,5 +970,7 @@ void TextContext::readFontconfigDefaults()
     m_hinting = std::min(m_fontconfigHinting, SkFontHinting::kSlight);
     m_subpixelPositioning = true;
 }
+
+#endif
 
 } // namespace nord::ui
