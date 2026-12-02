@@ -210,6 +210,21 @@ if(APPLE)
         nord-macos-local-socket PROPERTIES TIMEOUT 60)
 endif()
 
+add_executable(nord-json-number-tests
+    json_numbers.cpp
+    ../../src/base/json.cpp
+)
+
+target_include_directories(nord-json-number-tests
+    PRIVATE ../../src)
+
+add_test(
+    NAME nord-json-numbers
+    COMMAND nord-json-number-tests)
+
+set_tests_properties(nord-json-numbers
+    PROPERTIES TIMEOUT 30)
+
 option(NORD_TEST_BASE_LIBRARY
     "Build and validate the production portable base library" OFF)
 
