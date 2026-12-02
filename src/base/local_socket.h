@@ -111,6 +111,10 @@ private:
     EventLoop& m_loop;
     int m_fd = -1;
     int m_watch = 0;
+#ifdef __APPLE__
+    uint64_t m_socketDevice = 0;
+    uint64_t m_socketInode = 0;
+#endif
     std::string m_path;
     std::string m_error;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

@@ -59,7 +59,8 @@ set(NORD_TOOLKIT_BASE_SOURCES
     i18n.cpp
     json.cpp
     $<$<PLATFORM_ID:Windows>:local_socket_windows.cpp>
-    $<$<NOT:$<PLATFORM_ID:Windows>>:local_socket.cpp>
+    $<$<PLATFORM_ID:Linux>:local_socket.cpp>
+    $<$<PLATFORM_ID:Darwin>:local_socket_macos.cpp>
     locale.cpp
     logging.cpp
     mime_apps.cpp

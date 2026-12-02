@@ -186,6 +186,30 @@ if(APPLE)
         nord-macos-process-managed PROPERTIES TIMEOUT 60)
 endif()
 
+if(APPLE)
+    add_executable(nord-macos-local-socket-tests
+        local_socket_macos.cpp
+        ../../src/base/local_socket_macos.cpp
+        ../../src/base/event_loop.cpp
+        ../../src/base/file.cpp
+    )
+
+    target_include_directories(
+        nord-macos-local-socket-tests PRIVATE
+        ../../src)
+
+    target_link_libraries(
+        nord-macos-local-socket-tests PRIVATE
+        Threads::Threads)
+
+    add_test(
+        NAME nord-macos-local-socket
+        COMMAND nord-macos-local-socket-tests)
+
+    set_tests_properties(
+        nord-macos-local-socket PROPERTIES TIMEOUT 60)
+endif()
+
 option(NORD_TEST_BASE_LIBRARY
     "Build and validate the production portable base library" OFF)
 
