@@ -1,0 +1,175 @@
+name: Windows Toolkit Installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      sdk_run_id:
+        description: Successful Windows Toolkit UI workflow run ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify SDK provenance
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDK_RUN_ID: ${{ inputs.sdk_run_id }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:SDK_RUN_ID" |
+            ConvertFrom-Json
+
+          if ($run.conclusion -ne "success") {
+              throw "SDK workflow has not passed"
+          }
+
+          if ($run.name -ne "Windows Toolkit UI") {
+              throw "Unexpected SDK workflow"
+          }
+
+          git merge-base --is-ancestor 1f361f3 $run.head_sha
+
+          $short = $run.head_sha.Substring(0, 12)
+
+          "SDK_VERSION=1.0-preview1+git$short" >> $env:GITHUB_ENV
+          "SDK_COMMIT=$($run.head_sha)" >> $env:GITHUB_ENV
+
+          Write-Host "VALIDATED SDK SOURCE: $($run.head_sha)"
+
+      - name: Download validated production SDK
+        uses: actions/download-artifact@v4
+        with:
+          name: nord-toolkit-windows-x64-sdk
+          run-id: ${{ inputs.sdk_run_id }}
+          github-token: ${{ github.token }}
+          path: NordToolkit-SDK
+
+      - name: Verify installer payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $sdk = "$env:GITHUB_WORKSPACE/NordToolkit-SDK"
+
+          foreach ($file in @(
+              "bin/nord-gallery-windows.exe",
+              "bin/nord-toolkit.dll",
+              "bin/nord-toolkit-base.dll",
+              "bin/icudtl.dat",
+              "lib/nord-toolkit.lib",
+              "lib/nord-toolkit-base.lib",
+              "lib/cmake/NordToolkit/NordToolkitConfig.cmake"
+          )) {
+              if (!(Test-Path "$sdk/$file")) {
+                  throw "Missing SDK component: $file"
+              }
+          }
+
+          Copy-Item LICENSE "$sdk/LICENSE.txt"
+
+          @"
+          Nord Toolkit SDL3 SDK
+          Version: $env:SDK_VERSION
+          Source commit: $env:SDK_COMMIT
+
+          Configure applications with CMake using:
+            -DCMAKE_PREFIX_PATH=<installation directory>
+
+          Link applications against:
+            Nord::Toolkit
+
+          Runtime DLLs are located in bin.
+          "@ | Set-Content "$sdk/README.txt"
+
+          Write-Host "SDK PAYLOAD VERIFIED"
+
+      - name: Stage Microsoft C++ runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+
+          $vs = & $vswhere -latest -products '*' `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath
+
+          $crt = Get-ChildItem `
+            "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" `
+            -Directory |
+            Sort-Object { [version]$_.Parent.Parent.Name } -Descending |
+            Select-Object -First 1
+
+          if (!$crt) {
+              throw "Microsoft redistributable CRT directory missing"
+          }
+
+          Copy-Item "$($crt.FullName)/*.dll" `
+            "NordToolkit-SDK/bin/" -Force
+
+          Write-Host "CRT STAGED FROM $($crt.FullName)"
+
+      - name: Compile Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+
+          if (!(Test-Path $iscc)) {
+              choco install innosetup -y --no-progress
+          }
+
+          if (!(Test-Path $iscc)) {
+              throw "Inno Setup compiler unavailable"
+          }
+
+          $sdk = "$env:GITHUB_WORKSPACE/NordToolkit-SDK"
+          $output = "$env:GITHUB_WORKSPACE/dist"
+
+          New-Item -ItemType Directory -Force $output | Out-Null
+
+          & $iscc `
+            "/DSdkRoot=$sdk" `
+            "/DSdkVersion=$env:SDK_VERSION" `
+            "/DOutputRoot=$output" `
+            "packaging/windows/NordToolkit.iss"
+
+          $installer = "$output/nord-toolkit-windows-x64-setup.exe"
+
+          if (!(Test-Path $installer)) {
+              throw "Installer missing"
+          }
+
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+
+          "$hash  nord-toolkit-windows-x64-setup.exe" |
+            Set-Content "$installer.sha256" -Encoding ascii
+
+          Get-Item $installer | Select-Object Name, Length
+
+          Write-Host "WINDOWS INSTALLER BUILT"
+
+      - name: Upload Windows installer candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-toolkit-windows-x64-installer
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
