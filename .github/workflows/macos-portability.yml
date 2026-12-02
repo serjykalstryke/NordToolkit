@@ -11,12 +11,22 @@ permissions:
 
 jobs:
   portability:
-    runs-on: macos-latest
+    name: portability (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
 
     steps:
 
-      - name: Independent Apple Silicon toolchain preflight
+      - name: Independent macOS toolchain preflight
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -25,7 +35,7 @@ jobs:
 
           uname -a
           sw_vers
-          test "$(uname -m)" = arm64
+          test "$(uname -m)" = "${{ matrix.arch }}"
 
           xcode-select -p
           cmake --version
@@ -57,7 +67,7 @@ jobs:
           CPP
 
           xcrun --sdk macosx clang++ \
-            -std=c++20 -arch arm64 \
+            -std=c++20 -arch "${{ matrix.arch }}" \
             "$RUNNER_TEMP/nord-preflight.cpp" \
             -framework CoreServices \
             -framework CoreFoundation \
@@ -70,20 +80,20 @@ jobs:
       - name: Checkout Nord Toolkit
         uses: actions/checkout@v4
 
-      - name: Verify Apple Silicon environment
+      - name: Verify macOS environment
         run: |
           uname -a
           sw_vers
           xcodebuild -version
           clang++ --version
-          test "$(uname -m)" = arm64
+          test "$(uname -m)" = "${{ matrix.arch }}"
 
       - name: Configure portable system services
         run: >
           cmake -S tests/portability
           -B build-macos-portability
           -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_OSX_ARCHITECTURES=arm64
+          -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }}
 
       - name: Compile portable system services
         run: >
