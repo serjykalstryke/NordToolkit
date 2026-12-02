@@ -70,23 +70,52 @@ TEST(DesktopEntryTest, ExpandsFieldCodes)
 
 TEST(ApplicationRegistryTest, ScansAndResolves)
 {
+    file::TemporaryDirectory directory(
+        std::filesystem::temp_directory_path().string(),
+        "nord-registry-test-");
+
+    ASSERT_TRUE(directory.isValid());
+
+    const std::string path =
+        directory.path() + "/org.example.Settings.desktop";
+
+    ASSERT_TRUE(file::writeAtomically(
+        path,
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Settings\n"
+        "Exec=/usr/bin/example-settings\n"
+        "StartupWMClass=org.example.Settings\n"));
+
     EventLoop loop;
-    ApplicationRegistry& registry = ApplicationRegistry::instance(&loop);
-    EXPECT_TRUE(registry.isLoading());
-    Subscription subscription = registry.changed.connect([&loop] { loop.quit(); });
-    const int timer = loop.startTimer(5s, false, [&loop] { loop.quit(); });
+    auto registry = ApplicationRegistry::create(
+        loop, {directory.path()});
+
+    EXPECT_TRUE(registry->isLoading());
+
+    Subscription subscription =
+        registry->changed.connect([&loop] { loop.quit(); });
+
+    const int timer =
+        loop.startTimer(5s, false, [&loop] { loop.quit(); });
+
     loop.run();
     loop.stopTimer(timer);
-    EXPECT_FALSE(registry.isLoading());
-    ASSERT_FALSE(registry.entries().empty());
 
-    const auto& first = registry.entries().front();
-    EXPECT_EQ(registry.byId(first->id), first);
-    EXPECT_EQ(registry.byPath(first->path), first);
-    if (const auto settings = registry.byId("cutefish-settings")) {
-        EXPECT_EQ(registry.resolveWindow("", "", "/usr/bin/cutefish-settings", "cutefish-settings"), settings);
-        EXPECT_EQ(registry.resolveWindow("cutefish-settings", "", "", ""), settings);
-    }
+    ASSERT_FALSE(registry->isLoading());
+    ASSERT_EQ(registry->entries().size(), 1u);
+
+    const auto& entry = registry->entries().front();
+
+    EXPECT_EQ(registry->byId("org.example.Settings"), entry);
+    EXPECT_EQ(registry->byPath(path), entry);
+
+    EXPECT_EQ(registry->resolveWindow(
+        "", "", "/usr/bin/example-settings",
+        "example-settings"), entry);
+
+    EXPECT_EQ(registry->resolveWindow(
+        "org.example.Settings", "", "", ""), entry);
 }
 
 // Runs the loop until the registry has read its directories again.
