@@ -9,6 +9,7 @@ on:
       - 'src/ui/**'
       - 'src/CMakeLists.txt'
       - 'cmake/PortableUI.cmake'
+      - 'cmake/PortableGallery.cmake'
       - 'examples/gallery/**'
       - 'tests/portability/windows-ui/**'
       - '.github/workflows/windows-ui.yml'

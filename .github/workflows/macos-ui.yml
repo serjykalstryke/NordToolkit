@@ -8,6 +8,7 @@ on:
       - 'src/ui/**'
       - 'src/CMakeLists.txt'
       - 'cmake/PortableUI.cmake'
+      - 'cmake/PortableGallery.cmake'
       - 'examples/gallery/**'
       - 'tests/portability/macos-ui/**'
       - '.github/workflows/macos-ui.yml'
@@ -160,23 +161,78 @@ jobs:
             "-DIntl_ROOT=$NORD_INTL_ROOT" \
             "-DNORD_SKIA_SDK=$GITHUB_WORKSPACE/macos-skia-sdk"
 
-      - name: Compile production UI sources and Gallery
+      - name: Build macOS toolkit and Gallery
         run: |
           cmake --build build-macos-ui \
             --parallel 4 \
-            --target nord-macos-ui \
-                     nord-macos-gallery-compile
+            --target nord-gallery-macos
 
-      - name: Verify compilation results
+      - name: Inspect linked graphics library
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          count="$(find build-macos-ui/CMakeFiles/nord-macos-ui.dir \
-              -name '*.o' | wc -l | tr -d ' ')"
+          library="build-macos-ui/libnord-toolkit.1.0.dylib"
+          base="build-macos-ui/production-base/src/base/libnord-toolkit-base.1.0.dylib"
+          gallery="build-macos-ui/nord-gallery-macos"
 
-          test "$count" -gt 80
+          for binary in "$library" "$base" "$gallery"; do
+            test -f "$binary"
 
-          echo "Compiled UI objects: $count"
-          echo "ALL MACOS PORTABLE UI SOURCES COMPILED"
-          echo "MACOS GALLERY APPLICATION COMPILED"
+            file "$binary"
+            otool -L "$binary"
+
+            test "$(lipo -archs "$binary")" = "${{ matrix.arch }}"
+          done
+
+          otool -L "$gallery" | grep -F 'libnord-toolkit'
+
+          echo "MACOS TOOLKIT SHARED LIBRARY LINKED"
+          echo "MACOS GALLERY APPLICATION LINKED"
+
+      - name: Validate headless Gallery rendering
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -Eeuo pipefail
+
+          captures="$GITHUB_WORKSPACE/gallery-captures"
+
+          mkdir -p "$captures"
+
+          ./build-macos-ui/nord-gallery-macos \
+            "--capture=$captures"
+
+          python3 - "$captures" <<'PY'
+          import sys
+          from pathlib import Path
+
+          files = sorted(
+              Path(sys.argv[1]).glob("*.png")
+          )
+
+          assert len(files) == 8, (
+              f"Expected eight captures, found {len(files)}"
+          )
+
+          for image in files:
+              data = image.read_bytes()
+
+              assert data.startswith(
+                  b"\x89PNG\r\n\x1a\n"
+              ), image
+
+              assert len(data) > 1024, image
+
+              print("PASS:", image.name, len(data))
+
+          print("ALL EIGHT MACOS GALLERY CAPTURES PASSED")
+          PY
+
+      - name: Upload validated Gallery screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-gallery-macos-${{ matrix.arch }}-captures
+          path: gallery-captures/
+          if-no-files-found: error
+          retention-days: 30
