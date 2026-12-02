@@ -344,6 +344,13 @@ def main():
                 destination,
             )
 
+            print("UNIVERSAL 2 ASSEMBLED:", relative)
+
+        # Every core binary must be universal before checking
+        # architecture compatibility across dependencies.
+        for relative in CORE_BINARIES:
+            destination = output / relative
+
             # Audit each slice's actual load commands.
             for arch in ARCHITECTURES:
                 audit = staging / (
