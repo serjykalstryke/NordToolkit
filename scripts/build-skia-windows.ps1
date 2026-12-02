@@ -83,6 +83,8 @@ executable("nord_skia_smoke") {
     "//modules/skparagraph",
     "//modules/skshaper",
     "//modules/skunicode",
+    "//modules/svg",
+    "//modules/skresources",
   ]
 }
 '@ | Set-Content nord_smoke/BUILD.gn -Encoding ascii
@@ -152,7 +154,7 @@ skia_use_system_expat = false
 
     Write-Host "=== BUILD SKIA AND TEXT MODULES ==="
 
-    ninja -C out/NordWindows `
+    ninja -d keeprsp -C out/NordWindows `
         skia `
         modules/svg `
         modules/skresources `
@@ -164,6 +166,72 @@ skia_use_system_expat = false
     Write-Host "=== RUN WINDOWS GRAPHICS VALIDATION ==="
 
     & out/NordWindows/nord_skia_smoke.exe
+
+    Write-Host "=== EXPORT VALIDATED WINDOWS SKIA SDK ==="
+
+    $output = (Resolve-Path "out/NordWindows").Path
+    $sdk = "$root/windows-skia-sdk"
+
+    New-Item -ItemType Directory -Force `
+        -Path "$sdk/lib", "$sdk/metadata" | Out-Null
+
+    $libraries = Get-ChildItem $output `
+        -Recurse -File -Filter "*.lib"
+
+    if (!$libraries) {
+        throw "No compiled Skia libraries found"
+    }
+
+    $manifest = foreach ($library in $libraries) {
+        $relative = [IO.Path]::GetRelativePath(
+            $output, $library.FullName)
+
+        $target = Join-Path "$sdk/lib" $relative
+
+        New-Item -ItemType Directory -Force `
+            -Path (Split-Path $target) | Out-Null
+
+        Copy-Item $library.FullName $target -Force
+
+        [PSCustomObject]@{
+            path = $relative.Replace('\', '/')
+            bytes = $library.Length
+            sha256 = (
+                Get-FileHash $target -Algorithm SHA256
+            ).Hash.ToLowerInvariant()
+        }
+    }
+
+    $manifest | ConvertTo-Json -Depth 4 |
+        Set-Content "$sdk/metadata/libraries.json"
+
+    $revision |
+        Set-Content "$sdk/metadata/skia-revision.txt"
+
+    clang-cl --version |
+        Set-Content "$sdk/metadata/compiler.txt"
+
+    Copy-Item "$output/args.gn" "$sdk/metadata/args.gn"
+
+    & bin/gn.exe desc out/NordWindows `
+        "//nord_smoke:nord_skia_smoke" libs |
+        Set-Content "$sdk/metadata/system-libraries.txt"
+
+    ninja -C out/NordWindows `
+        -t commands nord_skia_smoke.exe |
+        Select-Object -Last 1 |
+        Set-Content "$sdk/metadata/link-command.txt"
+
+    Get-ChildItem $output `
+        -Recurse -File -Filter "*smoke*.rsp" |
+        ForEach-Object {
+            Copy-Item $_.FullName `
+                "$sdk/metadata/$($_.Name)" -Force
+        }
+
+    Copy-Item LICENSE "$sdk/metadata/Skia-LICENSE.txt"
+
+    Write-Host "Exported $($libraries.Count) libraries"
 
     Write-Host "=== WINDOWS SKIA BUILD PASSED ==="
 }

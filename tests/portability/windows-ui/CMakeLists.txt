@@ -50,7 +50,10 @@ list(REMOVE_ITEM UI_SOURCES
     ui/thumbnail_cache.cpp
 )
 
-list(APPEND UI_SOURCES ui/sdl_platform_window.cpp)
+list(APPEND UI_SOURCES
+    ui/sdl_platform_window.cpp
+    ui/thumbnail_cache_portable.cpp
+)
 
 list(TRANSFORM UI_SOURCES
     PREPEND "${NORD_ROOT}/src/")

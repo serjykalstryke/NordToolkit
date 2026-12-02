@@ -77,3 +77,12 @@ jobs:
       - name: Build and validate Windows Skia
         shell: pwsh
         run: ./scripts/build-skia-windows.ps1
+
+      - name: Upload validated Windows Skia SDK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-skia-windows-x64
+          path: windows-skia-sdk/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 1
