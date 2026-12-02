@@ -15,6 +15,58 @@ jobs:
     timeout-minutes: 20
 
     steps:
+
+      - name: Independent Apple Silicon toolchain preflight
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          echo "RUNNER PROVISIONED"
+
+          uname -a
+          sw_vers
+          test "$(uname -m)" = arm64
+
+          xcode-select -p
+          cmake --version
+          xcrun --sdk macosx clang++ --version
+
+          cat > "$RUNNER_TEMP/nord-preflight.cpp" <<'CPP'
+          #include <CoreServices/CoreServices.h>
+          #include <CoreFoundation/CoreFoundation.h>
+          #include <iostream>
+
+          int main()
+          {
+              auto value = CFStringCreateWithCString(
+                  kCFAllocatorDefault,
+                  "Nord Toolkit",
+                  kCFStringEncodingUTF8);
+
+              if (!value)
+                  return 1;
+
+              CFRelease(value);
+
+              std::cout << "FSEvents current ID: "
+                        << FSEventsGetCurrentEventId()
+                        << std::endl;
+
+              return 0;
+          }
+          CPP
+
+          xcrun --sdk macosx clang++ \
+            -std=c++20 -arch arm64 \
+            "$RUNNER_TEMP/nord-preflight.cpp" \
+            -framework CoreServices \
+            -framework CoreFoundation \
+            -o "$RUNNER_TEMP/nord-preflight"
+
+          "$RUNNER_TEMP/nord-preflight"
+
+          echo "INDEPENDENT MACOS TOOLCHAIN PASSED"
+
       - name: Checkout Nord Toolkit
         uses: actions/checkout@v4
 
@@ -42,4 +94,5 @@ jobs:
         run: >
           ctest --test-dir build-macos-portability
           --output-on-failure
+          --no-tests=error
           --verbose

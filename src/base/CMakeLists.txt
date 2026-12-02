@@ -150,8 +150,10 @@ target_link_libraries(nord-toolkit-base
 
 if(APPLE)
     find_library(NORD_CORESERVICES CoreServices REQUIRED)
+    find_library(NORD_COREFOUNDATION CoreFoundation REQUIRED)
     target_link_libraries(nord-toolkit-base PRIVATE
-        ${NORD_CORESERVICES})
+        ${NORD_CORESERVICES}
+        ${NORD_COREFOUNDATION})
 endif()
 
 if(NORD_BASE_CORE_ONLY)

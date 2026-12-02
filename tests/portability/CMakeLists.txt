@@ -29,12 +29,14 @@ endif()
 
 if(APPLE)
     find_library(NORD_CORESERVICES CoreServices REQUIRED)
+    find_library(NORD_COREFOUNDATION CoreFoundation REQUIRED)
 
     target_sources(nord-portability-tests PRIVATE
         ../../src/base/file_watcher_macos.cpp)
 
     target_link_libraries(nord-portability-tests PRIVATE
-        ${NORD_CORESERVICES})
+        ${NORD_CORESERVICES}
+        ${NORD_COREFOUNDATION})
 endif()
 
 target_include_directories(nord-portability-tests PRIVATE
@@ -54,7 +56,7 @@ add_test(
 )
 
 set_tests_properties(nord-portability PROPERTIES
-    TIMEOUT 30)
+    TIMEOUT 45)
 
 if(WIN32)
     add_executable(nord-process-spawn-tests

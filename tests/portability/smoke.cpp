@@ -215,10 +215,33 @@ int main()
             loop.run();
         };
 
+        // Positive assertions wait for the actual event.
+        // Negative assertions retain a quiet observation window.
+        const auto runUntil = [&](auto predicate) {
+            if (predicate())
+                return;
+
+            const int poll = loop.startTimer(
+                10ms, true, [&] {
+                    if (predicate())
+                        loop.quit();
+                });
+
+            const int timeout = loop.startTimer(
+                5s, false, [&] {
+                    loop.quit();
+                });
+
+            loop.run();
+
+            loop.stopTimer(poll);
+            loop.stopTimer(timeout);
+        };
+
         check(file::writeAtomically(target, "first"),
               "Create watched file");
 
-        runFor(notificationDelay);
+        runUntil([&] { return changes > 0; });
 
         check(changes > 0, "File creation notification");
 
@@ -227,7 +250,7 @@ int main()
         check(file::writeAtomically(target, "second"),
               "Replace watched file");
 
-        runFor(notificationDelay);
+        runUntil([&] { return changes > 0; });
 
         check(changes > 0, "File replacement notification");
 
@@ -236,7 +259,7 @@ int main()
         check(fs::remove(fs::u8path(target)),
               "Remove watched file");
 
-        runFor(notificationDelay);
+        runUntil([&] { return changes > 0; });
 
         check(changes > 0, "File deletion notification");
 
@@ -276,7 +299,7 @@ int main()
             directory.path() + "/new-entry.txt", "entry"),
             "Create directory entry");
 
-        runFor(notificationDelay);
+        runUntil([&] { return seen; });
 
         check(seen, "Directory entry notification");
 
