@@ -268,7 +268,115 @@ jobs:
 
           scripts/package-macos-sdk.sh universal/NordToolkit-SDK dist "$SDK_VERSION"
 
-      - name: Upload macOS installer candidate
+      - name: Validate macOS disk image installation
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          set -Eeuo pipefail
+
+          images=(dist/*.dmg)
+          test "${#images[@]}" -eq 1
+          test -f "${images[0]}"
+
+          image="$PWD/${images[0]}"
+
+          (
+            cd dist
+            shasum -a 256 -c "$(basename "$image").sha256"
+          )
+
+          hdiutil verify "$image"
+
+          validation="$(mktemp -d "$RUNNER_TEMP/nord-install.XXXXXX")"
+          mount="$validation/mounted"
+          installed="$validation/Applications/NordToolkit-SDK"
+
+          mkdir -p "$mount" "$(dirname "$installed")"
+
+          mounted=0
+
+          cleanup() {
+            if [ "$mounted" -eq 1 ]; then
+              hdiutil detach "$mount"
+            fi
+          }
+
+          trap cleanup EXIT
+
+          hdiutil attach "$image" \
+            -readonly -nobrowse \
+            -mountpoint "$mount"
+
+          mounted=1
+
+          ditto "$mount/NordToolkit-SDK" "$installed"
+
+          hdiutil detach "$mount"
+          mounted=0
+
+          app="$installed/Nord Toolkit Gallery.app"
+
+          test -x "$app/Contents/MacOS/launcher"
+          test -f "$installed/lib/cmake/NordToolkit/NordToolkitConfig.cmake"
+
+          codesign --verify --strict "$app"
+
+          echo "PASS: macOS SDK installation"
+
+          mkdir -p "$validation/captures"
+
+          env \
+            -u DYLD_LIBRARY_PATH \
+            -u DYLD_FALLBACK_LIBRARY_PATH \
+            -u DYLD_INSERT_LIBRARIES \
+            "$app/Contents/MacOS/launcher" \
+            "--capture=$validation/captures"
+
+          test "$(find "$validation/captures" -name '*.png' | wc -l | tr -d ' ')" -eq 8
+
+          echo "PASS: Installed Gallery application"
+
+          consumer="$validation/consumer"
+
+          mkdir -p "$consumer"
+
+          cp tests/portability/portable-sdk/CMakeLists.txt \
+            "$consumer/CMakeLists.txt"
+
+          cp examples/gallery/main.cpp \
+            "$consumer/main.cpp"
+
+          cmake -S "$consumer" \
+            -B "$consumer/build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            "-DCMAKE_OSX_ARCHITECTURES=$(uname -m)" \
+            "-DCMAKE_PREFIX_PATH=$installed"
+
+          cmake --build "$consumer/build" --parallel 4
+
+          cp -R "$installed/share/fonts/truetype/nord-lora" \
+            "$consumer/build/nord-fonts"
+
+          mkdir -p "$consumer/captures"
+
+          env \
+            -u DYLD_LIBRARY_PATH \
+            -u DYLD_FALLBACK_LIBRARY_PATH \
+            -u DYLD_INSERT_LIBRARIES \
+            "$consumer/build/nord-sdk-gallery" \
+            "--capture=$consumer/captures"
+
+          test "$(find "$consumer/captures" -name '*.png' | wc -l | tr -d ' ')" -eq 8
+
+          echo "PASS: Independent installed SDK consumer"
+
+          rm -rf "$installed"
+          test ! -e "$installed"
+
+          echo "PASS: macOS SDK and Gallery removal"
+          echo "ALL MACOS INSTALLER VALIDATION PASSED"
+
+      - name: Upload macOS installer validated
         uses: actions/upload-artifact@v4
         with:
           name: nord-toolkit-macos-universal2-installer
