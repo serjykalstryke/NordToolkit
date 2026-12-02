@@ -19,6 +19,9 @@ find_package(SDL3 CONFIG REQUIRED)
 find_package(ICU REQUIRED COMPONENTS uc i18n)
 find_package(Intl REQUIRED)
 find_package(Threads REQUIRED)
+find_path(NORD_WEBP_INCLUDE_DIR
+    NAMES webp/demux.h
+    REQUIRED)
 
 # Derive the source inventory from the production toolkit.
 file(STRINGS "${NORD_ROOT}/src/CMakeLists.txt"
@@ -60,6 +63,7 @@ add_library(nord-windows-ui OBJECT
 target_include_directories(nord-windows-ui PRIVATE
     "${NORD_ROOT}/src"
     "${SKIA_ROOT}"
+    "${NORD_WEBP_INCLUDE_DIR}"
 )
 
 target_compile_definitions(nord-windows-ui PRIVATE

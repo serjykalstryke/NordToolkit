@@ -41,10 +41,11 @@ jobs:
           "image=$env:ImageVersion" >> $env:GITHUB_OUTPUT
 
       - name: Restore dependency cache
-        uses: actions/cache@v4
+        id: ui-cache
+        uses: actions/cache/restore@v4
         with:
           path: .vcpkg-binary-cache
-          key: nord-ui-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-key.outputs.version }}-${{ steps.dependency-key.outputs.image }}-v1
+          key: nord-ui-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-key.outputs.version }}-${{ steps.dependency-key.outputs.image }}-v2
           restore-keys: |
             nord-icu-${{ runner.os }}-${{ runner.arch }}-${{ steps.dependency-key.outputs.version }}-${{ steps.dependency-key.outputs.image }}
 
@@ -55,8 +56,16 @@ jobs:
 
           vcpkg install `
             sdl3:x64-windows `
+            libwebp:x64-windows `
             icu:x64-windows `
             gettext-libintl:x64-windows
+
+      - name: Save UI dependency cache
+        if: steps.ui-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .vcpkg-binary-cache
+          key: ${{ steps.ui-cache.outputs.cache-primary-key }}
 
       - name: Fetch pinned Skia headers
         shell: pwsh

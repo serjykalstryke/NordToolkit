@@ -44,9 +44,15 @@ static constexpr double never = -std::numeric_limits<double>::infinity();
 
 static double monotonicClock()
 {
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    return std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now().time_since_epoch()
+    ).count();
+#else
     timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     return double(now.tv_sec) * 1000 + double(now.tv_nsec) / 1e6;
+#endif
 }
 
 static double (*currentClock)() = monotonicClock;

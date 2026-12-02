@@ -245,8 +245,10 @@ Window::Window(Window* parent, const PopupPlacement& placement, bool grab)
 
 std::unique_ptr<Window> Window::createPopup(Window* parent, const PopupPlacement& placement, bool grab)
 {
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     if (Application::instance()->platform() == Application::Platform::Embedded)
         return std::make_unique<EmbeddedWindow>(parent, placement, grab);
+#endif
     return std::make_unique<Window>(parent, placement, grab);
 }
 

@@ -11,7 +11,12 @@
 #include <unordered_map>
 #include <utility>
 
+#ifdef _WIN32
+#include <windows.h>
+#include <filesystem>
+#else
 #include <sys/stat.h>
+#endif
 
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
@@ -186,11 +191,56 @@ static void store(const std::string& key, std::shared_ptr<const ImageView::Pictu
 // Changes when the file is written over or replaced under the same name.
 static std::string fileStamp(const std::string& path)
 {
+#ifdef _WIN32
+    if (path.empty())
+        return {};
+
+    const auto nativePath = std::filesystem::u8path(path);
+
+    HANDLE handle = CreateFileW(
+        nativePath.c_str(),
+        FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr);
+
+    if (handle == INVALID_HANDLE_VALUE)
+        return {};
+
+    BY_HANDLE_FILE_INFORMATION info{};
+    const bool success =
+        GetFileInformationByHandle(handle, &info) != FALSE;
+
+    CloseHandle(handle);
+
+    if (!success)
+        return {};
+
+    const uint64_t identity =
+        (uint64_t(info.nFileIndexHigh) << 32)
+        | info.nFileIndexLow;
+
+    const uint64_t size =
+        (uint64_t(info.nFileSizeHigh) << 32)
+        | info.nFileSizeLow;
+
+    const uint64_t modified =
+        (uint64_t(info.ftLastWriteTime.dwHighDateTime) << 32)
+        | info.ftLastWriteTime.dwLowDateTime;
+
+    return std::to_string(info.dwVolumeSerialNumber) + ":"
+        + std::to_string(identity) + ":"
+        + std::to_string(size) + ":"
+        + std::to_string(modified);
+#else
     struct stat info;
     if (path.empty() || stat(path.c_str(), &info) != 0)
         return {};
     return std::to_string(info.st_ino) + ":" + std::to_string(info.st_size) + ":"
             + std::to_string(info.st_mtim.tv_sec) + "." + std::to_string(info.st_mtim.tv_nsec);
+#endif
 }
 
 static base::ThreadPool& decodePool()

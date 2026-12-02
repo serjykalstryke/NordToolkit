@@ -7,6 +7,7 @@
 #include <climits>
 #include <cmath>
 #include <ctime>
+#include <chrono>
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkSurface.h"
@@ -126,9 +127,16 @@ void TestInput::inputMethod(Window& window, const TextInputEvent& event)
 Image TestInput::presentFrame(Window& window, uint64_t frameTimeNs)
 {
     if (!frameTimeNs) {
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+        frameTimeNs = uint64_t(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()
+            ).count());
+#else
         timespec now;
         clock_gettime(CLOCK_MONOTONIC, &now);
         frameTimeNs = uint64_t(now.tv_sec) * 1000000000 + uint64_t(now.tv_nsec);
+#endif
     }
     if (!window.renderFrame(frameTimeNs))
         return {};
