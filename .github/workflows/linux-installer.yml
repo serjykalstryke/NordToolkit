@@ -1,0 +1,202 @@
+name: Linux Toolkit Installer
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/sdl3-*'
+    paths:
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'src/**'
+      - 'examples/gallery/**'
+      - 'data/**'
+      - 'scripts/package-linux-sdk.sh'
+      - 'scripts/fetch-skia.sh'
+      - 'tests/portability/portable-sdk/**'
+      - '.github/workflows/linux-installer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Debian 13 production SDK and installer
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          mkdir -p dist
+
+          docker run --rm \
+            --platform linux/amd64 \
+            -v "$GITHUB_WORKSPACE:/source:ro" \
+            -v "$GITHUB_WORKSPACE/dist:/out" \
+            -e GITHUB_SHA \
+            -e DEBIAN_FRONTEND=noninteractive \
+            debian:13 \
+            /bin/bash -ec '
+              apt-get update
+
+              apt-get install -y --no-install-recommends \
+                build-essential clang cmake ninja-build \
+                git python3 pkg-config ca-certificates curl \
+                libsdl3-dev libicu-dev gettext \
+                libfreetype-dev libfontconfig-dev \
+                libharfbuzz-dev libpng-dev libjpeg-dev \
+                libwebp-dev libtiff-dev libheif-dev \
+                libjxl-dev zlib1g-dev libexpat1-dev \
+                zenity fonts-dejavu-core
+
+              mkdir -p /work
+
+              cp -R /source/. /work/
+
+              cd /work
+
+              bash scripts/fetch-skia.sh
+
+              cmake -S . -B build -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_LIBDIR=lib \
+                -DNORD_ENABLE_NATIVE_BACKEND=OFF \
+                -DNORD_ENABLE_SDL3=ON \
+                -DNORD_BUILD_GRAPHICS=ON \
+                -DBUILD_TESTING=OFF
+
+              cmake --build build --parallel 4
+
+              cmake --install build --prefix /sdk
+
+              mkdir -p /captures
+
+              /sdk/bin/nord-gallery-linux \
+                --capture=/captures
+
+              test "$(find /captures -name "*.png" | wc -l)" -eq 8
+
+              scripts/package-linux-sdk.sh \
+                /sdk / /out \
+                "1.0~preview1+git${GITHUB_SHA:0:12}"
+
+              echo "DEBIAN PRODUCTION INSTALLER BUILT"
+            '
+
+      - name: Validate clean Debian installation
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          docker run --rm \
+            --platform linux/amd64 \
+            -v "$GITHUB_WORKSPACE/dist:/dist:ro" \
+            -v "$GITHUB_WORKSPACE:/source:ro" \
+            -e DEBIAN_FRONTEND=noninteractive \
+            debian:13 \
+            /bin/bash -ec '
+              cd /dist
+
+              sha256sum -c ./*.sha256
+
+              packages=(/dist/*.deb)
+
+              test "${#packages[@]}" -eq 1
+
+              apt-get update
+
+              apt-get install -y "${packages[0]}"
+
+              dpkg -s nord-toolkit-sdl3-sdk |
+                grep -Fx "Status: install ok installed"
+
+              test -x /usr/bin/nord-toolkit-gallery-sdl3
+              test -x /opt/nord-toolkit/bin/nord-gallery-linux
+              test -f /usr/share/applications/nord-toolkit-sdl3.desktop
+              test -f /opt/nord-toolkit/lib/cmake/NordToolkit/NordToolkitConfig.cmake
+
+              echo "PASS: Clean Debian package installation"
+
+              ldd /opt/nord-toolkit/bin/nord-gallery-linux \
+                > /tmp/dependencies.log
+
+              cat /tmp/dependencies.log
+
+              if grep -q "not found" /tmp/dependencies.log; then
+                exit 1
+              fi
+
+              mkdir -p /tmp/captures
+
+              nord-toolkit-gallery-sdl3 \
+                --capture=/tmp/captures
+
+              test "$(find /tmp/captures -name "*.png" | wc -l)" -eq 8
+
+              echo "PASS: Installed Gallery rendering"
+
+              apt-get install -y --no-install-recommends \
+                xvfb xauth desktop-file-utils \
+                g++ cmake ninja-build
+
+              desktop-file-validate \
+                /usr/share/applications/nord-toolkit-sdl3.desktop
+
+              SDL_VIDEODRIVER=x11 timeout 30s \
+                xvfb-run -a nord-toolkit-gallery-sdl3 \
+                --quit-after=3
+
+              echo "PASS: Graphical Gallery launch and exit"
+
+              mkdir -p /consumer
+
+              cp /source/tests/portability/portable-sdk/CMakeLists.txt \
+                /consumer/CMakeLists.txt
+
+              cp /source/examples/gallery/main.cpp \
+                /consumer/main.cpp
+
+              cmake -S /consumer -B /consumer/build -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_PREFIX_PATH=/opt/nord-toolkit
+
+              cmake --build /consumer/build --parallel 4
+
+              cp -R /opt/nord-toolkit/share/fonts/truetype/nord-lora \
+                /consumer/build/nord-fonts
+
+              mkdir -p /consumer/captures
+
+              /consumer/build/nord-sdk-gallery \
+                --capture=/consumer/captures
+
+              test "$(find /consumer/captures -name "*.png" | wc -l)" -eq 8
+
+              echo "PASS: Independent installed SDK consumer"
+
+              apt-get purge -y nord-toolkit-sdl3-sdk
+
+              test ! -e /usr/bin/nord-toolkit-gallery-sdl3
+              test ! -e /opt/nord-toolkit/bin/nord-gallery-linux
+              test ! -e /opt/nord-toolkit/lib/libnord-toolkit.so.1.0
+              test ! -e /opt/nord-toolkit/lib/cmake/NordToolkit/NordToolkitConfig.cmake
+              test ! -e /usr/share/applications/nord-toolkit-sdl3.desktop
+
+              echo "PASS: SDK and Gallery uninstallation"
+
+              echo "ALL LINUX INSTALLER VALIDATION PASSED"
+            '
+
+      - name: Upload validated Linux installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-toolkit-linux-amd64-installer
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
