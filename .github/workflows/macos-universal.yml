@@ -1,0 +1,209 @@
+name: macOS Universal Toolkit
+
+on:
+  push:
+    branches:
+      - feature/sdl3-macos-port
+    paths:
+      - 'scripts/assemble-macos-universal.py'
+      - '.github/workflows/macos-universal.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  assemble:
+    name: Assemble Universal 2 SDK
+    runs-on: macos-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download validated ARM64 runtime SDK
+        uses: actions/download-artifact@v4
+        with:
+          name: nord-toolkit-macos-arm64-runtime-sdk
+          run-id: 46936980552
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: inputs/arm64
+
+      - name: Download validated Intel runtime SDK
+        uses: actions/download-artifact@v4
+        with:
+          name: nord-toolkit-macos-x86_64-runtime-sdk
+          run-id: 46936980552
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: inputs/x86_64
+
+      - name: Assemble universal SDK
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          for arch in arm64 x86_64; do
+            tar -xzf \
+              "inputs/$arch/nord-toolkit-macos-$arch-runtime-sdk.tar.gz" \
+              -C "inputs/$arch"
+          done
+
+          python3 scripts/assemble-macos-universal.py \
+            --arm64 inputs/arm64/NordToolkit-SDK \
+            --x86_64 inputs/x86_64/NordToolkit-SDK \
+            --output universal/NordToolkit-SDK
+
+          tar -czf nord-toolkit-macos-universal2-sdk.tar.gz \
+            -C universal NordToolkit-SDK
+
+          shasum -a 256 \
+            nord-toolkit-macos-universal2-sdk.tar.gz
+
+      - name: Upload universal SDK candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-toolkit-macos-universal2-candidate
+          path: nord-toolkit-macos-universal2-sdk.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+  validate:
+    name: Validate Universal SDK (${{ matrix.arch }})
+    needs: assemble
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download identical universal SDK
+        uses: actions/download-artifact@v4
+        with:
+          name: nord-toolkit-macos-universal2-candidate
+          path: universal-artifact
+
+      - name: Validate installed universal Gallery
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          test "$(uname -m)" = "${{ matrix.arch }}"
+
+          mkdir -p "$RUNNER_TEMP/nord-universal"
+
+          tar -xzf \
+            universal-artifact/nord-toolkit-macos-universal2-sdk.tar.gz \
+            -C "$RUNNER_TEMP/nord-universal"
+
+          sdk="$RUNNER_TEMP/nord-universal/NordToolkit-SDK"
+
+          echo "NORD_UNIVERSAL_SDK=$sdk" >> "$GITHUB_ENV"
+
+          for binary in \
+            "$sdk/bin/nord-gallery-macos" \
+            "$sdk/lib/libnord-toolkit.1.0.dylib" \
+            "$sdk/lib/libnord-toolkit-base.1.0.dylib"
+          do
+            lipo -verify_arch arm64 x86_64 "$binary"
+            codesign --verify --strict "$binary"
+            file "$binary"
+          done
+
+          captures="$RUNNER_TEMP/universal-captures"
+          mkdir -p "$captures"
+
+          env \
+            -u DYLD_LIBRARY_PATH \
+            -u DYLD_FALLBACK_LIBRARY_PATH \
+            -u DYLD_INSERT_LIBRARIES \
+            "$sdk/bin/nord-gallery-macos" \
+            "--capture=$captures"
+
+          count="$(find "$captures" -name '*.png' |
+            wc -l | tr -d ' ')"
+
+          test "$count" -eq 8
+
+          echo "UNIVERSAL GALLERY RENDERING PASSED"
+
+      - name: Build independent SDK application
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          consumer="$RUNNER_TEMP/universal-consumer"
+
+          mkdir -p "$consumer"
+
+          cp tests/portability/portable-sdk/CMakeLists.txt \
+            "$consumer/CMakeLists.txt"
+
+          cp examples/gallery/main.cpp \
+            "$consumer/main.cpp"
+
+          cmake -S "$consumer" \
+            -B "$consumer/build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            "-DCMAKE_PREFIX_PATH=$NORD_UNIVERSAL_SDK"
+
+          cmake --build "$consumer/build" --parallel 4
+
+          cp -R \
+            "$NORD_UNIVERSAL_SDK/share/fonts/truetype/nord-lora" \
+            "$consumer/build/nord-fonts"
+
+          mkdir -p "$consumer/captures"
+
+          env \
+            -u DYLD_LIBRARY_PATH \
+            -u DYLD_FALLBACK_LIBRARY_PATH \
+            -u DYLD_INSERT_LIBRARIES \
+            "$consumer/build/nord-sdk-gallery" \
+            "--capture=$consumer/captures"
+
+          count="$(find "$consumer/captures" -name '*.png' |
+            wc -l | tr -d ' ')"
+
+          test "$count" -eq 8
+
+          echo "UNIVERSAL SDK CONSUMER PASSED"
+
+      - name: Upload native rendering results
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-universal-${{ matrix.arch }}-captures
+          path: ${{ runner.temp }}/universal-consumer/captures/
+          if-no-files-found: error
+
+  publish:
+    name: Publish validated Universal 2 SDK
+    needs: validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download validated archive
+        uses: actions/download-artifact@v4
+        with:
+          name: nord-toolkit-macos-universal2-candidate
+
+      - name: Upload validated Universal 2 SDK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-toolkit-macos-universal2-sdk
+          path: nord-toolkit-macos-universal2-sdk.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
