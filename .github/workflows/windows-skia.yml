@@ -22,69 +22,57 @@ jobs:
       - name: Checkout Nord Toolkit
         uses: actions/checkout@v4
 
-      - name: Install compatible LLVM toolchain
+      - name: Prepare LLVM 22.1.8 toolchain
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
 
           $version = "22.1.8"
-          $installer = "$env:RUNNER_TEMP/llvm-installer.exe"
-          $destination = "$env:RUNNER_TEMP/LLVM"
+          $name = "clang+llvm-$version-x86_64-pc-windows-msvc"
+          $archive = "$env:RUNNER_TEMP/$name.tar.xz"
+          $destination = "$env:RUNNER_TEMP/nord-llvm"
 
-          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/LLVM-$version-win64.exe"
+          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/$name.tar.xz"
 
-          Invoke-WebRequest -Uri $url -OutFile $installer
+          curl.exe --fail --location --retry 3 `
+            --output $archive $url
 
-          $process = Start-Process `
-            -FilePath $installer `
-            -ArgumentList "/S", "/D=$destination" `
-            -Wait -PassThru
+          $expected = "d96c2cc1736f4eb7fa43cb9bbdf56d93551a9ae0a9aadb9c99c3c3b2b712a234"
+          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash
 
-          if ($process.ExitCode -ne 0) {
-            throw "LLVM installation failed"
+          if ($actual -ne $expected) {
+            throw "LLVM archive checksum mismatch"
           }
 
-          $clang = "$destination/bin/clang-cl.exe"
+          Write-Host "LLVM archive checksum verified"
 
-          if (!(Test-Path $clang)) {
-            throw "Clang installation not found"
+          New-Item -ItemType Directory -Force `
+            -Path $destination | Out-Null
+
+          tar.exe -xf $archive -C $destination
+
+          $clang = Get-ChildItem $destination `
+            -Recurse -File -Filter clang-cl.exe |
+            Select-Object -First 1
+
+          if (!$clang) {
+            throw "clang-cl.exe missing from LLVM archive"
           }
 
-          & $clang --version
+          $compilerVersion = (& $clang.FullName --version) -join "`n"
 
-          "$destination/bin" >> $env:GITHUB_PATH
+          Write-Host $compilerVersion
 
-      - name: Install compatible LLVM toolchain
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-
-          $version = "22.1.8"
-          $installer = "$env:RUNNER_TEMP/llvm-installer.exe"
-          $destination = "$env:RUNNER_TEMP/LLVM"
-
-          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/LLVM-$version-win64.exe"
-
-          Invoke-WebRequest -Uri $url -OutFile $installer
-
-          $process = Start-Process `
-            -FilePath $installer `
-            -ArgumentList "/S", "/D=$destination" `
-            -Wait -PassThru
-
-          if ($process.ExitCode -ne 0) {
-            throw "LLVM installation failed"
+          if ($compilerVersion -notmatch "clang version 22[.]1[.]8") {
+            throw "Unexpected LLVM compiler version"
           }
 
-          $clang = "$destination/bin/clang-cl.exe"
+          $clang.Directory.FullName >> $env:GITHUB_PATH
 
-          if (!(Test-Path $clang)) {
-            throw "Clang installation not found"
-          }
+          Remove-Item $archive
 
-          & $clang --version
-
-          "$destination/bin" >> $env:GITHUB_PATH
+          Write-Host "LLVM TOOLCHAIN READY"
 
       - name: Build and validate Windows Skia
         shell: pwsh
