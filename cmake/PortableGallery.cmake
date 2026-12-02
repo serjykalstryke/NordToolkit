@@ -17,16 +17,19 @@ find_library(NORD_JXL_LIBRARY
 find_library(NORD_JXL_THREADS_LIBRARY
     NAMES jxl_threads libjxl_threads REQUIRED)
 
-# Build the validated production base library.
-set(NORD_ENABLE_NATIVE_BACKEND OFF)
-set(NORD_ENABLE_SDL3 OFF)
-set(NORD_BUILD_GRAPHICS OFF)
-set(BUILD_TESTING OFF)
+# Reuse the production base when configured from the root.
+# Legacy validation entry points remain supported.
+if(NOT TARGET nord-toolkit-base)
+    set(NORD_ENABLE_NATIVE_BACKEND OFF)
+    set(NORD_ENABLE_SDL3 OFF)
+    set(NORD_BUILD_GRAPHICS OFF)
+    set(BUILD_TESTING OFF)
 
-add_subdirectory(
-    "${NORD_ROOT}"
-    "${CMAKE_CURRENT_BINARY_DIR}/production-base"
-)
+    add_subdirectory(
+        "${NORD_ROOT}"
+        "${CMAKE_CURRENT_BINARY_DIR}/production-base"
+    )
+endif()
 
 # Generate the same embedded icons as the native toolkit.
 file(GLOB NORD_ICONS CONFIGURE_DEPENDS

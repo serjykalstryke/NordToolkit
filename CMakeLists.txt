@@ -55,14 +55,35 @@ else()
     find_package(Intl REQUIRED)
 endif()
 
-# Transitional guard: portable graphics sources are being separated.
-# Never silently fall back to the native backend.
+# Select the explicitly requested graphics backend.
 if(NORD_BUILD_GRAPHICS AND NOT NORD_ENABLE_NATIVE_BACKEND)
-    message(FATAL_ERROR
-        "Standalone SDL3 graphics integration is not complete")
-endif()
+    if(NOT NORD_ENABLE_SDL3)
+        message(FATAL_ERROR
+            "Portable graphics require NORD_ENABLE_SDL3=ON")
+    endif()
 
-if(NORD_BUILD_GRAPHICS)
+    if(BUILD_TESTING)
+        message(FATAL_ERROR
+            "Use the portable validation suites for SDL3 testing")
+    endif()
+
+    set(NORD_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
+
+    add_subdirectory(src/base)
+
+    if(WIN32)
+        set(NORD_BUILD_WINDOWS_GALLERY ON)
+        include(cmake/PortableWindows.cmake)
+    elseif(APPLE)
+        include(cmake/PortableMacOS.cmake)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        include(cmake/PortableLinux.cmake)
+    else()
+        message(FATAL_ERROR
+            "Unsupported portable desktop platform")
+    endif()
+
+elseif(NORD_BUILD_GRAPHICS)
     if(NORD_ENABLE_SDL3)
         find_package(SDL3 CONFIG REQUIRED)
     endif()
