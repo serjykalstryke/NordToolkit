@@ -148,6 +148,21 @@ if(APPLE)
             "@loader_path/../${CMAKE_INSTALL_LIBDIR}"
         INSTALL_RPATH_USE_LINK_PATH FALSE
     )
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_target_properties(
+        nord-toolkit
+        nord-toolkit-base
+        PROPERTIES
+        INSTALL_RPATH "$ORIGIN"
+        INSTALL_RPATH_USE_LINK_PATH FALSE
+    )
+
+    set_target_properties(
+        ${NORD_GALLERY_TARGET}
+        PROPERTIES
+        INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}"
+        INSTALL_RPATH_USE_LINK_PATH FALSE
+    )
 endif()
 
 install(TARGETS ${NORD_GALLERY_TARGET}

@@ -1,6 +1,13 @@
 # Skia is built by its own GN build inside this build tree and linked
 # statically. scripts/fetch-skia.sh puts the pinned sources and GN in place.
-set(SKIA_SOURCE_DIR ${PROJECT_SOURCE_DIR}/third_party/skia)
+if(NOT DEFINED SKIA_SOURCE_DIR)
+    set(SKIA_SOURCE_DIR ${PROJECT_SOURCE_DIR}/third_party/skia)
+endif()
+
+set(SKIA_GPU_ENABLED true)
+if(NORD_SKIA_RASTER_ONLY)
+    set(SKIA_GPU_ENABLED false)
+endif()
 set(SKIA_BUILD_DIR ${CMAKE_BINARY_DIR}/skia)
 
 if(NOT EXISTS ${SKIA_SOURCE_DIR}/BUILD.gn)
@@ -23,8 +30,8 @@ set(SKIA_ARGS
     # Skia passes AVX vectors between functions built for AVX on purpose.
     "extra_cflags = [ \"-Wno-psabi\" ]"
     "skia_use_partition_alloc = false"
-    "skia_use_gl = true"
-    "skia_use_egl = true"
+    "skia_use_gl = ${SKIA_GPU_ENABLED}"
+    "skia_use_egl = ${SKIA_GPU_ENABLED}"
     "skia_use_vulkan = false"
     "skia_enable_graphite = false"
     "skia_enable_pdf = false"
@@ -41,6 +48,10 @@ set(SKIA_ARGS
     "skia_enable_fontmgr_custom_embedded = false"
     "skia_enable_fontmgr_custom_empty = false"
 )
+if(NORD_SKIA_RASTER_ONLY)
+    list(APPEND SKIA_ARGS "skia_enable_ganesh = false")
+endif()
+
 list(JOIN SKIA_ARGS "\n" SKIA_ARGS_CONTENT)
 # GN picks up args.gn on its own and regenerates when it changes; CONFIGURE
 # keeps the file untouched while the arguments stay the same.
@@ -73,8 +84,6 @@ target_include_directories(skia SYSTEM INTERFACE ${SKIA_SOURCE_DIR})
 # Must match the public defines of the GN build: some change class layouts.
 target_compile_definitions(skia INTERFACE
     SK_RELEASE
-    SK_GANESH
-    SK_GL
     SK_R32_SHIFT=16
     SK_ENABLE_PRECOMPILE
     SK_DISABLE_TRACING
@@ -91,7 +100,16 @@ target_link_libraries(skia INTERFACE
     ${SKIA_LIBRARIES}
     PkgConfig::SkiaDependencies
     PkgConfig::Fontconfig
-    PkgConfig::Egl
-    PkgConfig::GlesV2
     ${CMAKE_DL_LIBS}
 )
+
+if(NOT NORD_SKIA_RASTER_ONLY)
+    target_compile_definitions(skia INTERFACE
+        SK_GANESH
+        SK_GL
+    )
+    target_link_libraries(skia INTERFACE
+        PkgConfig::Egl
+        PkgConfig::GlesV2
+    )
+endif()
