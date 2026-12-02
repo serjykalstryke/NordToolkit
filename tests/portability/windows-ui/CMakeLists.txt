@@ -65,7 +65,6 @@ message(STATUS
 
 add_library(nord-windows-ui OBJECT
     ${UI_SOURCES}
-    "${NORD_ROOT}/examples/gallery/main.cpp"
 )
 
 target_include_directories(nord-windows-ui PRIVATE
@@ -227,23 +226,58 @@ if(NORD_BUILD_WINDOWS_GALLERY)
         VERBATIM
     )
 
-    add_executable(nord-gallery-windows
+    add_library(nord-toolkit SHARED
         "${NORD_EMBEDDED_ICONS}"
     )
 
-    target_include_directories(nord-gallery-windows PRIVATE
-        "${NORD_ROOT}/src")
+    add_library(Nord::Toolkit ALIAS nord-toolkit)
+
+    set_target_properties(nord-toolkit PROPERTIES
+        WINDOWS_EXPORT_ALL_SYMBOLS ON
+        VERSION 1.0
+        SOVERSION 1
+        EXPORT_NAME Toolkit
+    )
+
+    target_include_directories(nord-toolkit
+        PUBLIC
+            "${NORD_ROOT}/src"
+        PRIVATE
+            "${SKIA_ROOT}"
+    )
+
+    # Consumers must use the same public class layouts.
+    target_compile_definitions(nord-toolkit PUBLIC
+        NORD_TOOLKIT_PORTABLE_ONLY=1
+        NORD_TOOLKIT_HAS_SDL3=1
+        NOMINMAX
+        WIN32_LEAN_AND_MEAN
+    )
+
+    target_compile_features(nord-toolkit PUBLIC cxx_std_20)
+
+    add_executable(nord-gallery-windows
+        "${NORD_ROOT}/examples/gallery/main.cpp"
+    )
+
+    target_compile_options(nord-gallery-windows PRIVATE
+        /utf-8
+        /bigobj
+    )
 
     set_target_properties(
         nord-windows-ui
+        nord-toolkit
         nord-gallery-windows
         PROPERTIES
         MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"
     )
 
-    target_link_libraries(nord-gallery-windows PRIVATE
-        nord-windows-ui
-        Nord::ToolkitBase
+    target_link_libraries(nord-toolkit
+        PUBLIC
+            Nord::ToolkitBase
+        PRIVATE
+            nord-windows-ui
 
         ${SKIA_LIBRARIES}
 
@@ -269,6 +303,11 @@ if(NORD_BUILD_WINDOWS_GALLERY)
         Gdi32
         Advapi32
         uuid
+    )
+
+    # The Gallery now consumes the toolkit as an application.
+    target_link_libraries(nord-gallery-windows PRIVATE
+        Nord::Toolkit
     )
 
     add_custom_command(
