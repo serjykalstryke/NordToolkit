@@ -116,7 +116,7 @@ jobs:
             "$sdk/lib/libnord-toolkit.1.0.dylib" \
             "$sdk/lib/libnord-toolkit-base.1.0.dylib"
           do
-            lipo -verify_arch arm64 x86_64 "$binary"
+            lipo "$binary" -verify_arch arm64 x86_64
             codesign --verify --strict "$binary"
             file "$binary"
           done
