@@ -10,6 +10,7 @@ on:
       - 'src/CMakeLists.txt'
       - 'cmake/PortableUI.cmake'
       - 'cmake/PortableGallery.cmake'
+      - 'tests/portability/portable-sdk/**'
       - 'examples/gallery/**'
       - 'tests/portability/windows-ui/**'
       - '.github/workflows/windows-ui.yml'
@@ -276,7 +277,7 @@ jobs:
             -Path $consumer | Out-Null
 
           Copy-Item `
-            tests/portability/windows-sdk/CMakeLists.txt `
+            tests/portability/portable-sdk/CMakeLists.txt `
             "$consumer/CMakeLists.txt"
 
           Copy-Item examples/gallery/main.cpp `

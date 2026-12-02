@@ -9,6 +9,7 @@ on:
       - 'src/CMakeLists.txt'
       - 'cmake/PortableUI.cmake'
       - 'cmake/PortableGallery.cmake'
+      - 'tests/portability/portable-sdk/**'
       - 'examples/gallery/**'
       - 'tests/portability/macos-ui/**'
       - '.github/workflows/macos-ui.yml'
@@ -234,5 +235,155 @@ jobs:
         with:
           name: nord-gallery-macos-${{ matrix.arch }}-captures
           path: gallery-captures/
+          if-no-files-found: error
+          retention-days: 30
+
+
+      - name: Install macOS development SDK
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          sdk="$GITHUB_WORKSPACE/NordToolkit-SDK"
+
+          cmake --install build-macos-ui \
+            --config Release \
+            --prefix "$sdk"
+
+          for component in \
+            lib/libnord-toolkit.dylib \
+            lib/libnord-toolkit-base.dylib \
+            lib/cmake/NordToolkit/NordToolkitConfig.cmake \
+            include/nord-toolkit/ui/application.h \
+            include/nord-toolkit/base/event_loop.h \
+            share/fonts/truetype/nord-lora/Lora-Regular.ttf \
+            share/licenses/nord-toolkit/fast_float/LICENSE-MIT \
+            bin/nord-gallery-macos
+          do
+            test -e "$sdk/$component"
+            echo "PASS: $component"
+          done
+
+          echo "MACOS SDK INSTALLATION PASSED"
+
+      - name: Validate installed Gallery
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -Eeuo pipefail
+
+          sdk="$GITHUB_WORKSPACE/NordToolkit-SDK"
+
+          captures="$RUNNER_TEMP/installed-gallery-captures"
+
+          mkdir -p "$captures"
+
+          "$sdk/bin/nord-gallery-macos" \
+            "--capture=$captures"
+
+          count="$(find "$captures" -name '*.png' |
+            wc -l | tr -d ' ')"
+
+          test "$count" -eq 8
+
+          echo "INSTALLED MACOS GALLERY PASSED"
+
+      - name: Build independent SDK application
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -Eeuo pipefail
+
+          sdk="$GITHUB_WORKSPACE/NordToolkit-SDK"
+          consumer="$RUNNER_TEMP/nord-sdk-consumer"
+
+          mkdir -p "$consumer"
+
+          cp tests/portability/portable-sdk/CMakeLists.txt \
+            "$consumer/CMakeLists.txt"
+
+          cp examples/gallery/main.cpp \
+            "$consumer/main.cpp"
+
+          # No Toolkit source tree, Skia headers or
+          # dependency-specific CMake paths are supplied.
+          cmake -S "$consumer" \
+            -B "$consumer/build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            "-DCMAKE_PREFIX_PATH=$sdk"
+
+          cmake --build "$consumer/build" \
+            --parallel 4
+
+          executable="$consumer/build/nord-sdk-gallery"
+
+          test -x "$executable"
+
+          test "$(lipo -archs "$executable")" = "${{ matrix.arch }}"
+
+          otool -L "$executable"
+
+          echo "INDEPENDENT MACOS SDK CONSUMER BUILT"
+
+      - name: Validate independent SDK application
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -Eeuo pipefail
+
+          sdk="$GITHUB_WORKSPACE/NordToolkit-SDK"
+          consumer="$RUNNER_TEMP/nord-sdk-consumer"
+
+          cp -R \
+            "$sdk/share/fonts/truetype/nord-lora" \
+            "$consumer/build/nord-fonts"
+
+          captures="$consumer/captures"
+
+          mkdir -p "$captures"
+
+          "$consumer/build/nord-sdk-gallery" \
+            "--capture=$captures"
+
+          python3 - "$captures" <<'PY'
+          import sys
+          from pathlib import Path
+
+          images = sorted(
+              Path(sys.argv[1]).glob("*.png")
+          )
+
+          assert len(images) == 8
+
+          for image in images:
+              data = image.read_bytes()
+
+              assert data.startswith(
+                  b"\x89PNG\r\n\x1a\n"
+              )
+
+              assert len(data) > 1024
+
+              print("PASS:", image.name)
+
+          print("ALL EIGHT SDK GALLERY CAPTURES PASSED")
+          PY
+
+          echo "INDEPENDENT MACOS SDK CONSUMER PASSED"
+
+      - name: Upload development SDK validation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-toolkit-macos-${{ matrix.arch }}-development-sdk
+          path: NordToolkit-SDK/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload independent SDK rendering results
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-sdk-macos-${{ matrix.arch }}-captures
+          path: ${{ runner.temp }}/nord-sdk-consumer/captures/
           if-no-files-found: error
           retention-days: 30
