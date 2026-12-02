@@ -52,7 +52,8 @@ set(NORD_TOOLKIT_BASE_SOURCES
     $<$<PLATFORM_ID:Windows>:file_windows.cpp>
     $<$<NOT:$<PLATFORM_ID:Windows>>:file.cpp>
     $<$<PLATFORM_ID:Windows>:file_watcher_windows.cpp>
-    $<$<NOT:$<PLATFORM_ID:Windows>>:file_watcher.cpp>
+    $<$<PLATFORM_ID:Darwin>:file_watcher_macos.cpp>
+    $<$<PLATFORM_ID:Linux>:file_watcher.cpp>
     geometry.cpp
     hash.cpp
     i18n.cpp
@@ -146,6 +147,12 @@ target_link_libraries(nord-toolkit-base
         $<$<PLATFORM_ID:Windows>:uuid>
         Threads::Threads
 )
+
+if(APPLE)
+    find_library(NORD_CORESERVICES CoreServices REQUIRED)
+    target_link_libraries(nord-toolkit-base PRIVATE
+        ${NORD_CORESERVICES})
+endif()
 
 if(NORD_BASE_CORE_ONLY)
     target_link_libraries(nord-toolkit-base PRIVATE

@@ -27,6 +27,16 @@ else()
         ../../src/base/file.cpp)
 endif()
 
+if(APPLE)
+    find_library(NORD_CORESERVICES CoreServices REQUIRED)
+
+    target_sources(nord-portability-tests PRIVATE
+        ../../src/base/file_watcher_macos.cpp)
+
+    target_link_libraries(nord-portability-tests PRIVATE
+        ${NORD_CORESERVICES})
+endif()
+
 target_include_directories(nord-portability-tests PRIVATE
     ../../src)
 

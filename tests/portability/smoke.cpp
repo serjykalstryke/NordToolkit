@@ -182,7 +182,7 @@ int main()
     ).empty(), "Missing executable handling");
 
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     {
         EventLoop loop;
         file::TemporaryDirectory directory(parent);
@@ -201,6 +201,12 @@ int main()
 
         check(watch.isActive(), "File watcher starts");
 
+#ifdef __APPLE__
+        constexpr auto notificationDelay = 1500ms;
+#else
+        constexpr auto notificationDelay = 500ms;
+#endif
+
         const auto runFor = [&](auto duration) {
             loop.startTimer(duration, false, [&] {
                 loop.quit();
@@ -212,7 +218,7 @@ int main()
         check(file::writeAtomically(target, "first"),
               "Create watched file");
 
-        runFor(500ms);
+        runFor(notificationDelay);
 
         check(changes > 0, "File creation notification");
 
@@ -221,7 +227,7 @@ int main()
         check(file::writeAtomically(target, "second"),
               "Replace watched file");
 
-        runFor(500ms);
+        runFor(notificationDelay);
 
         check(changes > 0, "File replacement notification");
 
@@ -230,7 +236,7 @@ int main()
         check(fs::remove(fs::u8path(target)),
               "Remove watched file");
 
-        runFor(500ms);
+        runFor(notificationDelay);
 
         check(changes > 0, "File deletion notification");
 
@@ -240,7 +246,7 @@ int main()
             directory.path() + "/unrelated.txt", "other"),
             "Create unrelated file");
 
-        runFor(500ms);
+        runFor(notificationDelay);
 
         check(changes == 0, "Unrelated file ignored");
 
@@ -251,7 +257,7 @@ int main()
         check(file::writeAtomically(target, "third"),
               "Create file after cancellation");
 
-        runFor(500ms);
+        runFor(notificationDelay);
 
         check(changes == 0, "No callbacks after cancellation");
 
@@ -270,7 +276,7 @@ int main()
             directory.path() + "/new-entry.txt", "entry"),
             "Create directory entry");
 
-        runFor(500ms);
+        runFor(notificationDelay);
 
         check(seen, "Directory entry notification");
 
