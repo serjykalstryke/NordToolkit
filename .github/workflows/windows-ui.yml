@@ -220,3 +220,99 @@ jobs:
             build-windows-ui/Release/nord-fonts/
           if-no-files-found: error
           retention-days: 30
+
+
+      - name: Install Windows development SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $sdk = "$env:GITHUB_WORKSPACE/NordToolkit-SDK"
+
+          cmake --install build-windows-ui `
+            --config Release `
+            --prefix "$sdk"
+
+          $runtime = "build-windows-ui/Release"
+
+          Copy-Item "$runtime/*.dll" `
+            -Destination "$sdk/bin" -Force
+
+          Copy-Item "$runtime/icudtl.dat" `
+            -Destination "$sdk/bin" -Force
+
+          Copy-Item "$runtime/nord-fonts" `
+            -Destination "$sdk/bin" -Recurse -Force
+
+          foreach ($file in @(
+              "bin/nord-toolkit.dll",
+              "bin/nord-toolkit-base.dll",
+              "lib/nord-toolkit.lib",
+              "lib/nord-toolkit-base.lib",
+              "lib/cmake/NordToolkit/NordToolkitConfig.cmake"
+          )) {
+              if (!(Test-Path "$sdk/$file")) {
+                  throw "SDK component missing: $file"
+              }
+          }
+
+          Write-Host "WINDOWS SDK INSTALLATION PASSED"
+
+      - name: Validate installed Windows SDK
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $sdk = "$env:GITHUB_WORKSPACE/NordToolkit-SDK"
+          $consumer = "$env:RUNNER_TEMP/nord-sdk-consumer"
+
+          New-Item -ItemType Directory -Force `
+            -Path $consumer | Out-Null
+
+          Copy-Item `
+            tests/portability/windows-sdk/CMakeLists.txt `
+            "$consumer/CMakeLists.txt"
+
+          Copy-Item examples/gallery/main.cpp `
+            "$consumer/main.cpp"
+
+          cmake -S "$consumer" `
+            -B "$consumer/build" `
+            -A x64 `
+            "-DCMAKE_PREFIX_PATH=$sdk"
+
+          cmake --build "$consumer/build" `
+            --config Release --parallel 4
+
+          $output = "$consumer/build/Release"
+
+          Copy-Item "$sdk/bin/*" `
+            -Destination $output -Recurse -Force
+
+          $captures = "$consumer/captures"
+
+          New-Item -ItemType Directory -Force `
+            -Path $captures | Out-Null
+
+          & "$output/nord-sdk-gallery.exe" `
+            "--capture=$captures"
+
+          $images = @(Get-ChildItem $captures -Filter "*.png")
+
+          if ($images.Count -ne 8) {
+              throw "Installed SDK rendering failed"
+          }
+
+          Write-Host "INDEPENDENT SDK CONSUMER PASSED"
+          Write-Host "ALL EIGHT SDK GALLERY CAPTURES PASSED"
+
+      - name: Upload Windows development SDK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nord-toolkit-windows-x64-sdk
+          path: NordToolkit-SDK/
+          if-no-files-found: error
+          retention-days: 30

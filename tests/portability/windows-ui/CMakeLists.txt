@@ -241,7 +241,8 @@ if(NORD_BUILD_WINDOWS_GALLERY)
 
     target_include_directories(nord-toolkit
         PUBLIC
-            "${NORD_ROOT}/src"
+            $<BUILD_INTERFACE:${NORD_ROOT}/src>
+            $<INSTALL_INTERFACE:include/nord-toolkit>
         PRIVATE
             "${SKIA_ROOT}"
     )
@@ -303,6 +304,44 @@ if(NORD_BUILD_WINDOWS_GALLERY)
         Gdi32
         Advapi32
         uuid
+    )
+
+
+    # Install the portable graphics SDK alongside ToolkitBase.
+    include(GNUInstallDirs)
+
+    install(TARGETS nord-toolkit
+        EXPORT NordToolkitTargets
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    )
+
+    file(STRINGS "${NORD_ROOT}/src/CMakeLists.txt"
+        SDK_HEADERS
+        REGEX "^    ui/[^ ]+\\.h$")
+
+    list(TRANSFORM SDK_HEADERS STRIP)
+    list(REMOVE_DUPLICATES SDK_HEADERS)
+
+    list(REMOVE_ITEM SDK_HEADERS
+        ui/embedded_gpu.h
+        ui/embedded_host.h
+        ui/embedded_window.h
+        ui/subsurface.h
+        ui/trusted_connection.h
+    )
+
+    foreach(header IN LISTS SDK_HEADERS)
+        install(FILES "${NORD_ROOT}/src/${header}"
+            DESTINATION
+                "${CMAKE_INSTALL_INCLUDEDIR}/nord-toolkit/ui"
+        )
+    endforeach()
+
+    install(DIRECTORY "${NORD_ROOT}/data/fonts/lora/"
+        DESTINATION
+            "${CMAKE_INSTALL_DATADIR}/fonts/truetype/nord-lora"
     )
 
     # The Gallery now consumes the toolkit as an application.
