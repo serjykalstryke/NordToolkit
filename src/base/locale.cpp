@@ -17,6 +17,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
 #else
 #include <langinfo.h>
 #endif
@@ -718,6 +720,74 @@ static std::string windowsLocaleName(bool language)
 
     return result;
 }
+#elif defined(__APPLE__)
+
+static std::string macString(CFStringRef value)
+{
+    if (!value)
+        return {};
+
+    char buffer[512]{};
+
+    if (!CFStringGetCString(
+            value, buffer, sizeof(buffer),
+            kCFStringEncodingUTF8))
+        return {};
+
+    return buffer;
+}
+
+static std::string macLocaleName(bool language)
+{
+    std::string result;
+
+    if (language) {
+        CFArrayRef languages =
+            CFLocaleCopyPreferredLanguages();
+
+        if (languages) {
+            if (CFArrayGetCount(languages) > 0) {
+                auto first = static_cast<CFStringRef>(
+                    CFArrayGetValueAtIndex(languages, 0));
+
+                result = macString(first);
+            }
+
+            CFRelease(languages);
+        }
+    }
+
+    if (result.empty()) {
+        CFLocaleRef locale = CFLocaleCopyCurrent();
+
+        if (locale) {
+            result = macString(
+                CFLocaleGetIdentifier(locale));
+
+            CFRelease(locale);
+        }
+    }
+
+    return result.empty()
+        ? std::string(uloc_getDefault())
+        : result;
+}
+
+static std::string macCategoryName(
+    const char* category, bool language)
+{
+    // Honor explicit process locale overrides.
+    for (const char* variable :
+         {"LC_ALL", category, "LANG"}) {
+
+        if (const char* value = std::getenv(variable);
+            value && *value)
+            return value;
+    }
+
+    return macLocaleName(language);
+}
+
 #else
 static std::string categoryName(int mask, int category)
 {
@@ -868,6 +938,18 @@ const Locale* Locale::readSystem()
     const std::string timeLocale = windowsLocaleName(false);
     const std::string numericLocale = timeLocale;
     const std::string collateLocale = timeLocale;
+#elif defined(__APPLE__)
+    const std::string messages =
+        macCategoryName("LC_MESSAGES", true);
+
+    const std::string timeLocale =
+        macCategoryName("LC_TIME", false);
+
+    const std::string numericLocale =
+        macCategoryName("LC_NUMERIC", false);
+
+    const std::string collateLocale =
+        macCategoryName("LC_COLLATE", false);
 #else
     const std::string messages =
         categoryName(LC_MESSAGES_MASK, LC_MESSAGES);
@@ -936,7 +1018,7 @@ void Locale::setProcessLocale()
 
 // A variable of /etc/default/locale or /etc/locale.conf without its codeset,
 // such as "en_SG" or "sr_RS@latin"; empty for none, C and POSIX.
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__)
 static std::string systemLocaleVariable(std::string_view name)
 {
     const std::string prefix = std::string(name) + '=';
@@ -968,6 +1050,9 @@ std::string Locale::systemLanguage()
 #ifdef _WIN32
     const auto language = localeId(windowsLocaleName(true));
     return language.empty() ? "en_US" : language;
+#elif defined(__APPLE__)
+    const auto language = localeId(macLocaleName(true));
+    return language.empty() ? "en_US" : language;
 #else
     const std::string language = systemLocaleVariable("LANG");
     return language.empty() ? "en_US" : language;
@@ -978,6 +1063,8 @@ std::string Locale::systemRegion()
 {
 #ifdef _WIN32
     return territoryOf(localeId(windowsLocaleName(false)));
+#elif defined(__APPLE__)
+    return territoryOf(localeId(macLocaleName(false)));
 #else
     for (const char* name : {"LC_TIME", "LANG"}) {
         const std::string territory = territoryOf(localeId(systemLocaleVariable(name)));

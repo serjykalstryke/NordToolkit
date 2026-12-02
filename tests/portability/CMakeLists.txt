@@ -244,6 +244,33 @@ if(NORD_TEST_BASE_LIBRARY)
         )
     endif()
 
+    if(APPLE)
+        add_executable(nord-macos-base-process-tests
+            process_managed_macos.cpp)
+
+        target_link_libraries(nord-macos-base-process-tests
+            PRIVATE Nord::ToolkitBase Threads::Threads)
+
+        add_test(
+            NAME nord-macos-base-process
+            COMMAND nord-macos-base-process-tests)
+
+        add_executable(nord-macos-base-ipc-tests
+            local_socket_macos.cpp)
+
+        target_link_libraries(nord-macos-base-ipc-tests
+            PRIVATE Nord::ToolkitBase Threads::Threads)
+
+        add_test(
+            NAME nord-macos-base-ipc
+            COMMAND nord-macos-base-ipc-tests)
+
+        set_tests_properties(
+            nord-macos-base-process
+            nord-macos-base-ipc
+            PROPERTIES TIMEOUT 60)
+    endif()
+
     add_test(
         NAME nord-base-library
         COMMAND nord-base-library-tests

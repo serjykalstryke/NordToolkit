@@ -22,7 +22,7 @@ jobs:
             arch: x86_64
 
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     steps:
 
@@ -106,3 +106,76 @@ jobs:
           --output-on-failure
           --no-tests=error
           --verbose
+
+
+      - name: Prepare production base dependencies
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
+        run: |
+          set -Eeuo pipefail
+
+          brew install icu4c gettext
+
+          ICU_PREFIX="$(brew --prefix icu4c)"
+          GETTEXT_PREFIX="$(brew --prefix gettext)"
+
+          test -d "$ICU_PREFIX/lib"
+          test -d "$GETTEXT_PREFIX/lib"
+
+          echo "NORD_ICU_PREFIX=$ICU_PREFIX" >> "$GITHUB_ENV"
+          echo "NORD_GETTEXT_PREFIX=$GETTEXT_PREFIX" >> "$GITHUB_ENV"
+
+          brew list --versions icu4c gettext
+
+      - name: Configure production macOS base library
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          cmake -S tests/portability \
+            -B build-macos-base \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            -DNORD_TEST_BASE_LIBRARY=ON \
+            "-DCMAKE_PREFIX_PATH=$NORD_ICU_PREFIX;$NORD_GETTEXT_PREFIX" \
+            "-DICU_ROOT=$NORD_ICU_PREFIX" \
+            "-DIntl_ROOT=$NORD_GETTEXT_PREFIX"
+
+      - name: Compile production macOS base library
+        run: |
+          cmake --build build-macos-base \
+            --parallel 3 \
+            --target nord-base-library-tests \
+                     nord-macos-base-process-tests \
+                     nord-macos-base-ipc-tests
+
+      - name: Inspect production shared library
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          LIBRARY="build-macos-base/production-base/src/base/libnord-toolkit-base.1.0.dylib"
+
+          test -f "$LIBRARY"
+
+          file "$LIBRARY"
+          otool -L "$LIBRARY"
+
+          test "$(lipo -archs "$LIBRARY")" = "${{ matrix.arch }}"
+
+          echo "PRODUCTION MACOS BASE LIBRARY BUILT"
+
+      - name: Validate production macOS base library
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          ctest --test-dir build-macos-base \
+            --output-on-failure \
+            --no-tests=error \
+            --verbose \
+            -R '^(nord-base-library|nord-macos-base-process|nord-macos-base-ipc)$'
+
+          echo "PRODUCTION MACOS BASE LIBRARY PASSED"

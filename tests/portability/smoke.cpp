@@ -11,6 +11,7 @@
 #include "base/event_loop.h"
 
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <set>
@@ -364,6 +365,41 @@ int main()
 
         check(!local.zoneId.empty(),
               "System timezone discovery");
+    }
+#endif
+
+#if defined(__APPLE__) && defined(NORD_TEST_BASE_LOCALE)
+    {
+        check(!Locale::systemRegion().empty(),
+              "macOS system region discovery");
+
+        const char* previous = std::getenv("LC_ALL");
+        const bool hadPrevious = previous != nullptr;
+        const std::string saved = previous ? previous : "";
+
+        check(setenv("LC_ALL", "de_DE.UTF-8", 1) == 0,
+              "Explicit locale override");
+
+        Locale::reloadSystem();
+
+        check(Locale::system().language() == "de",
+              "macOS locale override language");
+
+        check(Locale::system().decimalPoint() == ",",
+              "macOS locale override formatting");
+
+        if (hadPrevious)
+            setenv("LC_ALL", saved.c_str(), 1);
+        else
+            unsetenv("LC_ALL");
+
+        Locale::reloadSystem();
+
+        check(
+            nord::i18n::format(
+                "Hello {name}", {{"name", "Nord"}})
+                == "Hello Nord",
+            "Named translation placeholders");
     }
 #endif
 
