@@ -119,10 +119,28 @@ def main():
     parser.add_argument("--arch", required=True)
     parser.add_argument("--cellar", required=True, type=Path)
 
+    parser.add_argument("--extra-cellar", type=Path)
+
     args = parser.parse_args()
 
     sdk = args.sdk.resolve(strict=True)
     cellar = args.cellar.resolve(strict=True)
+
+    cellars = [cellar]
+
+    if args.extra_cellar:
+        cellars.append(
+            args.extra_cellar.resolve(strict=True)
+        )
+
+    license_sources = {}
+
+    def dependency_cellar(path):
+        return next(
+            (root for root in cellars if within(path, root)),
+            None,
+        )
+
 
     library_dir = sdk / "lib"
     executable = sdk / "bin/nord-gallery-macos"
@@ -170,8 +188,20 @@ def main():
 
             destination.chmod(0o755)
 
-            relative = source.relative_to(cellar)
+            relative = source.relative_to(
+                dependency_cellar(source)
+            )
             formula, version = relative.parts[:2]
+
+            if formula in {"x265", "x264"}:
+                raise RuntimeError(
+                    f"Unexpected GPL encoder: {source}"
+                )
+
+            license_sources[(formula, version)] = (
+                dependency_cellar(source) / formula / version
+            )
+
 
             provenance.append({
                 "library": destination.name,
@@ -218,7 +248,7 @@ def main():
             if resolved in sources:
                 target = sources[resolved]
 
-            elif within(resolved, cellar):
+            elif dependency_cellar(resolved) is not None:
                 name = Path(dependency).name
                 target = register(
                     resolved,
@@ -341,7 +371,7 @@ def main():
     })
 
     for formula, version in formulas:
-        keg = cellar / formula / version
+        keg = license_sources[(formula, version)]
         destination = license_root / formula / version
 
         for item in keg.iterdir():

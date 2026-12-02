@@ -58,7 +58,8 @@ jobs:
             webp
             freetype
             libtiff
-            libheif
+            aom
+            libde265
             jpeg-xl
             icu4c
             gettext
@@ -74,6 +75,57 @@ jobs:
           done
 
           prefix_path="$(IFS=';'; echo "${prefixes[*]}")"
+
+          codec_root="$RUNNER_TEMP/nord-codecs"
+          heif="$codec_root/libheif/1.23.7"
+          source="$RUNNER_TEMP/libheif-source"
+
+          git clone --depth 1 --branch v1.23.7 \
+            https://github.com/strukturag/libheif.git \
+            "$source"
+
+          test "$(git -C "$source" rev-parse HEAD)" = \
+            "12a259a5882dd99d45ec5fc77e296a3b620d1e2e"
+
+          cmake -S "$source" -B "$source/build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$heif" \
+            -DCMAKE_INSTALL_LIBDIR=lib \
+            -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
+            "-DCMAKE_PREFIX_PATH=$prefix_path" \
+            -DBUILD_SHARED_LIBS=ON \
+            -DBUILD_TESTING=OFF \
+            -DWITH_EXAMPLES=OFF \
+            -DENABLE_PLUGIN_LOADING=OFF \
+            -DWITH_LIBDE265=ON \
+            -DWITH_AOM_DECODER=ON \
+            -DWITH_AOM_ENCODER=ON \
+            -DWITH_X265=OFF \
+            -DWITH_X264=OFF \
+            -DWITH_OpenH264_DECODER=OFF
+
+          cmake --build "$source/build" --parallel 4
+          cmake --install "$source/build"
+
+          cp "$source/COPYING" "$heif/COPYING"
+
+          links="$(otool -L "$heif/lib/libheif.dylib")"
+
+          printf '%s\n' "$links"
+
+          grep -q 'libde265' <<< "$links"
+          grep -q 'libaom' <<< "$links"
+
+          if grep -Ei 'x265|x264' <<< "$links"; then
+              exit 1
+          fi
+
+          echo "PASS: GPL encoder exclusion"
+
+          echo "NORD_CODEC_ROOT=$codec_root" >> "$GITHUB_ENV"
+          echo "NORD_HEIF_PREFIX=$heif" >> "$GITHUB_ENV"
+
+          prefix_path="$heif;$prefix_path"
 
           echo "NORD_PREFIX_PATH=$prefix_path" >> "$GITHUB_ENV"
           echo "NORD_ICU_ROOT=$(brew --prefix icu4c)" >> "$GITHUB_ENV"
@@ -166,6 +218,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
             "-DCMAKE_PREFIX_PATH=$NORD_PREFIX_PATH" \
+            "-DNORD_HEIF_LIBRARY=$NORD_HEIF_PREFIX/lib/libheif.dylib" \
+            "-DNORD_HEIF_INCLUDE_DIR=$NORD_HEIF_PREFIX/include" \
             "-DICU_ROOT=$NORD_ICU_ROOT" \
             "-DIntl_ROOT=$NORD_INTL_ROOT" \
             "-DNORD_SKIA_SDK=$GITHUB_WORKSPACE/macos-skia-sdk"
@@ -407,7 +461,8 @@ jobs:
           python3 scripts/bundle-macos-runtime.py \
             --sdk "$sdk" \
             --arch "${{ matrix.arch }}" \
-            --cellar "$(brew --cellar)"
+            --cellar "$(brew --cellar)" \
+            --extra-cellar "$NORD_CODEC_ROOT"
 
           mkdir -p "$sdk/share/licenses/nord-toolkit/skia"
 

@@ -67,7 +67,7 @@ jobs:
             libwebp:x64-windows `
             freetype:x64-windows `
             tiff:x64-windows `
-            libheif:x64-windows `
+            "libheif[core,aom,libde265]:x64-windows" `
             libjxl:x64-windows `
             icu:x64-windows `
             gettext-libintl:x64-windows
@@ -166,6 +166,13 @@ jobs:
 
           $destination = "build-windows-ui/Release"
           $dependencies = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin"
+
+          $forbidden = Get-ChildItem $dependencies -File |
+              Where-Object { $_.Name -match 'x265|x264' }
+
+          if ($forbidden) {
+              throw "Unexpected GPL encoder in Windows runtime"
+          }
 
           Copy-Item "$dependencies/*.dll" `
             -Destination $destination -Force
