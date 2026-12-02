@@ -384,3 +384,28 @@ foreach(header ${CUTEFISH_TOOLKIT_PUBLIC_HEADERS})
     get_filename_component(directory ${header} DIRECTORY)
     install(FILES ${header} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nord-toolkit/${directory})
 endforeach()
+
+# Transitional compile check for the portable UI boundary.
+# These objects are deliberately not linked into the native toolkit.
+if(NORD_ENABLE_SDL3)
+    add_library(nord-portable-ui-boundary OBJECT
+        EXCLUDE_FROM_ALL
+        ui/application.cpp
+        ui/platform_window.cpp
+    )
+
+    target_compile_definitions(nord-portable-ui-boundary PRIVATE
+        NORD_TOOLKIT_PORTABLE_ONLY=1
+        NORD_TOOLKIT_HAS_SDL3=1
+    )
+
+    target_include_directories(nord-portable-ui-boundary PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    target_link_libraries(nord-portable-ui-boundary PRIVATE
+        skia
+        SDL3::SDL3
+        Threads::Threads
+    )
+endif()

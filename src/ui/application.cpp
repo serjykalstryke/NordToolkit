@@ -4,16 +4,22 @@
 #include "ui/application.h"
 
 #include <clocale>
+#include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <system_error>
 #include <utility>
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "base/dbus.h"
+#endif
 #include "base/event_loop.h"
 #include "base/locale.h"
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "base/session_language.h"
 #include "gpu/egl_context.h"
+#endif
 #include "ui/nord_appearance.h"
 #include "ui/platform_window.h"
 
@@ -24,7 +30,9 @@
 #include "ui/text_lines.h"
 #include "ui/translation.h"
 #include "ui/window.h"
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "wayland/connection.h"
+#endif
 
 namespace nord::ui {
 
@@ -50,9 +58,27 @@ Application::Application(int argc, char** argv, Platform platform)
         std::exit(1);
 #endif
 
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    if (platform != Platform::Sdl3 &&
+        platform != Platform::Headless) {
+        std::fprintf(stderr,
+            "Requested platform is unavailable in this toolkit build.\n");
+        std::exit(1);
+    }
+#endif
+
     s_instance = this;
     base::Locale::setProcessLocale();
     i18n::bindDomain(kTranslationDomain);
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    if (!m_arguments.empty()) {
+        m_applicationId = m_arguments.front();
+        const auto separator =
+            m_applicationId.find_last_of("/\\\\");
+        if (separator != std::string::npos)
+            m_applicationId.erase(0, separator + 1);
+    }
+#else
     std::error_code error;
     m_applicationId = std::filesystem::read_symlink("/proc/self/exe", error).filename();
     // The xdg-activation contract: the token is this process's alone, not
@@ -63,6 +89,7 @@ Application::Application(int argc, char** argv, Platform platform)
         m_activationToken = token;
         unsetenv("XDG_ACTIVATION_TOKEN");
     }
+#endif
 
     const char* ctype = std::setlocale(LC_CTYPE, nullptr);
     const std::string ctypeLocale = ctype ? ctype : "";
@@ -88,6 +115,7 @@ Application::Application(int argc, char** argv, Platform platform)
 
     // The appearance settings are on their way and the driver loads while
     // the fonts are read.
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     if (platform == Platform::Wayland) {
         m_sessionBus = base::dbus::Connection::session(m_loop);
         m_connection = wayland::Connection::open(*m_loop);
@@ -98,6 +126,8 @@ Application::Application(int argc, char** argv, Platform platform)
             screensChanged();
         };
     }
+#endif
+
     if (platform == Platform::Wayland ||
         platform == Platform::Sdl3) {
         const auto path = nordAppearancePath();
@@ -121,8 +151,10 @@ Application::Application(int argc, char** argv, Platform platform)
         Theme::setCurrent(loadNordAppearance(path));
     }
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     if (m_sessionBus)
         followSessionLanguage(m_sessionBus);
+#endif
 }
 
 Application::~Application()
@@ -135,12 +167,16 @@ Application::~Application()
     // keeps its tasks.
     if (m_ownedLoop)
         m_loop->dropPosted();
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     m_languageWatch.reset();
+#endif
     m_sessionBus = nullptr;
     clearSubpixelCoverage();
     m_text.reset();
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     m_gpu.reset();
     m_connection.reset();
+#endif
 #ifdef NORD_TOOLKIT_HAS_SDL3
     if (m_platform == Platform::Sdl3)
         shutdownSdlBackend(*m_loop);
@@ -206,16 +242,54 @@ void Application::setApplicationId(std::string applicationId)
     }
 }
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 void Application::followSessionLanguage(base::dbus::Connection* bus)
 {
     m_languageWatch = std::make_unique<base::SessionLanguage>(bus);
     m_languageChanged = m_languageWatch->changed.connect([this] { languageEnvironmentChanged(); });
 }
 
+#endif
+
 void Application::setLanguageEnvironment(const std::map<std::string, std::string>& variables)
 {
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    bool changed = false;
+
+    for (const auto& [name, value] : variables) {
+        const char* current = std::getenv(name.c_str());
+
+        if (value.empty() ? current == nullptr
+                          : current && value == current)
+            continue;
+
+#ifdef _WIN32
+        const int result =
+            _putenv_s(name.c_str(), value.c_str());
+#else
+        const int result = value.empty()
+            ? unsetenv(name.c_str())
+            : setenv(name.c_str(), value.c_str(), 1);
+#endif
+
+        if (result != 0)
+            throw std::system_error(
+                errno ? errno : result,
+                std::generic_category(),
+                "Unable to update language environment");
+
+        changed = true;
+    }
+
+    if (changed) {
+        base::Locale::setProcessLocale();
+        base::Locale::reloadSystem();
+        languageEnvironmentChanged();
+    }
+#else
     if (base::SessionLanguage::apply(variables))
         languageEnvironmentChanged();
+#endif
 }
 
 void Application::languageEnvironmentChanged()
@@ -244,15 +318,18 @@ void Application::scheduleActiveUpdate()
             window->updateActive();
     };
     // Headless windows have no compositor to wait for.
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     if (m_connection)
         m_connection->sync(update);
     else
+#endif
         update();
 }
 
 std::vector<Application::Screen> Application::screens() const
 {
     std::vector<Screen> screens;
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     if (!m_connection)
         return screens;
     for (const wayland::Connection::OutputInfo& output : m_connection->outputs()) {
@@ -261,12 +338,17 @@ std::vector<Application::Screen> Application::screens() const
                             output.logicalSize.height},
                            output.workArea, output.scale, output.primary});
     }
+#endif
     return screens;
 }
 
 bool Application::isConnectionLost() const
 {
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    return false;
+#else
     return m_connection && m_connection->isLost();
+#endif
 }
 
 void Application::quit(int exitCode)

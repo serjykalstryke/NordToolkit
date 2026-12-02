@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cmath>
+#include <stdexcept>
 
 #include "include/core/SkSurface.h"
 
@@ -13,13 +14,17 @@
 #ifdef NORD_TOOLKIT_HAS_SDL3
 #include "ui/sdl_platform_window.h"
 #endif
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "ui/embedded_platform_window.h"
+#endif
 #include "ui/text_context.h"
 #include "ui/window.h"
 #include "ui/window_header.h"
 #include "ui/window_controls.h"
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "wayland/connection.h"
 #include "wayland/wayland_window.h"
+#endif
 
 namespace nord::ui {
 
@@ -145,6 +150,7 @@ std::unique_ptr<PlatformWindow> PlatformWindow::create(Window* window, PlatformW
     if (Application::instance()->platform() == Application::Platform::Sdl3)
         return createSdlPlatformWindow(window, parent, placement, grab);
 #endif
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     // Popups included: an embedded host draws what it is given and nothing else.
     if (Application::instance()->platform() == Application::Platform::Embedded) {
         return std::make_unique<EmbeddedPlatformWindow>(window, static_cast<EmbeddedPlatformWindow*>(parent),
@@ -155,20 +161,29 @@ std::unique_ptr<PlatformWindow> PlatformWindow::create(Window* window, PlatformW
             window, static_cast<wayland::WaylandWindow*>(parent), placement, grab);
     }
     return std::make_unique<wayland::WaylandWindow>(window);
+#else
+    throw std::logic_error("Requested window backend is unavailable");
+#endif
 }
 
 std::unique_ptr<PlatformWindow> PlatformWindow::createStatusItem(Window* window, StatusItemClient* client)
 {
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     if (statusItemsSupported())
         return std::make_unique<wayland::WaylandWindow>(window, client);
+#endif
     return std::make_unique<HeadlessWindow>(window, client);
 }
 
 bool PlatformWindow::statusItemsSupported()
 {
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    return false;
+#else
     Application* application = Application::instance();
     return application && application->platform() == Application::Platform::Wayland
             && application->connection().statusItems();
+#endif
 }
 
 bool PlatformWindow::isWindowDragRegion(PointF point) const

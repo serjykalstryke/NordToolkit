@@ -89,13 +89,19 @@ public:
     void setActivationToken(std::string token) { m_activationToken = std::move(token); }
 
     base::EventLoop& loop() const { return *m_loop; }
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    bool hasConnection() const { return false; }
+#else
     bool hasConnection() const { return m_connection != nullptr; }
+#endif
     // The compositor closed the connection, as when it exits or restarts;
     // the loop has been asked to quit with 1.
     bool isConnectionLost() const;
     // Wayland only.
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     wayland::Connection& connection() const { return *m_connection; }
     gpu::EglContext& gpu() const { return *m_gpu; }
+#endif
     // Waits for the fonts the first time, which load on a thread of their
     // own while the application starts.
     TextContext& text() const;
@@ -141,7 +147,9 @@ public:
     base::Signal<> languageChanged;
     // Applications on Wayland follow cutefish-services on their own; a host
     // whose application has no session bus, as the compositor's, lends its.
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     void followSessionLanguage(base::dbus::Connection* bus);
+#endif
     // LANG, LANGUAGE and the LC_ variables, an empty value removing one.
     void setLanguageEnvironment(const std::map<std::string, std::string>& variables);
 
@@ -163,13 +171,17 @@ private:
     Platform m_platform;
     std::unique_ptr<base::EventLoop> m_ownedLoop;
     base::EventLoop* m_loop = nullptr;
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     std::unique_ptr<wayland::Connection> m_connection;
     std::unique_ptr<gpu::EglContext> m_gpu;
+#endif
     mutable std::unique_ptr<TextContext> m_text;
     mutable std::thread m_textLoader;
     mutable bool m_fontsChangedWhileLoading = false;
     base::dbus::Connection* m_sessionBus = nullptr;
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     std::unique_ptr<base::SessionLanguage> m_languageWatch;
+#endif
     base::FileWatch m_appearanceWatch;
     base::Subscription m_languageChanged;
     std::vector<Window*> m_windows;
