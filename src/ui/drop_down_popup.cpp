@@ -7,7 +7,9 @@
 
 #include "base/event_loop.h"
 #include "ui/application.h"
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "ui/embedded_window.h"
+#endif
 #include "ui/keys.h"
 #include "ui/painter.h"
 #include "ui/popup_glass.h"
@@ -42,10 +44,14 @@ protected:
     {
         const auto& theme = Theme::current();
 
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+        constexpr bool embedded = false;
+#else
         const bool embedded =
             Application::instance()->platform() ==
                 Application::Platform::Embedded &&
             EmbeddedWindow::host();
+#endif
 
         const bool glass = embedded
             ? !theme.reduceTransparency
