@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "wayland/selection.h"
+#include "ui/clipboard_mime_types.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -17,11 +18,11 @@
 namespace nord::ui::wayland {
 
 const char* const kTextMimeTypes[5] = {
-    "text/plain;charset=utf-8",
-    "text/plain",
-    "UTF8_STRING",
-    "STRING",
-    "TEXT",
+    kClipboardTextMimeTypes[0],
+    kClipboardTextMimeTypes[1],
+    kClipboardTextMimeTypes[2],
+    kClipboardTextMimeTypes[3],
+    kClipboardTextMimeTypes[4],
 };
 
 void writeToPipe(base::EventLoop& loop, int fd, std::string data)

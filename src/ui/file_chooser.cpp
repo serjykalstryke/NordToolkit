@@ -13,10 +13,14 @@
 #include <cstdint>
 #include <random>
 #include <tuple>
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include <unistd.h>
+#endif
 #include <utility>
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "base/dbus.h"
+#endif
 #include "base/event_loop.h"
 #include "ui/application.h"
 #include "ui/translation.h"
@@ -24,6 +28,7 @@
 
 namespace nord::ui {
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 static const char* const kPortalService = "org.freedesktop.portal.Desktop";
 static const char* const kPortalPath = "/org/freedesktop/portal/desktop";
 static const char* const kFileChooserInterface = "org.freedesktop.portal.FileChooser";
@@ -37,8 +42,11 @@ using PortalOption = std::tuple<std::string, std::string>;
 // (ssa(ss)s): id, label, options (none for a check box) and the initial selection.
 using PortalChoice = std::tuple<std::string, std::string, std::vector<PortalOption>, std::string>;
 
+#endif
+
 struct FileChooser::Request
 {
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     // Empty until the call is made.
     std::string path;
     std::string token;
@@ -47,6 +55,8 @@ struct FileChooser::Request
     base::dbus::VariantMap options;
     base::dbus::Match response;
     base::dbus::PendingCall call;
+
+#endif
 
 #ifdef NORD_TOOLKIT_HAS_SDL3
     std::shared_ptr<char> sdlToken;
@@ -167,6 +177,7 @@ FileChooser::Filter FileChooser::Filter::fromNameFilter(std::string_view nameFil
     return filter;
 }
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 static PortalFilter portalFilter(const FileChooser::Filter& filter)
 {
     std::vector<PortalRule> rules;
@@ -211,6 +222,8 @@ static std::string localPath(const std::string& uri)
     }
     return path;
 }
+
+#endif
 
 FileChooser::FileChooser(Window* parent)
     : m_parent(parent)
@@ -276,9 +289,12 @@ void FileChooser::close()
 {
     if (!m_request)
         return;
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
     base::dbus::Connection* bus = Application::instance() ? Application::instance()->sessionBus() : nullptr;
     if (bus && !m_request->path.empty())
         bus->send(bus->newMethodCall(kPortalService, m_request->path, kRequestInterface, "Close"));
+#endif
+
     m_request.reset();
 }
 
@@ -434,6 +450,20 @@ void FileChooser::open()
 #endif
 
     close();
+
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    // No graphical dialog provider in headless mode.
+    auto callback = onRejected;
+
+    if (auto* loop = base::EventLoop::current()) {
+        loop->post([callback = std::move(callback)] {
+            if (callback)
+                callback();
+        });
+    } else if (callback) {
+        callback();
+    }
+#else
     base::dbus::Connection* bus = Application::instance() ? Application::instance()->sessionBus() : nullptr;
     if (!bus) {
         // Answered from the loop, as the portal's answer would be.
@@ -506,8 +536,10 @@ void FileChooser::open()
         if (alive.lock() && m_request.get() == current)
             call(current, handle);
     });
+#endif
 }
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 void FileChooser::call(Request* current, const std::string& parentWindow)
 {
     base::dbus::Connection* bus = Application::instance() ? Application::instance()->sessionBus() : nullptr;
@@ -581,5 +613,7 @@ void FileChooser::call(Request* current, const std::string& parentWindow)
             listen(path);
     });
 }
+
+#endif
 
 } // namespace nord::ui

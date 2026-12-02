@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/clipboard.h"
+#include "ui/clipboard_mime_types.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -13,9 +14,12 @@
 
 #include "base/event_loop.h"
 #include "ui/application.h"
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 #include "wayland/connection.h"
 #include "wayland/data_device.h"
 #include "wayland/primary_selection.h"
+
+#endif
 
 namespace nord::ui {
 
@@ -50,12 +54,12 @@ std::vector<std::string> MimeData::formats() const
 
 void MimeData::setText(const std::string& text)
 {
-    setData(wayland::kTextMimeTypes[0], text);
+    setData(kClipboardTextMimeTypes[0], text);
 }
 
 std::optional<std::string> MimeData::text() const
 {
-    for (const char* type : wayland::kTextMimeTypes) {
+    for (const char* type : kClipboardTextMimeTypes) {
         if (const std::string* bytes = data(type))
             return *bytes;
     }
@@ -109,7 +113,7 @@ static bool sdlClipboard(ClipboardMode mode)
 
 static bool isTextType(const std::string& type)
 {
-    for (const char* candidate : wayland::kTextMimeTypes) {
+    for (const char* candidate : kClipboardTextMimeTypes) {
         if (type == candidate)
             return true;
     }
@@ -153,7 +157,7 @@ static void setSdlClipboard(const MimeData& data)
     auto offer = std::make_unique<MimeData>(data);
 
     if (const auto text = data.text()) {
-        for (const char* type : wayland::kTextMimeTypes) {
+        for (const char* type : kClipboardTextMimeTypes) {
             if (!offer->hasFormat(type))
                 offer->setData(type, *text);
         }
@@ -204,6 +208,7 @@ static std::optional<std::string> getSdlData(
 
 #endif
 
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 static wayland::Selection* selectionFor(ClipboardMode mode)
 {
     Application* application = Application::instance();
@@ -217,10 +222,15 @@ static wayland::Selection* selectionFor(ClipboardMode mode)
     return connection->dataDevice();
 }
 
+#endif
+
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
 static bool headless()
 {
     return !Application::instance()->hasConnection();
 }
+
+#endif
 
 base::Signal<ClipboardMode>& Clipboard::changed()
 {
@@ -262,19 +272,25 @@ void Clipboard::requestText(std::function<void(std::string text)> callback, Clip
         return;
     }
 #endif
-    if (headless()) {
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
+    if (!headless()) {
+        wayland::Selection* selection = selectionFor(mode);
+        const std::string type = selection ? selection->textMimeType() : std::string();
+        if (type.empty()) {
+            Application::instance()->loop().post([callback = std::move(callback)] { callback({}); });
+            return;
+        }
+        selection->request(type, [callback = std::move(callback)](std::optional<std::string> text) {
+            callback(text.value_or(std::string()));
+        });
+        return;
+    }
+#endif
+    {
         callback(s_headless[int(mode)].text().value_or(std::string()));
         return;
     }
-    wayland::Selection* selection = selectionFor(mode);
-    const std::string type = selection ? selection->textMimeType() : std::string();
-    if (type.empty()) {
-        Application::instance()->loop().post([callback = std::move(callback)] { callback({}); });
-        return;
-    }
-    selection->request(type, [callback = std::move(callback)](std::optional<std::string> text) {
-        callback(text.value_or(std::string()));
-    });
+
 }
 
 void Clipboard::setMimeData(const MimeData& data, ClipboardMode mode)
@@ -285,13 +301,19 @@ void Clipboard::setMimeData(const MimeData& data, ClipboardMode mode)
         return;
     }
 #endif
-    if (headless()) {
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
+    if (!headless()) {
+        if (wayland::Selection* selection = selectionFor(mode))
+            selection->set(data);
+        return;
+    }
+#endif
+    {
         s_headless[int(mode)] = data;
         changed().emit(mode);
         return;
     }
-    if (wayland::Selection* selection = selectionFor(mode))
-        selection->set(data);
+
 }
 
 void Clipboard::clear(ClipboardMode mode)
@@ -316,7 +338,7 @@ std::vector<std::string> Clipboard::mimeTypes(ClipboardMode mode)
         }
 
         if (SDL_HasClipboardText()) {
-            for (const char* type : wayland::kTextMimeTypes) {
+            for (const char* type : kClipboardTextMimeTypes) {
                 if (std::find(result.begin(), result.end(), type)
                     == result.end())
                     result.emplace_back(type);
@@ -326,19 +348,24 @@ std::vector<std::string> Clipboard::mimeTypes(ClipboardMode mode)
         return result;
     }
 #endif
-    if (headless()) {
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
+    if (!headless()) {
+        wayland::Selection* selection = selectionFor(mode);
+        return selection ? selection->mimeTypes() : std::vector<std::string>();
+    }
+#endif
+    {
         // As offered on Wayland: text under every text type.
         std::vector<std::string> types = s_headless[int(mode)].formats();
         if (s_headless[int(mode)].text()) {
-            for (const char* type : wayland::kTextMimeTypes) {
+            for (const char* type : kClipboardTextMimeTypes) {
                 if (std::find(types.begin(), types.end(), type) == types.end())
                     types.push_back(type);
             }
         }
         return types;
     }
-    wayland::Selection* selection = selectionFor(mode);
-    return selection ? selection->mimeTypes() : std::vector<std::string>();
+
 }
 
 bool Clipboard::hasText(ClipboardMode mode)
@@ -347,10 +374,14 @@ bool Clipboard::hasText(ClipboardMode mode)
     if (sdlClipboard(mode))
         return SDL_HasClipboardText();
 #endif
-    if (headless())
-        return s_headless[int(mode)].text().has_value();
-    wayland::Selection* selection = selectionFor(mode);
-    return selection && !selection->textMimeType().empty();
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
+    if (!headless()) {
+        wayland::Selection* selection = selectionFor(mode);
+        return selection && !selection->textMimeType().empty();
+    }
+#endif
+    return s_headless[int(mode)].text().has_value();
+
 }
 
 void Clipboard::requestData(const std::string& mimeType,
@@ -381,23 +412,29 @@ void Clipboard::requestData(const std::string& mimeType,
     }
 #endif
 
-    if (headless()) {
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
+    if (!headless()) {
+        wayland::Selection* selection = selectionFor(mode);
+        if (!selection) {
+            Application::instance()->loop().post([callback = std::move(callback)] { callback(std::nullopt); });
+            return;
+        }
+        selection->request(mimeType, std::move(callback));
+        return;
+    }
+#endif
+    {
         const MimeData& held = s_headless[int(mode)];
         if (const std::string* bytes = held.data(mimeType)) {
             callback(*bytes);
         } else {
-            const bool textType = std::find(std::begin(wayland::kTextMimeTypes), std::end(wayland::kTextMimeTypes),
-                                            mimeType) != std::end(wayland::kTextMimeTypes);
+            const bool textType = std::find(std::begin(kClipboardTextMimeTypes), std::end(kClipboardTextMimeTypes),
+                                            mimeType) != std::end(kClipboardTextMimeTypes);
             callback(textType ? held.text() : std::nullopt);
         }
         return;
     }
-    wayland::Selection* selection = selectionFor(mode);
-    if (!selection) {
-        Application::instance()->loop().post([callback = std::move(callback)] { callback(std::nullopt); });
-        return;
-    }
-    selection->request(mimeType, std::move(callback));
+
 }
 
 bool Clipboard::ownsData(ClipboardMode mode)
@@ -406,15 +443,23 @@ bool Clipboard::ownsData(ClipboardMode mode)
     if (sdlClipboard(mode))
         return bool(s_sdlOffer);
 #endif
-    if (headless())
-        return !s_headless[int(mode)].isEmpty();
-    wayland::Selection* selection = selectionFor(mode);
-    return selection && selection->ownsData();
+#ifndef NORD_TOOLKIT_PORTABLE_ONLY
+    if (!headless()) {
+        wayland::Selection* selection = selectionFor(mode);
+        return selection && selection->ownsData();
+    }
+#endif
+    return !s_headless[int(mode)].isEmpty();
+
 }
 
 bool Clipboard::supportsSelection()
 {
+#ifdef NORD_TOOLKIT_PORTABLE_ONLY
+    return true;
+#else
     return headless() || selectionFor(ClipboardMode::Selection) != nullptr;
+#endif
 }
 
 } // namespace nord::ui

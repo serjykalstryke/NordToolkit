@@ -392,6 +392,8 @@ if(NORD_ENABLE_SDL3)
         EXCLUDE_FROM_ALL
         ui/application.cpp
         ui/platform_window.cpp
+        ui/clipboard.cpp
+        ui/file_chooser.cpp
     )
 
     target_compile_definitions(nord-portable-ui-boundary PRIVATE
