@@ -53,6 +53,7 @@ add_executable(nord-toolkit-tests
     frame_cost_test.cpp
     header_backdrop_test.cpp
     glyph_run_test.cpp
+    font_file_test.cpp
     image_formats_test.cpp
     image_view_test.cpp
     image_selector_test.cpp
