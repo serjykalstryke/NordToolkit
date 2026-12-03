@@ -20,6 +20,9 @@ namespace window_controls {
 
 inline constexpr double kButton = 22;
 inline constexpr double kSpacing = 1;
+inline constexpr double kDialogCloseInset = 10;
+inline constexpr double kDialogHeaderHeight =
+    2 * kDialogCloseInset + kButton;
 inline constexpr double kRowWidth = 3 * kButton + 2 * kSpacing;
 
 struct State

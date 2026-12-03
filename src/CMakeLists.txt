@@ -92,6 +92,12 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/glyph_run.h
     ui/file_chooser.h
     ui/font_file.h
+    ui/header_button_group.h
+    ui/image_info.h
+    ui/navigation_buttons.h
+    ui/shortcut_convention.h
+    ui/sidebar_divider.h
+    ui/zoomable_image_view.h
     ui/header_backdrop.h
     ui/header_button.h
     ui/icon.h
@@ -179,6 +185,12 @@ add_library(nord-toolkit SHARED
     ui/embedded_window.cpp
     ui/font_fallback.cpp
     ui/font_file.cpp
+    ui/header_button_group.cpp
+    ui/image_info.cpp
+    ui/navigation_buttons.cpp
+    ui/shortcut_convention.cpp
+    ui/sidebar_divider.cpp
+    ui/zoomable_image_view.cpp
     ui/frame_client.cpp
     ui/geometry.cpp
     ui/glyph_run.cpp

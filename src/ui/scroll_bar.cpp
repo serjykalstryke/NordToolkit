@@ -34,6 +34,12 @@ double ScrollBar::preferredThickness()
         Theme::current()).scrollBarThickness;
 }
 
+double ScrollBar::cornerPadding(double radius)
+{
+    return std::max(inset,
+                    radius - preferredThickness() / 2 + inset);
+}
+
 ScrollBar::~ScrollBar()
 {
     if (m_hideTimer)

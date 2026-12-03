@@ -95,7 +95,7 @@ elseif(NORD_BUILD_GRAPHICS)
     pkg_check_modules(Xkbcommon REQUIRED IMPORTED_TARGET xkbcommon)
     # Decoders for the image formats Skia leaves out.
     pkg_check_modules(ImageCodecs REQUIRED IMPORTED_TARGET
-        libpng libwebp libwebpdemux libtiff-4 libheif)
+        libpng libwebp libwebpdemux libtiff-4 libheif zlib)
     # JPEG XL is opened on first use (src/ui/jxl_library.cpp), by the names the
     # libraries give themselves.
     pkg_check_modules(Jxl REQUIRED libjxl libjxl_threads)

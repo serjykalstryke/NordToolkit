@@ -7,6 +7,7 @@ find_package(Intl REQUIRED)
 find_package(Threads REQUIRED)
 find_package(Freetype REQUIRED)
 find_package(TIFF REQUIRED)
+find_package(ZLIB REQUIRED)
 
 find_path(NORD_HEIF_INCLUDE_DIR
     NAMES libheif/heif.h REQUIRED)
@@ -142,4 +143,5 @@ target_link_libraries(${NORD_PORTABLE_UI_TARGET} PRIVATE
     Threads::Threads
     Freetype::Freetype
     TIFF::TIFF
+    ZLIB::ZLIB
 )

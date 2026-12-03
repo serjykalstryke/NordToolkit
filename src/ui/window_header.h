@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "ui/view.h"
+#include "ui/window_controls.h"
 
 namespace nord::ui {
 
@@ -40,17 +41,26 @@ public:
     // does nothing, for windows of a fixed size.
     void setMaximizeEnabled(bool enabled);
     void setCloseVisible(bool visible);
+    // A dialog's controls: the close button alone, a round plate always
+    // showing its cross, in the window's corner whatever the margin.
+    void setCloseOnly(bool closeOnly);
     // From the top and the start, 4 by default and 8 in dialogs.
     void setButtonMargin(double margin);
     // The buttons centred in the bar's height, with no top margin, keeping the
     // start margin.
     void setButtonsCentered(bool centered);
+    // The controls' side, window_controls::kButton by default, for bars too
+    // low for full-size controls.
+    void setButtonSize(double size);
 
     // The content spans the whole bar and lies under the buttons, for windows
     // whose sidebar runs beneath them.
     void setContentUnderButtons(bool under);
     // The width taken by the margin and the buttons, as of the last layout.
     double leadingInset() const { return m_leadingInset; }
+    // The buttons' top edge, as of the last layout, for content that lines up
+    // with them.
+    double buttonsTop() const;
 
     SizeF sizeHint() const override { return {0, m_height}; }
     bool acceptsPointer() const override { return true; }
@@ -63,7 +73,9 @@ private:
     double m_height;
     double m_buttonMargin = 4;
     bool m_buttonsCentered = false;
+    double m_buttonSize = window_controls::kButton;
     bool m_contentUnderButtons = false;
+    bool m_closeOnly = false;
     double m_leadingInset = 0;
     View* m_content = nullptr;
     View* m_zone;

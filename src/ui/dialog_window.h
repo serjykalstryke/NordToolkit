@@ -81,6 +81,7 @@ public:
     // The window controls, the close one alone enabled; hidden for dialogs
     // whose own Cancel or Close button closes them.
     void setCloseVisible(bool visible);
+    void setHeight(double height);
 
     void show();
     // Goes once the event being handled is over.
