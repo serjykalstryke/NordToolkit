@@ -208,8 +208,9 @@ bool PlatformWindow::isWindowDragRegion(PointF point) const
             return false;
     }
 
-    return point.y >= 0 &&
-           point.y < m_window->m_topDragHeight;
+    return (point.y >= 0 &&
+            point.y < m_window->m_topDragHeight) ||
+           m_window->isSidebarDragRegion(point);
 }
 
 void PlatformWindow::notifyConfigure(int width, int height, const WindowStates& states)
@@ -301,6 +302,11 @@ void PlatformWindow::notifyKey(const KeyEvent& event, bool pressed)
 void PlatformWindow::notifyHold()
 {
     m_window->handleHold();
+}
+
+void PlatformWindow::notifyGesture(const GestureEvent& event)
+{
+    m_window->handleGesture(event);
 }
 
 void PlatformWindow::notifyTouchDown(int32_t id, double x, double y)

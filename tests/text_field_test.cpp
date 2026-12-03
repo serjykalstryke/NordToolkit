@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "ui/clipboard.h"
+#include "ui/editable_text.h"
 #include "ui/keys.h"
 #include "ui/layout.h"
 #include "ui/search_field.h"
@@ -441,4 +442,21 @@ TEST(TextFieldTest, SearchFieldGlyphColour)
     EXPECT_GE(darkestGlyph(), theme.disabledText.g - 2);
     field->setGlyphColor(std::nullopt);
     EXPECT_NEAR(darkestGlyph(), theme.text.g, 40);
+}
+
+
+TEST(TextFieldTest, EditableTextUsesUtf8WordBoundaries)
+{
+    EditableText editable;
+    editable.setText("我喜欢中文。");
+    EXPECT_EQ(editable.wordAt(3), (std::pair<size_t, size_t>{3, 9}));
+    EXPECT_EQ(editable.wordAt(6), (std::pair<size_t, size_t>{3, 9}));
+}
+
+TEST(TextFieldTest, EditableTextKeepsWordOffsetsAfterEmoji)
+{
+    EditableText editable;
+    editable.setText("😀 我喜欢中文。");
+    EXPECT_EQ(editable.wordAt(8), (std::pair<size_t, size_t>{8, 14}));
+    EXPECT_EQ(editable.wordAt(11), (std::pair<size_t, size_t>{8, 14}));
 }

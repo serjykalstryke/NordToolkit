@@ -2522,3 +2522,159 @@ TEST_F(NordAppearanceTest, ThemeSelectionPreservesAuto)
     EXPECT_EQ(loadNordAppearance(config()).palette,
               SoftGlassPalette::Tundra);
 }
+
+
+TEST_F(NordAppearanceTest, SidebarHeaderMovesWindow)
+{
+    Window window;
+    window.resize({640., 400.});
+
+    auto split = std::make_unique<SplitView>();
+    auto* layout = split.get();
+
+    layout->setLeadingWidth(220.);
+
+    auto* sidebar =
+        layout->leadingPane()->addChild<Sidebar>();
+
+    sidebar->setMargins({12., 50., 12., 12.});
+    sidebar->setLayoutHints({
+        .fillWidth = true,
+        .fillHeight = true
+    });
+
+    layout->topLeadingControls()
+          ->addChild<WindowControls>();
+
+    auto* action = sidebar->addChild<Button>("Action");
+
+    int activations = 0;
+    action->onClicked = [&] { ++activations; };
+
+    window.setContentView(std::move(split));
+    window.show();
+    window.grab();
+
+    const int before = TestInput::moveRequests(window);
+
+    const auto point =
+        sidebar->mapToWindow({190., 20.});
+
+    TestInput::click(window, point);
+
+    EXPECT_EQ(TestInput::moveRequests(window), before + 1);
+
+    TestInput::click(window, point, MouseButton::Right);
+
+    EXPECT_EQ(TestInput::moveRequests(window), before + 1);
+
+    const auto bounds = action->localRect();
+
+    TestInput::click(
+        window,
+        action->mapToWindow({
+            bounds.width / 2.,
+            bounds.height / 2.
+        }));
+
+    EXPECT_EQ(activations, 1);
+    EXPECT_EQ(TestInput::moveRequests(window), before + 1);
+
+    layout->setCollapsed(true);
+    window.grab();
+
+    TestInput::click(window, {190., 20.});
+
+    EXPECT_EQ(TestInput::moveRequests(window), before + 1);
+}
+
+TEST_F(NordAppearanceTest, SidebarUsesCompositorBackdrop)
+{
+    struct RestoreAppearance
+    {
+        Theme original;
+        std::optional<SoftGlassPalette> override;
+
+        ~RestoreAppearance()
+        {
+            TestInput::setGlassAvailable(false);
+            Theme::setApplicationPaletteOverride(override);
+            Theme::setCurrent(original);
+        }
+    } restore{
+        Theme::baseTheme(),
+        Theme::applicationPaletteOverride()
+    };
+
+    Theme::setApplicationPaletteOverride(std::nullopt);
+
+    for (auto palette : {
+        SoftGlassPalette::Boreal,
+        SoftGlassPalette::Arctic,
+        SoftGlassPalette::Tundra
+    }) {
+        TestInput::setGlassAvailable(true);
+
+        auto theme =
+            softGlassTheme(Theme::light(), palette, false);
+
+        theme.reduceTransparency = false;
+        Theme::setCurrent(theme);
+
+        Window window;
+        window.resize({640., 400.});
+        window.setScale(1.);
+        window.setBackgroundColor(Color::rgb(0xCCCCCC));
+
+        auto split = std::make_unique<SplitView>();
+        auto* layout = split.get();
+
+        layout->setLeadingWidth(220.);
+
+        auto* sidebar =
+            layout->leadingPane()->addChild<Sidebar>();
+
+        sidebar->setLayoutHints({
+            .fillWidth = true,
+            .fillHeight = true
+        });
+
+        window.setContentView(std::move(split));
+        window.show();
+
+        window.setBackgroundBlur({}, 0.);
+
+        const auto translucent = window.grab();
+
+        EXPECT_GT(translucent.pixel(100, 200).a, 0);
+        EXPECT_LT(translucent.pixel(100, 200).a, 255);
+
+        EXPECT_EQ(translucent.pixel(400, 200).a, 255);
+
+        theme.reduceTransparency = true;
+        Theme::setCurrent(theme);
+
+        const auto accessible = window.grab();
+        EXPECT_EQ(accessible.pixel(100, 200).a, 255);
+
+        theme.reduceTransparency = false;
+        Theme::setCurrent(theme);
+
+        TestInput::setGlassAvailable(false);
+
+        const auto fallback = window.grab();
+        EXPECT_EQ(fallback.pixel(100, 200).a, 255);
+
+        TestInput::setGlassAvailable(true);
+
+        layout->setCollapsed(true);
+
+        const auto collapsed = window.grab();
+        EXPECT_EQ(collapsed.pixel(100, 200).a, 255);
+
+        layout->setCollapsed(false);
+
+        const auto expanded = window.grab();
+        EXPECT_LT(expanded.pixel(100, 200).a, 255);
+    }
+}

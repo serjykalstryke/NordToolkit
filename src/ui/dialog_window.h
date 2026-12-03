@@ -81,6 +81,11 @@ public:
     // The window controls, the close one alone enabled; hidden for dialogs
     // whose own Cancel or Close button closes them.
     void setCloseVisible(bool visible);
+    void setHeight(double height);
+
+    // Let scrollable content reach the sides and bottom.
+    // The content then provides its own internal margins.
+    void setEdgeToEdge(bool edgeToEdge);
 
     void show();
     // Goes once the event being handled is over.

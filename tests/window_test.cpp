@@ -795,3 +795,60 @@ TEST(WindowTest, IntegratedTopDragRegion)
     TestInput::click(window, {160, 20});
     EXPECT_EQ(TestInput::moveRequests(window), 1);
 }
+
+TEST(WindowTest, EdgeToEdgeDialogUsesNaturalContentHeight)
+{
+    Window parent;
+    parent.resize({400, 300});
+    parent.setContentView(std::make_unique<View>());
+    parent.show();
+
+    DialogWindow dialog(&parent, "Shortcuts", 320);
+
+    auto column = std::make_unique<Column>();
+    column->addChild<View>()->setLayoutHints({
+        .preferredHeight = 100
+    });
+
+    View* content = column.get();
+
+    dialog.setContentView(std::move(column));
+    dialog.setEdgeToEdge(true);
+    dialog.show();
+    dialog.window()->grab();
+
+    EXPECT_EQ(dialog.window()->size().width, 320);
+    EXPECT_EQ(dialog.window()->size().height, 32 + 4 + 100);
+    EXPECT_EQ(content->geometry().x, 0);
+    EXPECT_EQ(content->geometry().width, 320);
+    EXPECT_EQ(content->geometry().bottom(),
+              dialog.window()->size().height);
+}
+
+TEST(WindowTest, EdgeToEdgeDialogRespectsFixedHeight)
+{
+    Window parent;
+    parent.resize({400, 300});
+    parent.setContentView(std::make_unique<View>());
+    parent.show();
+
+    DialogWindow dialog(&parent, "Shortcuts", 320);
+    View* content = dialog.setContent<View>();
+
+    dialog.setHeight(240);
+    dialog.setEdgeToEdge(true);
+    dialog.show();
+    dialog.window()->grab();
+
+    EXPECT_EQ(dialog.window()->size().height, 240);
+    EXPECT_EQ(content->geometry().x, 0);
+    EXPECT_EQ(content->geometry().width, 320);
+    EXPECT_EQ(content->geometry().height, 240 - 32 - 4);
+
+    dialog.setEdgeToEdge(false);
+    dialog.window()->grab();
+
+    EXPECT_EQ(content->geometry().x, 16);
+    EXPECT_EQ(content->geometry().width, 320 - 32);
+    EXPECT_EQ(content->geometry().height, 240 - 32 - 4 - 16);
+}

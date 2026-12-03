@@ -708,6 +708,11 @@ skia::textlayout::TextStyle TextContext::style(double fontSize, int weight, Colo
     return style;
 }
 
+sk_sp<SkTypeface> TextContext::typefaceFromFile(const std::string& path, int index) const
+{
+    return m_fontManager->makeFromFile(path.c_str(), index);
+}
+
 sk_sp<SkTypeface> TextContext::typeface(int weight, const std::string& family) const
 {
     const Theme& theme = Theme::current();

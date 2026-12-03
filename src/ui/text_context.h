@@ -75,6 +75,9 @@ public:
                                       const std::string& family = {}) const;
     sk_sp<SkTypeface> typeface(int weight, const std::string& family = {}) const;
 
+    // Load an individual face from a font file.
+    sk_sp<SkTypeface> typefaceFromFile(const std::string& path, int index) const;
+
     // The typeface's height metrics: from OS/2 or hhea, in 26.6 fixed point.
     // Ascent and descent are rounded to whole pixels when metrics are hinted,
     // only without scaling and with full or medium hinting.

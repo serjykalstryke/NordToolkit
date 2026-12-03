@@ -37,6 +37,7 @@ target_link_libraries(nord-toolkit-base-tests PRIVATE nord-toolkit-base GTest::g
 gtest_discover_tests(nord-toolkit-base-tests)
 
 add_executable(nord-toolkit-tests
+    test_driver_test.cpp
     main.cpp
     about_dialog_test.cpp
     animation_test.cpp
@@ -53,6 +54,9 @@ add_executable(nord-toolkit-tests
     frame_cost_test.cpp
     header_backdrop_test.cpp
     glyph_run_test.cpp
+    font_file_test.cpp
+    image_info_test.cpp
+    zoomable_image_view_test.cpp
     image_formats_test.cpp
     image_view_test.cpp
     image_selector_test.cpp
@@ -87,7 +91,7 @@ add_executable(nord-toolkit-tests
 )
 
 # The image tests write their files with the codecs' own encoders.
-pkg_check_modules(ImageTestEncoders REQUIRED IMPORTED_TARGET libjpeg libpng libwebp libtiff-4 libjxl libheif)
+pkg_check_modules(ImageTestEncoders REQUIRED IMPORTED_TARGET libjpeg libpng libwebp libtiff-4 libjxl libheif zlib)
 target_link_libraries(nord-toolkit-tests PRIVATE nord-toolkit GTest::gtest PkgConfig::ImageTestEncoders)
 target_compile_definitions(nord-toolkit-tests
     PRIVATE CUTEFISH_TOOLKIT_PROTOCOL_DIR="${PROJECT_SOURCE_DIR}/protocols"
@@ -120,6 +124,7 @@ foreach(xml
         stable/xdg-shell/xdg-shell.xml
         stable/viewporter/viewporter.xml
         staging/fractional-scale/fractional-scale-v1.xml
+        unstable/pointer-gestures/pointer-gestures-unstable-v1.xml
         unstable/xdg-output/xdg-output-unstable-v1.xml)
     get_filename_component(name ${xml} NAME_WE)
     set(code ${TEST_PROTOCOL_DIR}/${name}-protocol.c)

@@ -9,6 +9,7 @@
 
 #include "ui/application.h"
 #include "ui/header_button.h"
+#include "ui/theme.h"
 #include "ui/window.h"
 #include "ui/window_controls.h"
 
@@ -17,8 +18,6 @@ namespace nord::ui {
 static constexpr double kButton = window_controls::kButton;
 // The controls sit in the 32-pixel slot the apps centre their margins on.
 static constexpr double kSlot = 32;
-static constexpr double kSlotInset = (kSlot - kButton) / 2;
-static constexpr double kButtonSpacing = window_controls::kSpacing;
 
 namespace {
 
@@ -126,6 +125,18 @@ void WindowHeader::setCloseVisible(bool visible)
     m_close->setVisible(visible);
 }
 
+void WindowHeader::setCloseOnly(bool closeOnly)
+{
+    if (closeOnly == m_closeOnly)
+        return;
+    m_closeOnly = closeOnly;
+    m_close->setArtwork("close");
+    m_minimize->setVisible(!closeOnly);
+    m_maximize->setVisible(!closeOnly);
+    m_maximize->setEnabled(!closeOnly);
+    requestLayout();
+}
+
 void WindowHeader::setContentUnderButtons(bool under)
 {
     if (under == m_contentUnderButtons)
@@ -150,28 +161,48 @@ void WindowHeader::setButtonsCentered(bool centered)
     requestLayout();
 }
 
+void WindowHeader::setButtonSize(double size)
+{
+    if (size == m_buttonSize)
+        return;
+    m_buttonSize = size;
+    requestLayout();
+}
+
+double WindowHeader::buttonsTop() const
+{
+    return m_zone->geometry().y;
+}
+
 void WindowHeader::layout()
 {
+    const double size = m_closeOnly ? kButton : m_buttonSize;
+    const double slotInset = (kSlot - size) / 2;
     // A RowLayout centres on whole pixels.
-    const double top = m_buttonsCentered ? std::floor((geometry().height - kButton) / 2) : m_buttonMargin + kSlotInset;
+    double top = m_buttonsCentered ? std::floor((geometry().height - size) / 2) : m_buttonMargin + slotInset;
+    const double spacing = window_controls::kSpacing;
     double row = 0;
     for (HeaderButton* button : {m_close, m_minimize, m_maximize}) {
         if (button->isVisible())
-            row += (row > 0 ? kButtonSpacing : 0) + kButton;
+            row += (row > 0 ? spacing : 0) + size;
     }
     // FishUI's RowLayout of a start margin item and the buttons' row: each
     // cell starts on a whole logical pixel, halves rounding up, so a
     // fractional margin moves the row by up to half a pixel.
-    const double rowX = std::floor(m_buttonMargin + 0.5) + kSlotInset;
-    m_zone->setGeometry({rowX, top, row, kButton});
+    double rowX = std::floor(m_buttonMargin + 0.5) + slotInset;
+    if (m_closeOnly) {
+        rowX = window_controls::kDialogCloseInset;
+        top = window_controls::kDialogCloseInset;
+    }
+    m_zone->setGeometry({rowX, top, row, size});
     double x = 0;
     for (HeaderButton* button : {m_close, m_minimize, m_maximize}) {
         if (!button->isVisible())
             continue;
-        button->setGeometry({x, 0, kButton, kButton});
-        x += kButton + kButtonSpacing;
+        button->setGeometry({x, 0, size, size});
+        x += size + spacing;
     }
-    m_leadingInset = rowX + row + kButtonSpacing;
+    m_leadingInset = rowX + row + spacing;
     if (!m_content)
         return;
     // The content keeps the spacing after the row, as the ports expect.

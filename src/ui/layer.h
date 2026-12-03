@@ -13,6 +13,7 @@
 #include "include/core/SkSurface.h"
 
 #include "ui/geometry.h"
+#include "ui/path.h"
 
 namespace nord::ui {
 
@@ -43,6 +44,20 @@ struct Layer
 // What changed in the window since the last presented frame.
 struct FrameDamage
 {
+    struct SidebarBackdrop
+    {
+        RectF rect;
+        double radius = 0.;
+
+        bool operator==(const SidebarBackdrop&) const = default;
+    };
+
+    std::vector<SidebarBackdrop> sidebarBackdrops;
+
+    RectF requestedBlurRect;
+    double requestedBlurRadius = 0.;
+    Path requestedBlurShape;
+
     SkRegion pending;
     bool full = true;
     // What each of the last presented frames changed, newest first.

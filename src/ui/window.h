@@ -433,6 +433,7 @@ public:
     std::function<void()> onCloseRequested;
 
 private:
+    friend class TestDriver;
     friend class Application;
     // Repaints and notifies when isActive() differs from what was notified.
     void updateActive();
@@ -440,6 +441,10 @@ private:
     // without a menu of their own.
     void updateMainMenu();
     Color backgroundColor() const;
+
+    bool isSidebarDragRegion(PointF position) const;
+    void refreshSidebarBackdrops();
+    void applySidebarBackdropBlur();
 
     friend class EmbeddedWindow;
     friend class FrameClient;

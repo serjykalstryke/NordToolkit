@@ -37,6 +37,7 @@
 #include "ui/layer.h"
 #include "ui/painter.h"
 #include "ui/scroll_view.h"
+#include "ui/sidebar.h"
 #include "ui/platform_window.h"
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
@@ -480,17 +481,142 @@ void Window::setTranslucentSubpixelText(bool subpixel)
     requestPaint();
 }
 
-void Window::setBackgroundBlur(const RectF& rect, double radius)
+void Window::setBackgroundBlur(
+    const RectF& rect, double radius)
 {
-    m_platform->setBlur(rect, radius);
+    auto& state = *m_frameDamage;
+
+    state.requestedBlurRect = rect;
+    state.requestedBlurRadius = radius;
+
+    if (state.sidebarBackdrops.empty())
+        m_platform->setBlur(rect, radius);
+    else
+        applySidebarBackdropBlur();
+
     requestPaint();
 }
 
 void Window::setBackgroundBlurShape(const Path& path)
 {
-    m_platform->setBlurShape(path);
-    // The shape is surface state the next commit carries.
+    auto& state = *m_frameDamage;
+    state.requestedBlurShape = path;
+
+    if (state.sidebarBackdrops.empty())
+        m_platform->setBlurShape(path);
+    else
+        applySidebarBackdropBlur();
+
     scheduleFrame();
+}
+
+void Window::applySidebarBackdropBlur()
+{
+    auto& state = *m_frameDamage;
+
+    if (state.sidebarBackdrops.empty()) {
+        m_platform->setBlur(
+            state.requestedBlurRect,
+            state.requestedBlurRadius);
+
+        m_platform->setBlurShape(
+            state.requestedBlurShape);
+
+        return;
+    }
+
+    Path shape;
+    const auto requested = state.requestedBlurRect;
+
+    if (requested.width > 0. && requested.height > 0.) {
+        if (!state.requestedBlurShape.isEmpty())
+            shape = state.requestedBlurShape;
+        else
+            shape.addRoundedRect(
+                requested,
+                state.requestedBlurRadius,
+                state.requestedBlurRadius);
+    }
+
+    for (const auto& pane : state.sidebarBackdrops) {
+        Path sidebarShape;
+
+        sidebarShape.addRoundedRect(
+            pane.rect, pane.radius, pane.radius);
+
+        shape = shape.isEmpty()
+            ? sidebarShape
+            : shape.united(sidebarShape);
+    }
+
+    m_platform->setBlur(
+        {0., 0., m_size.width, m_size.height},
+        Theme::current().windowRadius);
+
+    m_platform->setBlurShape(shape);
+}
+
+void Window::refreshSidebarBackdrops()
+{
+    std::vector<FrameDamage::SidebarBackdrop> regions;
+
+    const auto& theme = Theme::current();
+
+    const bool supported =
+        !isPopup() &&
+        !theme.reduceTransparency &&
+        backgroundGlassAvailable();
+
+    const auto visit = [&](const auto& self,
+                           View* view,
+                           bool visible) -> void {
+        if (!view)
+            return;
+
+        visible = visible &&
+                  view->isVisible() &&
+                  view->opacity() > 0.;
+
+        if (auto* sidebar = dynamic_cast<Sidebar*>(view)) {
+            const auto origin =
+                sidebar->mapToWindow({0., 0.});
+
+            const auto bounds = sidebar->localRect();
+
+            const bool enabled =
+                supported &&
+                visible &&
+                (theme.palette.has_value() ||
+                 sidebar->paletteOverride().has_value()) &&
+                bounds.width > 0. &&
+                bounds.height > 0.;
+
+            sidebar->setBackdropAvailable(enabled);
+
+            if (enabled) {
+                regions.push_back({
+                    {origin.x, origin.y,
+                     bounds.width, bounds.height},
+                    sidebar->cornerRadius()
+                });
+            }
+        }
+
+        for (const auto& child : view->children())
+            self(self, child.get(), visible);
+    };
+
+    visit(visit, m_contentView.get(), true);
+
+    auto& state = *m_frameDamage;
+
+    if (regions == state.sidebarBackdrops)
+        return;
+
+    state.sidebarBackdrops = std::move(regions);
+
+    applySidebarBackdropBlur();
+    damageWhole();
 }
 
 void Window::setSubsurfaceBlur(const RectF& rect, double radius)
@@ -1045,6 +1171,48 @@ bool Window::pressMovesWindow() const
     return false;
 }
 
+bool Window::isSidebarDragRegion(PointF position) const
+{
+    if (viewAt(position, true))
+        return false;
+
+    // Disabled controls must not become drag handles.
+    for (auto* view = viewAt(position, false);
+         view; view = view->parent()) {
+        if (view->acceptsPointer())
+            return false;
+    }
+
+    const auto visit = [&](const auto& self,
+                           const View* view) -> bool {
+        if (!view ||
+            !view->isVisible() ||
+            !view->isEnabled() ||
+            view->opacity() <= 0.)
+            return false;
+
+        const auto local = view->mapFromWindow(position);
+
+        if (!view->localRect().contains(local))
+            return false;
+
+        if (const auto* sidebar =
+                dynamic_cast<const Sidebar*>(view)) {
+            if (sidebar->isWindowDragPoint(local))
+                return true;
+        }
+
+        for (const auto& child : view->children()) {
+            if (self(self, child.get()))
+                return true;
+        }
+
+        return false;
+    };
+
+    return visit(visit, m_contentView.get());
+}
+
 void Window::handlePointerButton(MouseButton button, bool pressed, uint32_t modifiers)
 {
     m_modifiers = modifiers;
@@ -1088,11 +1256,12 @@ void Window::handlePointerButton(MouseButton button, bool pressed, uint32_t modi
     if (!target &&
         !m_pressed &&
         button == MouseButton::Left &&
-        m_pointer.y >= 0. &&
-        m_pointer.y < m_topDragHeight &&
         !states().fullScreen &&
         !isPopup() &&
-        !blockedByModal()) {
+        !blockedByModal() &&
+        ((m_pointer.y >= 0. &&
+          m_pointer.y < m_topDragHeight) ||
+         isSidebarDragRegion(m_pointer))) {
         startMove();
         return;
     }
@@ -1766,16 +1935,20 @@ bool Window::renderFrame(uint64_t frameTimeNs, bool prepared)
     // Whatever asked for a paint until here is drawn by this frame.
     m_needsFrame = false;
     const Color background = backgroundColor();
+
+    const bool opaque =
+        background.a == 255 &&
+        m_frameDamage->sidebarBackdrops.empty();
     // A frame that changes nothing, such as one an animation without visible
     // progress ticks, keeps the frame callbacks coming without drawing.
-    if (!hasPendingDamage() && m_platform->presentUnchanged(m_size, m_scale, background.a == 255)) {
+    if (!hasPendingDamage() && m_platform->presentUnchanged(m_size, m_scale, opaque)) {
         m_rendering = false;
         m_framePending = true;
         m_framePendingUnchanged = true;
         return true;
     }
     const bool presented = m_platform->present(
-        m_size, m_scale, background.a == 255,
+        m_size, m_scale, opaque,
         [this](SkCanvas* canvas, int bufferAge) { return paintFrame(canvas, bufferAge); });
     m_rendering = false;
     if (!presented)
@@ -1821,6 +1994,8 @@ void Window::prepareFrame(uint64_t frameTimeNs)
         m_platform->onPrepareFrame();
 
     const bool laidOut = layoutIfNeeded();
+
+    refreshSidebarBackdrops();
     if (std::exchange(m_hoverDeferred, false)) {
         m_hoverStale = true;
     } else if (laidOut || m_hoverStale) {
