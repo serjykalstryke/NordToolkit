@@ -124,6 +124,13 @@ class Sidebar : public FrostedSurface
 public:
     Sidebar();
 
+    // Unoccupied sidebar header space moves the window.
+    bool isWindowDragPoint(PointF position) const
+    {
+        return localRect().contains(position) &&
+               position.y < margins().top;
+    }
+
     void setNavigationPalette(
         std::optional<SoftGlassPalette> palette);
 

@@ -36,6 +36,7 @@ public:
         return m_paletteOverride;
     }
     void setCornerRadius(double radius);
+    double cornerRadius() const { return m_radius; }
 
     // The owning window must provide a real
     // diffused backdrop before enabling transparency.

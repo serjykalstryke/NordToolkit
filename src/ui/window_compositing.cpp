@@ -607,6 +607,18 @@ void Window::paintContent(SkCanvas* canvas, const SkRegion* region)
     const auto paintInside = [&](SkCanvas* target) {
         target->clear(backgroundColor().argb());
         Painter painter(target, m_scale);
+
+        for (const auto& pane :
+             m_frameDamage->sidebarBackdrops) {
+            painter.save();
+
+            painter.clipRoundedRect(
+                pane.rect, pane.radius);
+
+            target->clear(SK_ColorTRANSPARENT);
+
+            painter.restore();
+        }
         if (region)
             painter.setDamage(region);
         m_contentView->paintTree(painter, region);
@@ -627,8 +639,11 @@ void Window::applyTextTarget() const
     application->text().setTranslucentSubpixel(m_translucentSubpixel);
     // Embedded windows already draw into canvases without a pixel geometry
     // when they are not opaque.
-    application->text().setTransparentWindow(m_backgroundColor && backgroundColor().a == 0
-                                             && application->platform() != Application::Platform::Embedded);
+    application->text().setTransparentWindow(
+        (m_backgroundColor && backgroundColor().a == 0
+                                             && application->platform() != Application::Platform::Embedded) ||
+        (!m_frameDamage->sidebarBackdrops.empty() &&
+         application->platform() != Application::Platform::Embedded));
 }
 
 bool Window::hasPendingDamage() const

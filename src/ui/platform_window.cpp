@@ -208,8 +208,9 @@ bool PlatformWindow::isWindowDragRegion(PointF point) const
             return false;
     }
 
-    return point.y >= 0 &&
-           point.y < m_window->m_topDragHeight;
+    return (point.y >= 0 &&
+            point.y < m_window->m_topDragHeight) ||
+           m_window->isSidebarDragRegion(point);
 }
 
 void PlatformWindow::notifyConfigure(int width, int height, const WindowStates& states)

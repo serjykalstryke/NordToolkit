@@ -442,6 +442,10 @@ private:
     void updateMainMenu();
     Color backgroundColor() const;
 
+    bool isSidebarDragRegion(PointF position) const;
+    void refreshSidebarBackdrops();
+    void applySidebarBackdropBlur();
+
     friend class EmbeddedWindow;
     friend class FrameClient;
     friend class HeaderBackdrop;
