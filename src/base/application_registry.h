@@ -31,6 +31,10 @@ class ApplicationRegistry
 public:
     // The loop's registry, made on first use and gone with the loop.
     static ApplicationRegistry& instance(EventLoop* loop = nullptr);
+
+    // Substitute the registry belonging to this event loop, for tests.
+    static void setInstance(EventLoop& loop,
+                            std::unique_ptr<ApplicationRegistry> registry);
     // A registry of other applications directories, for tests.
     static std::unique_ptr<ApplicationRegistry> create(EventLoop& loop, std::vector<std::string> directories,
                                                        std::vector<std::string> bundleDirectories = {});

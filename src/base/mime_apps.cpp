@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "base/mime_apps.h"
+#include "base/strings.h"
+#include "base/signal.h"
+#include "base/process.h"
+#include "base/event_loop.h"
+#include "base/dbus.h"
 
 #include <algorithm>
 #include <cctype>
@@ -349,12 +354,21 @@ static int64_t birthTime(const std::string& path)
     return int64_t(info.stx_btime.tv_sec) * 1000000000 + info.stx_btime.tv_nsec;
 }
 
+// URI scheme types are not in the MIME database; the lists name them all the same.
+static std::string listedType(const std::string& mimeType)
+{
+    static constexpr std::string_view kSchemeHandler = "x-scheme-handler/";
+    if (!mimeType.starts_with(kSchemeHandler))
+        return mime::canonicalName(mimeType);
+    return strings::toAsciiLower(mimeType);
+}
+
 std::vector<std::string> applications(const std::string& mimeType, const std::vector<std::string>& paths)
 {
     const std::vector<std::shared_ptr<const DesktopEntry>>& entries = ApplicationRegistry::instance().entries();
     std::vector<std::string> types;
     std::vector<std::string> apps;
-    const std::string type = mime::canonicalName(mimeType);
+    const std::string type = listedType(mimeType);
     if (!type.empty())
         types.push_back(type);
 
@@ -423,7 +437,7 @@ std::vector<std::string> applications(const std::string& mimeType, const std::ve
 
 std::string chosenApplication(const std::vector<std::string>& paths, const std::string& mimeType)
 {
-    const std::string type = mime::canonicalName(mimeType);
+    const std::string type = listedType(mimeType);
     if (type.empty())
         return {};
     std::vector<std::string> removed;
@@ -488,6 +502,106 @@ bool setDefaultTerminal(const std::string& path, const std::string& desktopId)
                 lines.end());
     lines.insert(lines.begin(), desktopId);
     return writeLines(path, lines);
+}
+
+static constexpr char kRuntime[] = "org.cutefish.AppRuntime";
+static constexpr char kRuntimePath[] = "/AppRuntime";
+
+// Without the runtime: the entry's command, here.
+static bool startCommand(const DesktopEntry& entry, const std::string& uri, const std::string& activationToken)
+{
+    const std::vector<std::string> command = entry.commandForArguments({uri});
+    if (command.empty())
+        return false;
+    std::vector<std::string> environment;
+    if (!activationToken.empty())
+        environment.push_back("XDG_ACTIVATION_TOKEN=" + activationToken);
+    return Process::startDetached(command.front(), {command.begin() + 1, command.end()}, entry.workingDirectory,
+                                  environment)
+            > 0;
+}
+
+// As the desktop starts applications: through the application runtime, which
+// gives the program the applications' environment, a scope of its own and the
+// activation token.
+// NordOS applications must be launched by the application runtime.
+static bool permitsStandaloneUriLaunch()
+{
+    const auto release = file::read("/etc/os-release");
+    if (!release)
+        return false;
+
+    const std::string text = "\n" + *release + "\n";
+    return text.find("\nID=nordos\n") == std::string::npos
+        && text.find("\nID=\"nordos\"\n") == std::string::npos;
+}
+
+static void startHandler(const std::string& uri, const std::string& type, const std::string& activationToken,
+                         const std::vector<std::string>& paths, const std::function<void(bool started)>& done)
+{
+    const std::shared_ptr<const DesktopEntry> entry =
+            ApplicationRegistry::instance().byPath(defaultApplication(paths, type));
+    // Native pointers require an argument-aware User API launch path.
+    // Never silently discard a URI or execute a pointer directly.
+    if (!entry || entry->path.ends_with(".nord")) {
+        if (done)
+            done(false);
+        return;
+    }
+
+    const bool allowDirectFallback = permitsStandaloneUriLaunch();
+    dbus::Connection* bus = dbus::Connection::session();
+    if (!bus) {
+        const bool started = allowDirectFallback
+                          && startCommand(*entry, uri, activationToken);
+        if (done)
+            done(started);
+        return;
+    }
+    dbus::Proxy runtime(bus, kRuntime, kRuntimePath, kRuntime);
+    runtime.setTimeout(std::chrono::seconds(5));
+    auto pending = std::make_shared<dbus::PendingCall>();
+    *pending = runtime.callAsync(
+            "launchApplication",
+            [entry, uri, activationToken, done, pending, allowDirectFallback](const dbus::Reply& reply) {
+                const bool started = reply.isError() ? (allowDirectFallback && startCommand(*entry, uri, activationToken))
+                                                     : reply.value<uint32_t>().value_or(0) != 0;
+                if (done)
+                    done(started);
+                // The call's slot goes once its callback has returned.
+                EventLoop::current()->post([pending] {});
+            },
+            entry->path, std::vector<std::string> {uri}, activationToken);
+}
+
+void openUri(const std::string& uri, const std::string& activationToken, std::function<void(bool started)> done,
+             const std::vector<std::string>& paths)
+{
+    const size_t colon = uri.find(':');
+    const std::string scheme = colon == std::string::npos ? std::string() : uri.substr(0, colon);
+    const bool valid = !scheme.empty() && std::isalpha(static_cast<unsigned char>(scheme.front()))
+            && std::all_of(scheme.begin(), scheme.end(), [](unsigned char c) {
+                   return std::isalnum(c) || c == '+' || c == '-' || c == '.';
+               });
+    if (!valid) {
+        if (done)
+            done(false);
+        return;
+    }
+    const std::string type = listedType("x-scheme-handler/" + scheme);
+    ApplicationRegistry& registry = ApplicationRegistry::instance();
+    if (!registry.isLoading()) {
+        startHandler(uri, type, activationToken, paths, done);
+        return;
+    }
+    // Once the installed applications are read.
+    auto waiting = std::make_shared<Subscription>();
+    *waiting = registry.changed.connect([uri, type, activationToken, paths, done, waiting] {
+        if (ApplicationRegistry::instance().isLoading())
+            return;
+        startHandler(uri, type, activationToken, paths, done);
+        waiting->reset();
+    });
 }
 
 } // namespace nord::base::mimeapps
