@@ -433,6 +433,7 @@ public:
     std::function<void()> onCloseRequested;
 
 private:
+    friend class TestDriver;
     friend class Application;
     // Repaints and notifies when isActive() differs from what was notified.
     void updateActive();

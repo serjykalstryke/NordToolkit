@@ -132,6 +132,7 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/subsurface.h
     ui/switch.h
     ui/test_input.h
+    ui/test_driver.h
     ui/text_area.h
     ui/text_field.h
     ui/text_layout.h
@@ -248,6 +249,7 @@ add_library(nord-toolkit SHARED
     ui/subsurface.cpp
     ui/switch.cpp
     ui/test_input.cpp
+    ui/test_driver.cpp
     ui/text_area.cpp
     ui/text_field.cpp
     ui/text_layout.cpp

@@ -145,6 +145,7 @@ public:
     std::function<void()> onNavigateRight;
 
 private:
+    friend class TestDriver;
     class Rows;
     class Surface;
     friend class Rows;

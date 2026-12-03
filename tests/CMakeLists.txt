@@ -37,6 +37,7 @@ target_link_libraries(nord-toolkit-base-tests PRIVATE nord-toolkit-base GTest::g
 gtest_discover_tests(nord-toolkit-base-tests)
 
 add_executable(nord-toolkit-tests
+    test_driver_test.cpp
     main.cpp
     about_dialog_test.cpp
     animation_test.cpp
