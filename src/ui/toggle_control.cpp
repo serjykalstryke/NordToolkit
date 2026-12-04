@@ -156,7 +156,10 @@ void ToggleControl::pointerPress(const PointerEvent& event)
 {
     if (event.button != MouseButton::Left)
         return;
-    m_pressed = true;
+    {
+        m_pressed = true;
+        requestLayout();
+    }
     requestPaint();
 }
 
@@ -164,7 +167,10 @@ void ToggleControl::pointerRelease(const PointerEvent& event)
 {
     if (!m_pressed)
         return;
-    m_pressed = false;
+    {
+        m_pressed = false;
+        requestLayout();
+    }
     requestPaint();
     if (localRect().contains(event.position))
         toggle();
@@ -174,7 +180,10 @@ bool ToggleControl::keyPress(const KeyEvent& event)
 {
     if (event.key != key::Space || event.modifiers != NoModifier)
         return false;
-    m_pressed = true;
+    {
+        m_pressed = true;
+        requestLayout();
+    }
     requestPaint();
     return true;
 }
@@ -183,7 +192,10 @@ bool ToggleControl::keyRelease(const KeyEvent& event)
 {
     if (event.key != key::Space || !m_pressed)
         return false;
-    m_pressed = false;
+    {
+        m_pressed = false;
+        requestLayout();
+    }
     toggle();
     return true;
 }

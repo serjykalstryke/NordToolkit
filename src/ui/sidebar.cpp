@@ -1,6 +1,8 @@
 #include "ui/sidebar.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include "ui/flush_key_content.h"
 #include <stdexcept>
 #include <utility>
 
@@ -11,14 +13,29 @@
 #include "ui/theme.h"
 #include "ui/window.h"
 #include "ui/control_renderer.h"
+#include "ui/softglass_material.h"
 #include "ui/softglass_palette.h"
 
 namespace nord::ui {
 
+namespace {
+
+bool sidebarFlushKeysEnabled()
+{
+    const char* value =
+        std::getenv("NORD_SIDEBAR_FLUSH_KEYS");
+
+    return !value || std::string(value) != "0";
+}
+
+} // namespace
+
 NavigationItem::NavigationItem(
     std::string text, std::string icon)
-    : m_label(addChild<Label>(std::move(text)))
-    , m_icon(addChild<Icon>(std::move(icon), 16))
+    : m_label(addChild<FlushKeyContent<Label>>(
+        std::move(text)))
+    , m_icon(addChild<FlushKeyContent<Icon>>(
+        std::move(icon), 16))
 {
     m_label->setVerticallyCentered(true);
     m_label->setFadesWhenDisabled(false);
@@ -92,6 +109,7 @@ void NavigationItem::setSelected(bool selected)
         return;
 
     m_selected = selected;
+    requestLayout();
 
     updateColors();
     requestPaint();
@@ -100,6 +118,46 @@ void NavigationItem::setSelected(bool selected)
 void NavigationItem::layout()
 {
     const auto bounds = localRect();
+
+    const auto& base = Theme::current();
+
+    const auto theme = m_paletteOverride
+        ? softGlassTheme(
+            base, *m_paletteOverride, base.darkMode)
+        : base;
+
+    const auto material =
+        !isEnabled() ? SoftGlassMaterial::Disabled :
+        m_pressed ? SoftGlassMaterial::Pressed :
+        m_selected ? SoftGlassMaterial::NavEngaged :
+        SoftGlassMaterial::Resin;
+
+    double dy = softGlassContentOffset(
+        bounds, 9., material, theme);
+
+    bool pivoted = false;
+
+    const auto face =
+        softGlassFlushKeyFace(bounds, false);
+
+    if (sidebarFlushKeysEnabled() &&
+        usesBuiltinSoftGlassNavigation(theme) &&
+        theme.palette && !m_compact) {
+
+        pivoted =
+            m_pressed ||
+            m_disclosureExpanded.value_or(m_selected);
+
+        // Content begins on the resting plane.
+        // The shared matrix performs all movement.
+        dy = 0.;
+    }
+
+    static_cast<FlushKeyContent<Label>*>(
+        m_label)->setKeyFace(face, pivoted, true);
+
+    static_cast<FlushKeyContent<Icon>*>(
+        m_icon)->setKeyFace(face, pivoted, true);
 
     View* leading = m_leadingView
         ? m_leadingView
@@ -113,7 +171,7 @@ void NavigationItem::layout()
         leading->setGeometry({
             m_compact ? (bounds.width - size) / 2
                       : (m_leadingView ? 10. : 14.),
-            (bounds.height - size) / 2,
+            (bounds.height - size) / 2 + dy,
             size, size
         });
 
@@ -127,7 +185,7 @@ void NavigationItem::layout()
         m_leadingView ? 44. : (leading ? 38. : 16.);
 
     m_label->setGeometry({
-        left, 0,
+        left, dy,
         std::max(0., bounds.width - left - 10),
         bounds.height
     });
@@ -142,6 +200,7 @@ void NavigationItem::setPaletteOverride(
         return;
 
     m_paletteOverride = palette;
+    requestLayout();
     updateColors();
     requestPaint();
 }
@@ -169,8 +228,40 @@ void NavigationItem::updateColors()
         controlRenderersFor(theme)
             .navigationTextStyle(state, theme);
 
-    m_label->setColor(style.ink);
-    m_icon->setColor(style.ink);
+    Color ink = style.ink;
+
+    if (sidebarFlushKeysEnabled() &&
+        usesBuiltinSoftGlassNavigation(theme) &&
+        theme.palette && !m_compact) {
+
+        ink = !isEnabled()
+            ? theme.disabledText
+            : (m_selected || m_branchActive)
+                ? theme.reduceTransparency
+                    ? theme.highlightedText
+                    : theme.text
+                : theme.text;
+    }
+
+    if (sidebarFlushKeysEnabled() &&
+        usesBuiltinSoftGlassNavigation(theme) &&
+        theme.palette &&
+        !theme.reduceTransparency &&
+        !m_compact) {
+
+        const auto roles = softGlassColors(
+            *theme.palette, theme.darkMode);
+
+        ink =
+            !isEnabled()
+                ? roles.navMuted.withAlpha(.5)
+            : (m_selected || m_branchActive)
+                ? roles.engraved
+                : roles.navText;
+    }
+
+    m_label->setColor(ink);
+    m_icon->setColor(ink);
     m_label->setWeight(style.weight);
     m_label->setRecessed(style.recessed);
 }
@@ -194,6 +285,33 @@ void NavigationItem::paint(Painter& painter)
         .compact = m_compact
     };
 
+    if (sidebarFlushKeysEnabled() &&
+        usesBuiltinSoftGlassNavigation(theme) &&
+        theme.palette && !m_compact) {
+
+        const bool latched =
+            m_pressed ||
+            m_disclosureExpanded.value_or(m_selected);
+
+        paintSoftGlassFlushKey(
+            painter,
+            localRect(),
+            9.,
+            isEnabled(),
+            m_hovered,
+            latched,
+            m_selected || m_branchActive,
+            theme,
+            true);
+
+        if (hasVisibleFocus()) {
+            painter.strokeRoundedRect(
+                localRect(), 9., theme.highlight);
+        }
+
+        return;
+    }
+
     controlRenderersFor(theme).paintNavigation(
         painter, localRect(), state, theme);
 }
@@ -204,6 +322,7 @@ void NavigationItem::setPressed(bool pressed)
         return;
 
     m_pressed = pressed;
+    requestLayout();
     updateColors();
     requestPaint();
 }
@@ -220,6 +339,7 @@ void NavigationItem::enabledChanged()
     m_pressed = false;
     m_hovered = false;
 
+    requestLayout();
     updateColors();
     requestPaint();
 }
@@ -361,6 +481,8 @@ NavigationGroup::NavigationGroup(
     m_body->setSpacing(3);
     m_body->setLayoutHints({.fillWidth = true});
 
+    m_header->m_disclosureExpanded = m_expanded;
+
     m_header->onActivated = [this] {
         setExpanded(!m_expanded);
     };
@@ -402,6 +524,10 @@ void NavigationGroup::setExpanded(bool expanded)
     m_expanded = expanded;
     m_body->setVisible(expanded);
 
+    m_header->m_disclosureExpanded = expanded;
+    m_header->requestLayout();
+    m_header->requestPaint();
+
     m_header->m_icon->setIconName(
         expanded ? "chevron-down"
                  : "chevron-right");
@@ -425,6 +551,12 @@ void NavigationGroup::setContainsSelection(
 Sidebar::Sidebar()
     : FrostedSurface(FrostedRole::Navigation)
 {
+    const char* transparent =
+        std::getenv("NORD_SIDEBAR_MORE_TRANSPARENT");
+
+    if (!transparent || std::string(transparent) != "0")
+        setDensity(.48);
+
     setMargins(Margins::all(12));
     setSpacing(5);
 }

@@ -128,6 +128,7 @@ protected:
     void focusOut() override;
     void enabledChanged() override;
     bool keyPress(const KeyEvent& event) override;
+    bool scroll(const ScrollEvent& event) override;
     bool acceptsTextInput() const override;
     TextInputState textInputState() const override;
     void textInput(const TextInputEvent& event) override;

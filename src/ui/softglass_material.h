@@ -52,6 +52,12 @@ void paintSoftGlassMaterial(
     const Theme& theme,
     SoftGlassProfile profile);
 
+// Vertical displacement relative to the resting optical body.
+double softGlassContentOffset(
+    RectF rect, double radius,
+    SoftGlassMaterial material,
+    const Theme& theme);
+
 // Continuous-value illumination.
 Color softGlassValueLight(double value, const Theme& theme);
 

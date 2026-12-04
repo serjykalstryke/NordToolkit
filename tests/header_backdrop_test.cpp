@@ -70,6 +70,10 @@ struct Page
         auto root = std::make_unique<View>();
         auto scroll = std::make_unique<ScrollView>();
         view = scroll.get();
+
+        view->setVerticalBarPolicy(
+            ScrollView::BarPolicy::AlwaysOn);
+
         Column* page = view->setContent<Column>();
         page->setSpacing(12);
         page->setMargins({24, 64, 24, 24});

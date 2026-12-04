@@ -335,7 +335,8 @@ TEST(SoftGlassMaterialTest, NativeButtonLightsWhenPressed)
 namespace {
 
 template<typename Control>
-void verifySoftGlassToggle(PointF sample)
+void verifySoftGlassToggle(
+    PointF sample, bool illuminatesOnPress = true)
 {
     struct RestoreTheme {
         Theme original = Theme::current();
@@ -347,8 +348,13 @@ void verifySoftGlassToggle(PointF sample)
         SoftGlassPalette::Arctic,
         SoftGlassPalette::Tundra
     }) {
-        const auto theme =
+        auto theme =
             softGlassTheme(Theme::light(), palette, true);
+
+        // Static electrical-state assertions must not
+        // depend on the progress of an animation.
+        if (!illuminatesOnPress)
+            theme.reduceMotion = true;
 
         Theme::setCurrent(theme);
 
@@ -389,9 +395,28 @@ void verifySoftGlassToggle(PointF sample)
 
         const auto pressed = window.grab();
 
-        EXPECT_GT(
-            brightness(pressed),
-            brightness(hovered));
+        if (illuminatesOnPress) {
+            EXPECT_GT(
+                brightness(pressed),
+                brightness(hovered));
+        } else {
+            EXPECT_NEAR(
+                brightness(pressed),
+                brightness(hovered), .01);
+        }
+
+        const auto controlBrightness = [](const Image& image) {
+            double total = 0.;
+            for (int y = 20; y < 60; ++y) {
+                for (int x = 20; x < 100; ++x) {
+                    const auto c = image.pixel(x, y);
+                    total += .2126 * c.r +
+                             .7152 * c.g +
+                             .0722 * c.b;
+                }
+            }
+            return total / 3200.;
+        };
 
         EXPECT_FALSE(control->isChecked());
 
@@ -400,7 +425,28 @@ void verifySoftGlassToggle(PointF sample)
         EXPECT_TRUE(control->isChecked());
         EXPECT_EQ(toggles, 1);
 
-        control->setEnabled(false);
+        if (!illuminatesOnPress) {
+            // Verify settled electrical states separately
+            // from the animated user interaction.
+            control->setChecked(false);
+            const double off =
+                controlBrightness(window.grab());
+
+            control->setChecked(true);
+            const double on =
+                controlBrightness(window.grab());
+
+            EXPECT_GT(on, off);
+
+            control->setEnabled(false);
+
+            const double disabled =
+                controlBrightness(window.grab());
+
+            EXPECT_LT(disabled, off);
+        } else {
+            control->setEnabled(false);
+        }
 
         TestInput::click(window, sample);
 
@@ -421,9 +467,9 @@ TEST(SoftGlassMaterialTest, NativeRadioIlluminatesOnPress)
     verifySoftGlassToggle<RadioButton>({34, 40});
 }
 
-TEST(SoftGlassMaterialTest, NativeSwitchIlluminatesOnPress)
+TEST(SoftGlassMaterialTest, NativeSwitchIlluminationFollowsState)
 {
-    verifySoftGlassToggle<Switch>({70, 40});
+    verifySoftGlassToggle<Switch>({70, 40}, false);
 }
 
 #include "ui/segmented_control.h"
@@ -745,6 +791,7 @@ TEST(SoftGlassMaterialTest, DewdropScrollbarIllumination)
                 ? RectF{20, 20, 14, 140}
                 : RectF{20, 20, 140, 14});
 
+            bar->setAlwaysShown(true);
             bar->setPadding(0, 0);
             bar->setRange(50, 100, 0);
 

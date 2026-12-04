@@ -12,6 +12,7 @@
 #include "ui/painter.h"
 #include "ui/theme.h"
 #include "ui/control_renderer.h"
+#include "ui/softglass_material.h"
 
 namespace nord::ui {
 
@@ -52,7 +53,16 @@ void Button::layout()
         controlRenderersFor(theme).recessedButtonLabel);
 
     const double padding = theme.largeSpacing;
-    m_label->setGeometry(localRect().adjusted(padding, 0, -padding, 0));
+    const double displacement =
+        isEnabled() && m_pressed
+            ? softGlassContentOffset(
+                localRect(), theme.mediumRadius,
+                SoftGlassMaterial::Pressed, theme)
+            : 0.;
+
+    m_label->setGeometry(localRect().adjusted(
+        padding, displacement,
+        -padding, displacement));
     m_label->setColor(isEnabled() ? std::nullopt : std::optional<Color>(theme.disabledText));
 }
 
@@ -94,6 +104,7 @@ void Button::pointerPress(const PointerEvent& event)
     if (event.button != MouseButton::Left)
         return;
     m_pressed = true;
+    requestLayout();
     requestPaint();
 }
 
@@ -102,6 +113,7 @@ void Button::pointerRelease(const PointerEvent& event)
     if (!m_pressed)
         return;
     m_pressed = false;
+    requestLayout();
     requestPaint();
     if (localRect().contains(event.position) && onClicked)
         onClicked();
@@ -113,6 +125,7 @@ bool Button::keyPress(const KeyEvent& event)
         return false;
     if (event.key == key::Space) {
         m_pressed = true;
+        requestLayout();
         requestPaint();
         return true;
     }
@@ -129,6 +142,7 @@ bool Button::keyRelease(const KeyEvent& event)
     if (event.key != key::Space || !m_pressed)
         return false;
     m_pressed = false;
+    requestLayout();
     requestPaint();
     if (onClicked)
         onClicked();

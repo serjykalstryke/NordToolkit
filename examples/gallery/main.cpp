@@ -1,6 +1,10 @@
+#include <cstdlib>
 // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
 
+#include "ui/data_grid.h"
+#include "ui/tree_view.h"
+#include "ui/data_grid_records.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -349,14 +353,46 @@ protected:
         const auto roles = softGlassColors(
             *theme.palette, theme.darkMode);
 
+        const char* frost =
+            std::getenv("NORD_SIDEBAR_FROST");
+
+        const bool extraFrost =
+            !frost || std::string(frost) != "0";
+
         GlassMaterial glass;
 
-        glass.blurSigma = 18.;
+        glass.blurSigma =
+            extraFrost ? 24. : 18.;
+
+        if (const char* value =
+                std::getenv("NORD_SIDEBAR_BLUR_SIGMA")) {
+            const double sigma = std::atof(value);
+
+            if (sigma >= 8. && sigma <= 48.)
+                glass.blurSigma = sigma;
+        }
+
+        if (const char* value =
+                std::getenv("NORD_SIDEBAR_BLUR_SIGMA")) {
+            const double sigma = std::atof(value);
+
+            if (sigma >= 8. && sigma <= 48.)
+                glass.blurSigma = sigma;
+        }
+
+        if (const char* value =
+                std::getenv("NORD_SIDEBAR_BLUR_SIGMA")) {
+            const double sigma = std::atof(value);
+
+            if (sigma >= 8. && sigma <= 48.)
+                glass.blurSigma = sigma;
+        }
         glass.bevel = 8.;
         glass.depth = 10.;
         glass.displacement = 4.;
         glass.chroma = .01;
-        glass.saturation = .85;
+        glass.saturation =
+            extraFrost ? .78 : .85;
 
         glass.tintRed = roles.navigation.r / 255.;
         glass.tintGreen = roles.navigation.g / 255.;
@@ -616,6 +652,334 @@ Gallery::Gallery(Window& window)
             });
 
     disabledDrop->setEnabled(false);
+
+    heading(page, "Data Grid");
+
+    {
+        auto model = std::make_shared<SimpleDataGridModel>(
+            std::vector<DataGridColumn>{
+                {"process", "Process", 180, true},
+                {"estimated", "Est. (min)", 110, true},
+                {"actual", "Actual (min)", 120, true},
+                {"complete", "Complete", 100, true},
+                {"details", "Details", 140, false}
+            });
+
+        model->appendRow({
+            {std::string("Ordering metal")},
+            {30.0},
+            {25.0},
+            {true},
+            {DataGridLink{"Open record", "ordering"}, false}
+        });
+
+        model->appendRow({
+            {std::string("Cutting")},
+            {45.0},
+            {40.0},
+            {true},
+            {DataGridLink{"Open record", "cutting"}, false}
+        });
+
+        model->appendRow({
+            {std::string("Bending")},
+            {60.0},
+            {48.0},
+            {false},
+            {DataGridLink{"Open record", "bending"}, false}
+        });
+
+        model->appendRow({
+            {std::string("Welding")},
+            {90.0},
+            {std::monostate{}},
+            {false},
+            {DataGridLink{"Open record", "welding"}, false}
+        });
+
+        model->appendRow({
+            {std::string("Powder coating")},
+            {120.0},
+            {std::monostate{}},
+            {false},
+            {DataGridLink{"Open record", "coating"}, false}
+        });
+
+        auto* grid = page->addChild<DataGrid>();
+
+        grid->setModel(model);
+        grid->setRowHeight(42);
+        grid->setHeaderHeight(42);
+
+        auto* feedback = page->addChild<Label>(
+            "Select a cell or activate a linked record.");
+
+        grid->onCellSelected =
+            [feedback](DataGridIndex index) {
+                feedback->setText(
+                    "Selected row " +
+                    std::to_string(index.row + 1) +
+                    ", column " +
+                    std::to_string(index.column + 1));
+            };
+
+        grid->onCellActivated =
+            [feedback](DataGridIndex index) {
+                feedback->setText(
+                    "Activated row " +
+                    std::to_string(index.row + 1) +
+                    ", column " +
+                    std::to_string(index.column + 1));
+            };
+
+        grid->onLinkActivated =
+            [feedback](const DataGridLink& link) {
+                feedback->setText(
+                    "Linked record: " + link.target);
+            };
+    }
+
+    heading(page, "Nested Data Grid");
+
+    {
+        auto navigator =
+            std::make_shared<DataGridRecordNavigator>();
+
+        const auto makeModel = [] {
+            return std::make_shared<SimpleDataGridModel>(
+                std::vector<DataGridColumn>{
+                    {"operation", "Operation", 200, true},
+                    {"estimated", "Est. (min)", 110, true,
+                        DataGridAlignment::Right,
+                        DataGridValueType::Number},
+                    {"actual", "Actual (min)", 120, true,
+                        DataGridAlignment::Right,
+                        DataGridValueType::Number},
+                    {"details", "Details", 140, false}
+                });
+        };
+
+        auto metal = makeModel();
+
+        metal->appendRow({
+            {std::string("Ordering metal")},
+            {30.}, {25.}, {std::monostate{}}
+        });
+
+        metal->appendRow({
+            {std::string("Cutting")},
+            {45.}, {40.},
+            {DataGridLink{"Open record", "cutting"}}
+        });
+
+        metal->appendRow({
+            {std::string("Bending")},
+            {60.}, {48.}, {std::monostate{}}
+        });
+
+        metal->appendRow({
+            {std::string("Welding")},
+            {90.}, {std::monostate{}}, {std::monostate{}}
+        });
+
+        auto cutting = makeModel();
+
+        cutting->appendRow({
+            {std::string("Machine setup")},
+            {10.}, {8.},
+            {DataGridLink{"Open record", "setup"}}
+        });
+
+        cutting->appendRow({
+            {std::string("Cut material")},
+            {30.}, {28.}, {std::monostate{}}
+        });
+
+        cutting->appendRow({
+            {std::string("Inspection")},
+            {5.}, {4.}, {std::monostate{}}
+        });
+
+        auto setup = makeModel();
+
+        setup->appendRow({
+            {std::string("Load material")},
+            {5.}, {4.}, {std::monostate{}}
+        });
+
+        setup->appendRow({
+            {std::string("Configure machine")},
+            {3.}, {2.}, {std::monostate{}}
+        });
+
+        setup->appendRow({
+            {std::string("Test cut")},
+            {2.}, {2.}, {std::monostate{}}
+        });
+
+        navigator->addRecord({
+            "metal", "Metal shop", metal
+        });
+
+        navigator->addRecord({
+            "cutting", "Cutting", cutting
+        });
+
+        navigator->addRecord({
+            "setup", "Machine setup", setup
+        });
+
+        navigator->openRoot("metal");
+
+        auto* navigation = page->addChild<Row>();
+        navigation->setSpacing(8);
+
+        auto* back = navigation->addChild<Button>("Back");
+        auto* breadcrumb = navigation->addChild<Label>(
+            "Metal shop");
+
+        breadcrumb->setLayoutHints({.fillWidth = true});
+
+        auto* grid = page->addChild<DataGrid>();
+        grid->setLayoutHints({.fillWidth = true});
+        grid->setRowHeight(42);
+        grid->setHeaderHeight(42);
+
+        const auto refresh = [
+            navigator, grid, back, breadcrumb
+        ] {
+            const auto* record = navigator->current();
+
+            if (!record)
+                return;
+
+            grid->setModel(record->model);
+
+            std::string title;
+
+            for (const auto& part :
+                 navigator->breadcrumbTitles()) {
+                if (!title.empty())
+                    title += "  ›  ";
+
+                title += part;
+            }
+
+            breadcrumb->setText(title);
+            back->setEnabled(navigator->canGoBack());
+        };
+
+        grid->onLinkActivated = [
+            navigator, refresh
+        ](const DataGridLink& link) {
+            if (navigator->open(link))
+                refresh();
+        };
+
+        back->onClicked = [navigator, refresh] {
+            if (navigator->goBack())
+                refresh();
+        };
+
+        refresh();
+    }
+
+    heading(page, "Tree View");
+
+    {
+        auto model = std::make_shared<TreeModel>();
+
+        model->addNode({
+            "manufacturing", "Manufacturing", ""
+        });
+
+        model->addNode({
+            "metal", "Metal shop", "manufacturing"
+        });
+
+        model->addNode({
+            "ordering", "Material ordering", "metal"
+        });
+
+        model->addNode({
+            "cutting", "Cutting", "metal"
+        });
+
+        model->addNode({
+            "setup", "Machine setup", "cutting"
+        });
+
+        model->addNode({
+            "inspection", "Inspection", "cutting"
+        });
+
+        model->addNode({
+            "bending", "Bending", "metal"
+        });
+
+        model->addNode({
+            "welding", "Welding", "metal"
+        });
+
+        model->addNode({
+            "coating", "Powder coating", "metal"
+        });
+
+        model->addNode({
+            "wood", "Wood shop", "manufacturing"
+        });
+
+        model->addNode({
+            "wood-cutting", "Cutting", "wood"
+        });
+
+        model->addNode({
+            "fiberglass", "Fiberglass shop",
+            "manufacturing"
+        });
+
+        model->addNode({
+            "molding", "Molding", "fiberglass"
+        });
+
+        model->addNode({
+            "soft-goods", "Soft goods", "manufacturing"
+        });
+
+        auto* tree = page->addChild<TreeView>();
+
+        tree->setLayoutHints({.fillWidth = true});
+        tree->setModel(model);
+
+        tree->setExpanded("manufacturing", true);
+        tree->setExpanded("metal", true);
+        tree->setExpanded("cutting", true);
+
+        tree->setCurrentId("setup");
+
+        auto* status = page->addChild<Label>(
+            "Selected: Machine setup");
+
+        tree->onNodeSelected = [model, status](
+            const std::string& id) {
+
+            const auto* node = model->node(id);
+
+            status->setText(node
+                ? "Selected: " + node->title
+                : "No selection");
+        };
+
+        tree->onNodeActivated = [model, status](
+            const std::string& id) {
+
+            const auto* node = model->node(id);
+
+            if (node)
+                status->setText(
+                    "Activated: " + node->title);
+        };
+    }
 
     heading(page, "Text");
     TextField* field = page->addChild<TextField>();

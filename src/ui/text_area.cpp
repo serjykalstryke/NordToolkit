@@ -28,6 +28,8 @@
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
+#include "ui/softglass_palette.h"
 #include "ui/control_renderer.h"
 #include "ui/color_provider.h"
 #include "ui/translation.h"
@@ -1180,7 +1182,14 @@ void TextArea::paint(Painter& painter)
     };
     draw(color);
     const Color selectedInk =
-        d->selectedTextColor.value_or(theme.highlightedText);
+        d->selectedTextColor.value_or((
+                    theme.palette &&
+                    !theme.reduceTransparency &&
+                    !d->selectionColor
+                        ? softGlassColors(
+                            *theme.palette, false).engraved
+                        : theme.highlightedText
+                ));
 
     if (!selection.empty() && selectedInk != color) {
         canvas->save();

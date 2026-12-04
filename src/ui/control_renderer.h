@@ -522,3 +522,31 @@ const ControlRenderers& controlRenderersFor(
     const Theme& theme);
 
 } // namespace nord::ui
+
+
+namespace nord::ui {
+
+RectF softGlassFlushKeyFace(
+    const RectF& bounds,
+    bool latched);
+
+void paintSoftGlassFlushKey(
+    Painter& painter,
+    const RectF& bounds,
+    double radius,
+    bool enabled,
+    bool hovered,
+    bool latched,
+    bool selected,
+    const Theme& theme,
+    bool navigationHousing = false);
+
+} // namespace nord::ui
+
+
+namespace nord::ui {
+
+bool usesBuiltinSoftGlassNavigation(
+    const Theme& theme);
+
+} // namespace nord::ui

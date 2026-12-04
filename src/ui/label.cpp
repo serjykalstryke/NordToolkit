@@ -579,6 +579,15 @@ void Label::paint(Painter& painter)
             paintText(
                 painter, {0, -pixel},
                 style->upperEdge);
+
+            // Recessed ink receives color transmitted
+            // through the surrounding optical material.
+            painter.save();
+            painter.multiplyOpacity(.90);
+            paintText(painter, {}, std::nullopt);
+            painter.restore();
+
+            return;
         }
     }
 

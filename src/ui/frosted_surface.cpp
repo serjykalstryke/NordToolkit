@@ -3,6 +3,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
+
+#include "include/core/SkBitmap.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkColor.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkImageInfo.h"
+#include "include/core/SkMatrix.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkSamplingOptions.h"
+#include "include/core/SkShader.h"
+
 
 #include "ui/painter.h"
 #include "ui/softglass_palette.h"
@@ -24,6 +37,112 @@ Color mix(Color a, Color b, double amount)
         channel(a.b, b.b),
         255
     };
+}
+
+bool navigationFrostEnabled()
+{
+    const char* value =
+        std::getenv("NORD_SIDEBAR_FROST");
+
+    return !value || std::string(value) != "0";
+}
+
+// Stable microtexture, generated once per thread.
+// Nothing changes between repaints.
+const sk_sp<SkImage>& navigationFrostTexture()
+{
+    static thread_local const auto texture = [] {
+        constexpr int size = 256;
+
+        SkBitmap bitmap;
+
+        bitmap.allocPixels(
+            SkImageInfo::MakeN32Premul(size, size));
+
+        std::uint32_t state = 0xA73F19B5u;
+
+        auto noise = [&state]() {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+
+            return double(state & 65535u)
+                   / 32767.5 - 1.;
+        };
+
+        for (int y = 0; y < size; ++y) {
+            for (int x = 0; x < size; ++x) {
+                // Combine several samples to avoid
+                // harsh, uniformly distributed noise.
+                const double grain =
+                    (noise() + noise() + noise()) / 3.;
+
+                const auto alpha =
+                    static_cast<unsigned>(
+                        std::lround(
+                            std::abs(grain) * 18.));
+
+                const unsigned pigment =
+                    grain >= 0. ? 255u : 0u;
+
+                *bitmap.getAddr32(x, y) =
+                    SkPreMultiplyARGB(
+                        alpha,
+                        pigment,
+                        pigment,
+                        pigment);
+            }
+        }
+
+        bitmap.setImmutable();
+
+        return SkImages::RasterFromBitmap(bitmap);
+    }();
+
+    return texture;
+}
+
+void paintNavigationFrostGrain(
+    Painter& painter,
+    const RectF& rect)
+{
+    const auto& texture =
+        navigationFrostTexture();
+
+    if (!texture)
+        return;
+
+    const auto device =
+        painter.deviceRect(rect);
+
+    // Anchor the texture to the glass housing.
+    // Moving the window does not regenerate the grain.
+    SkMatrix origin;
+
+    origin.setTranslate(
+        SkScalar(device.x),
+        SkScalar(device.y));
+
+    SkPaint paint;
+
+    paint.setShader(
+        texture->makeShader(
+            SkTileMode::kRepeat,
+            SkTileMode::kRepeat,
+            SkSamplingOptions(
+                SkFilterMode::kNearest),
+            &origin));
+
+    paint.setAlphaf(
+        static_cast<float>(painter.opacity()));
+
+    painter.canvas()->drawRect(
+        SkRect::MakeXYWH(
+            device.x,
+            device.y,
+            device.width,
+            device.height),
+        paint);
 }
 
 double defaultDensity(FrostedRole role)
@@ -70,6 +189,9 @@ void paintBuiltinFrostedSurface(
     const bool navigation =
         role == FrostedRole::Navigation;
 
+    const bool textured =
+        navigation && navigationFrostEnabled();
+
     const auto base = navigation
         ? roles.navigation
         : roles.surface;
@@ -90,7 +212,10 @@ void paintBuiltinFrostedSurface(
             navigation ? .15 : .22);
 
     const auto lower =
-        mix(base, roles.shadow, .14);
+        mix(
+            base,
+            roles.shadow,
+            textured ? .07 : .14);
 
     // Diffuse pigmentation through the glass body.
     painter.fillRoundedRect(
@@ -108,12 +233,27 @@ void paintBuiltinFrostedSurface(
     painter.save();
     painter.clipRoundedRect(rect, radius);
 
+    if (textured) {
+        // Broad diffuse illumination through the
+        // glass body, rather than an opaque overlay.
+        painter.fillRoundedRect(
+            rect,
+            radius,
+            LinearGradient::vertical(
+                rect,
+                roles.atmosphere.withAlpha(.065),
+                roles.atmosphere.withAlpha(.015)));
+
+        paintNavigationFrostGrain(
+            painter, rect);
+    }
+
     // Broad reflection along the upper shoulder.
     painter.fillRoundedRect(
         rect, radius,
         LinearGradient::vertical(
             rect,
-            roles.rim.withAlpha(.14),
+            roles.rim.withAlpha(textured ? .09 : .14),
             roles.rim.withAlpha(0.)));
 
     // Inner edge: suggest a polished glass thickness
@@ -125,7 +265,7 @@ void paintBuiltinFrostedSurface(
         painter.strokeRoundedRect(
             inner,
             std::max(0., radius - 1.5),
-            roles.rim.withAlpha(.16));
+            roles.rim.withAlpha(textured ? .10 : .16));
     }
 
     painter.restore();
@@ -133,13 +273,13 @@ void paintBuiltinFrostedSurface(
     // Outer boundary and restrained edge highlight.
     painter.strokeRoundedRect(
         rect, radius,
-        mix(base, roles.rim, .35));
+        mix(base, roles.rim, textured ? .25 : .35));
 
     if (rect.width > 2. * radius + 4.) {
         painter.drawLine(
             {rect.x + radius, rect.y + 1.},
             {rect.right() - radius, rect.y + 1.},
-            roles.rim.withAlpha(.50),
+            roles.rim.withAlpha(textured ? .32 : .50),
             1.);
     }
 }
