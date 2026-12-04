@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
 
+#include "ui/data_grid.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -616,6 +617,92 @@ Gallery::Gallery(Window& window)
             });
 
     disabledDrop->setEnabled(false);
+
+    heading(page, "Data Grid");
+
+    {
+        auto model = std::make_shared<SimpleDataGridModel>(
+            std::vector<DataGridColumn>{
+                {"process", "Process", 180, true},
+                {"estimated", "Est. (min)", 110, true},
+                {"actual", "Actual (min)", 120, true},
+                {"complete", "Complete", 100, true},
+                {"details", "Details", 140, false}
+            });
+
+        model->appendRow({
+            {std::string("Ordering metal")},
+            {30.0},
+            {25.0},
+            {true},
+            {DataGridLink{"Open record", "ordering"}, false}
+        });
+
+        model->appendRow({
+            {std::string("Cutting")},
+            {45.0},
+            {40.0},
+            {true},
+            {DataGridLink{"Open record", "cutting"}, false}
+        });
+
+        model->appendRow({
+            {std::string("Bending")},
+            {60.0},
+            {48.0},
+            {false},
+            {DataGridLink{"Open record", "bending"}, false}
+        });
+
+        model->appendRow({
+            {std::string("Welding")},
+            {90.0},
+            {std::monostate{}},
+            {false},
+            {DataGridLink{"Open record", "welding"}, false}
+        });
+
+        model->appendRow({
+            {std::string("Powder coating")},
+            {120.0},
+            {std::monostate{}},
+            {false},
+            {DataGridLink{"Open record", "coating"}, false}
+        });
+
+        auto* grid = page->addChild<DataGrid>();
+
+        grid->setModel(model);
+        grid->setRowHeight(42);
+        grid->setHeaderHeight(42);
+
+        auto* feedback = page->addChild<Label>(
+            "Select a cell or activate a linked record.");
+
+        grid->onCellSelected =
+            [feedback](DataGridIndex index) {
+                feedback->setText(
+                    "Selected row " +
+                    std::to_string(index.row + 1) +
+                    ", column " +
+                    std::to_string(index.column + 1));
+            };
+
+        grid->onCellActivated =
+            [feedback](DataGridIndex index) {
+                feedback->setText(
+                    "Activated row " +
+                    std::to_string(index.row + 1) +
+                    ", column " +
+                    std::to_string(index.column + 1));
+            };
+
+        grid->onLinkActivated =
+            [feedback](const DataGridLink& link) {
+                feedback->setText(
+                    "Linked record: " + link.target);
+            };
+    }
 
     heading(page, "Text");
     TextField* field = page->addChild<TextField>();

@@ -111,6 +111,8 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/label.h
     ui/layout.h
     ui/list_view.h
+    ui/data_grid_model.h
+    ui/data_grid.h
     ui/sidebar.h
     ui/split_view.h
     ui/menu.h
@@ -216,6 +218,7 @@ add_library(nord-toolkit SHARED
     ui/line_breaks.cpp
     ui/layout.cpp
     ui/list_view.cpp
+    ui/data_grid.cpp
     ui/sidebar.cpp
     ui/split_view.cpp
     ui/menu.cpp
