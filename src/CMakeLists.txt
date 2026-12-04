@@ -112,6 +112,7 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/layout.h
     ui/list_view.h
     ui/data_grid_model.h
+    ui/data_grid_records.h
     ui/data_grid.h
     ui/sidebar.h
     ui/split_view.h

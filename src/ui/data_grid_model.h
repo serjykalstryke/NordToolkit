@@ -34,6 +34,14 @@ enum class DataGridAlignment
     Right
 };
 
+enum class DataGridValueType
+{
+    Automatic,
+    Text,
+    Number,
+    Boolean
+};
+
 struct DataGridColumn
 {
     std::string id;
@@ -41,6 +49,7 @@ struct DataGridColumn
     double width = 160.0;
     bool editable = true;
     DataGridAlignment alignment = DataGridAlignment::Automatic;
+    DataGridValueType valueType = DataGridValueType::Automatic;
 };
 
 struct DataGridCell

@@ -38,6 +38,11 @@ public:
     void setCurrentCell(
         std::optional<DataGridIndex> index);
 
+    bool beginEdit();
+    bool commitEdit();
+    void cancelEdit();
+    bool isEditing() const;
+
     SizeF sizeHint() const override;
 
     bool acceptsPointer() const override { return true; }
@@ -45,6 +50,7 @@ public:
 
     std::function<void(DataGridIndex)> onCellSelected;
     std::function<void(DataGridIndex)> onCellActivated;
+    std::function<void(DataGridIndex)> onCellEdited;
     std::function<void(const DataGridLink&)> onLinkActivated;
 
 protected:
@@ -55,6 +61,20 @@ protected:
 
 private:
     class Body;
+    class Editor;
+
+    Editor* editor_ = nullptr;
+
+    std::optional<DataGridIndex> editing_;
+    DataGridValueType editingType_ =
+        DataGridValueType::Automatic;
+
+    bool canEdit(DataGridIndex index) const;
+    DataGridValueType valueType(DataGridIndex index) const;
+
+    void positionEditor();
+    bool finishEdit(bool commit, bool restoreFocus);
+    void advanceEditor(bool backwards);
     ScrollView* scrollView_ = nullptr;
 
     std::shared_ptr<DataGridModel> model_;

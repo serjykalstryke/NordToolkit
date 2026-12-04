@@ -570,3 +570,373 @@ TEST(ControlsTest, SidebarDividerDoubleClickRestoresTheDefault)
     ASSERT_FALSE(host.finished.empty());
     EXPECT_EQ(host.finished.back(), 190);
 }
+
+#include "ui/data_grid.h"
+
+namespace {
+
+std::shared_ptr<SimpleDataGridModel> gridTestModel()
+{
+    auto model = std::make_shared<SimpleDataGridModel>(
+        std::vector<DataGridColumn>{
+            {"process", "Process", 160., true},
+            {"time", "Minutes", 100., true,
+                DataGridAlignment::Right,
+                DataGridValueType::Number},
+            {"complete", "Complete", 100., true,
+                DataGridAlignment::Center,
+                DataGridValueType::Boolean},
+            {"id", "ID", 100., false},
+            {"details", "Details", 120., false}
+        });
+
+    model->appendRow({
+        {std::string("Cutting")},
+        {45.},
+        {false},
+        {std::string("MET-001")},
+        {DataGridLink{"Open record", "cutting"}}
+    });
+
+    model->appendRow({
+        {std::string("Welding")},
+        {std::monostate{}},
+        {false, false},
+        {std::string("MET-002")},
+        {DataGridLink{"Open record", "welding"}}
+    });
+
+    return model;
+}
+
+TextField* findGridEditor(View* view)
+{
+    if (auto* field = dynamic_cast<TextField*>(view))
+        return field;
+
+    for (const auto& child : view->children()) {
+        if (auto* field = findGridEditor(child.get()))
+            return field;
+    }
+
+    return nullptr;
+}
+
+} // namespace
+
+TEST(DataGridTest, ModelEnforcesReadOnlyCells)
+{
+    auto model = gridTestModel();
+
+    EXPECT_EQ(model->rowCount(), 2u);
+    EXPECT_EQ(model->columnCount(), 5u);
+
+    EXPECT_TRUE(model->setCell(0, 1, 50.));
+    EXPECT_DOUBLE_EQ(
+        std::get<double>(model->cell(0, 1).value), 50.);
+
+    EXPECT_FALSE(model->setCell(
+        0, 3, std::string("Changed")));
+
+    EXPECT_FALSE(model->setCell(1, 2, true));
+    EXPECT_FALSE(model->setCell(99, 0, 10.));
+}
+
+TEST(DataGridTest, CommitsTextAndNumericValues)
+{
+    Window window;
+    auto model = gridTestModel();
+
+    auto* grid = host(
+        window, std::make_unique<DataGrid>(), {800, 300});
+
+    grid->setModel(model);
+    window.grab();
+
+    auto* editor = findGridEditor(grid);
+    ASSERT_NE(editor, nullptr);
+
+    int changes = 0;
+    grid->onCellEdited = [&](DataGridIndex) {
+        ++changes;
+    };
+
+    grid->setCurrentCell(DataGridIndex{0, 0});
+
+    ASSERT_TRUE(grid->beginEdit());
+    editor->setText("Laser cutting");
+
+    TestInput::typeKey(window, key::Return);
+
+    EXPECT_FALSE(grid->isEditing());
+    EXPECT_EQ(
+        std::get<std::string>(model->cell(0, 0).value),
+        "Laser cutting");
+
+    grid->setCurrentCell(DataGridIndex{0, 1});
+
+    ASSERT_TRUE(grid->beginEdit());
+    editor->setText("47.5");
+
+    ASSERT_TRUE(grid->commitEdit());
+
+    EXPECT_DOUBLE_EQ(
+        std::get<double>(model->cell(0, 1).value),
+        47.5);
+
+    EXPECT_EQ(changes, 2);
+}
+
+TEST(DataGridTest, RejectsInvalidNumericValues)
+{
+    Window window;
+    auto model = gridTestModel();
+
+    auto* grid = host(
+        window, std::make_unique<DataGrid>(), {800, 300});
+
+    grid->setModel(model);
+    window.grab();
+
+    auto* editor = findGridEditor(grid);
+    ASSERT_NE(editor, nullptr);
+
+    grid->setCurrentCell(DataGridIndex{0, 1});
+    ASSERT_TRUE(grid->beginEdit());
+
+    for (const auto* invalid : {"abc", "12abc", "nan", "inf"}) {
+        editor->setText(invalid);
+
+        EXPECT_FALSE(grid->commitEdit());
+        EXPECT_TRUE(grid->isEditing());
+
+        EXPECT_DOUBLE_EQ(
+            std::get<double>(model->cell(0, 1).value),
+            45.);
+    }
+
+    grid->cancelEdit();
+    EXPECT_FALSE(grid->isEditing());
+}
+
+TEST(DataGridTest, CancelsEditingWithoutChangingValue)
+{
+    Window window;
+    auto model = gridTestModel();
+
+    auto* grid = host(
+        window, std::make_unique<DataGrid>(), {800, 300});
+
+    grid->setModel(model);
+    window.grab();
+
+    auto* editor = findGridEditor(grid);
+    ASSERT_NE(editor, nullptr);
+
+    grid->setCurrentCell(DataGridIndex{0, 0});
+    ASSERT_TRUE(grid->beginEdit());
+
+    editor->setText("Uncommitted change");
+
+    TestInput::typeKey(window, key::Escape);
+
+    EXPECT_FALSE(grid->isEditing());
+
+    EXPECT_EQ(
+        std::get<std::string>(model->cell(0, 0).value),
+        "Cutting");
+}
+
+TEST(DataGridTest, PreservesEmptyNumericCellType)
+{
+    Window window;
+    auto model = gridTestModel();
+
+    auto* grid = host(
+        window, std::make_unique<DataGrid>(), {800, 300});
+
+    grid->setModel(model);
+    window.grab();
+
+    auto* editor = findGridEditor(grid);
+    ASSERT_NE(editor, nullptr);
+
+    grid->setCurrentCell(DataGridIndex{1, 1});
+    ASSERT_TRUE(grid->beginEdit());
+
+    editor->setText("82.5");
+    ASSERT_TRUE(grid->commitEdit());
+
+    ASSERT_TRUE(std::holds_alternative<double>(
+        model->cell(1, 1).value));
+
+    EXPECT_DOUBLE_EQ(
+        std::get<double>(model->cell(1, 1).value),
+        82.5);
+}
+
+TEST(DataGridTest, TabSkipsReadOnlyCells)
+{
+    Window window;
+    auto model = gridTestModel();
+
+    auto* grid = host(
+        window, std::make_unique<DataGrid>(), {800, 300});
+
+    grid->setModel(model);
+    window.grab();
+
+    auto* editor = findGridEditor(grid);
+    ASSERT_NE(editor, nullptr);
+
+    grid->setCurrentCell(DataGridIndex{0, 2});
+    ASSERT_TRUE(grid->beginEdit());
+
+    editor->setText("true");
+
+    TestInput::typeKey(window, key::Tab);
+
+    EXPECT_TRUE(
+        std::get<bool>(model->cell(0, 2).value));
+
+    ASSERT_TRUE(grid->currentCell().has_value());
+
+    EXPECT_EQ(grid->currentCell()->row, 1u);
+    EXPECT_EQ(grid->currentCell()->column, 0u);
+    EXPECT_TRUE(grid->isEditing());
+
+    grid->cancelEdit();
+}
+
+TEST(DataGridTest, LinkedRecordsActivateInsteadOfEditing)
+{
+    Window window;
+    auto model = gridTestModel();
+
+    auto* grid = host(
+        window, std::make_unique<DataGrid>(), {800, 300});
+
+    grid->setModel(model);
+    window.grab();
+
+    grid->setCurrentCell(DataGridIndex{0, 3});
+    EXPECT_FALSE(grid->beginEdit());
+
+    grid->setCurrentCell(DataGridIndex{1, 2});
+    EXPECT_FALSE(grid->beginEdit());
+
+    grid->setCurrentCell(DataGridIndex{0, 4});
+    EXPECT_FALSE(grid->beginEdit());
+
+    std::string target;
+
+    grid->onLinkActivated = [&](const DataGridLink& link) {
+        target = link.target;
+    };
+
+    grid->setFocus();
+
+    TestInput::typeKey(window, key::Return);
+
+    EXPECT_EQ(target, "cutting");
+    EXPECT_FALSE(grid->isEditing());
+}
+
+#include "ui/data_grid_records.h"
+
+TEST(DataGridRecordTest, NavigatesNestedRecords)
+{
+    DataGridRecordNavigator navigator;
+
+    ASSERT_TRUE(navigator.addRecord({
+        "root", "Metal shop", gridTestModel()
+    }));
+
+    ASSERT_TRUE(navigator.addRecord({
+        "cutting", "Cutting", gridTestModel()
+    }));
+
+    ASSERT_TRUE(navigator.addRecord({
+        "setup", "Machine setup", gridTestModel()
+    }));
+
+    ASSERT_TRUE(navigator.openRoot("root"));
+    EXPECT_FALSE(navigator.canGoBack());
+
+    ASSERT_TRUE(navigator.open(
+        DataGridLink{"Open record", "cutting"}));
+
+    ASSERT_TRUE(navigator.open("setup"));
+
+    EXPECT_EQ(navigator.current()->id, "setup");
+    EXPECT_EQ(navigator.path().size(), 3u);
+
+    EXPECT_EQ(
+        navigator.breadcrumbTitles(),
+        (std::vector<std::string>{
+            "Metal shop", "Cutting", "Machine setup"
+        }));
+
+    ASSERT_TRUE(navigator.goBack());
+    EXPECT_EQ(navigator.current()->id, "cutting");
+
+    ASSERT_TRUE(navigator.navigateTo(0));
+    EXPECT_EQ(navigator.current()->id, "root");
+    EXPECT_FALSE(navigator.canGoBack());
+}
+
+TEST(DataGridRecordTest, PreservesChangesAcrossNavigation)
+{
+    DataGridRecordNavigator navigator;
+
+    auto root = gridTestModel();
+    auto child = gridTestModel();
+
+    ASSERT_TRUE(navigator.addRecord({
+        "root", "Metal shop", root
+    }));
+
+    ASSERT_TRUE(navigator.addRecord({
+        "cutting", "Cutting", child
+    }));
+
+    ASSERT_TRUE(navigator.openRoot("root"));
+    ASSERT_TRUE(navigator.open("cutting"));
+
+    ASSERT_TRUE(navigator.current()->model->setCell(
+        0, 1, 75.));
+
+    ASSERT_TRUE(navigator.goBack());
+    ASSERT_TRUE(navigator.open("cutting"));
+
+    EXPECT_DOUBLE_EQ(
+        std::get<double>(
+            navigator.current()->model->cell(0, 1).value),
+        75.);
+}
+
+TEST(DataGridRecordTest, RejectsMissingAndCircularRecords)
+{
+    DataGridRecordNavigator navigator;
+
+    EXPECT_FALSE(navigator.openRoot("missing"));
+
+    ASSERT_TRUE(navigator.addRecord({
+        "root", "Root", gridTestModel()
+    }));
+
+    ASSERT_TRUE(navigator.addRecord({
+        "child", "Child", gridTestModel()
+    }));
+
+    ASSERT_TRUE(navigator.openRoot("root"));
+    ASSERT_TRUE(navigator.open("child"));
+
+    EXPECT_FALSE(navigator.open("missing"));
+    EXPECT_FALSE(navigator.open("root"));
+    EXPECT_FALSE(navigator.open("child"));
+    EXPECT_FALSE(navigator.navigateTo(99));
+
+    EXPECT_EQ(navigator.current()->id, "child");
+    EXPECT_EQ(navigator.path().size(), 2u);
+}

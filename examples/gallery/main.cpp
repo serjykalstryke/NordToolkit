@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/data_grid.h"
+#include "ui/data_grid_records.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -702,6 +703,151 @@ Gallery::Gallery(Window& window)
                 feedback->setText(
                     "Linked record: " + link.target);
             };
+    }
+
+    heading(page, "Nested Data Grid");
+
+    {
+        auto navigator =
+            std::make_shared<DataGridRecordNavigator>();
+
+        const auto makeModel = [] {
+            return std::make_shared<SimpleDataGridModel>(
+                std::vector<DataGridColumn>{
+                    {"operation", "Operation", 200, true},
+                    {"estimated", "Est. (min)", 110, true,
+                        DataGridAlignment::Right,
+                        DataGridValueType::Number},
+                    {"actual", "Actual (min)", 120, true,
+                        DataGridAlignment::Right,
+                        DataGridValueType::Number},
+                    {"details", "Details", 140, false}
+                });
+        };
+
+        auto metal = makeModel();
+
+        metal->appendRow({
+            {std::string("Ordering metal")},
+            {30.}, {25.}, {std::monostate{}}
+        });
+
+        metal->appendRow({
+            {std::string("Cutting")},
+            {45.}, {40.},
+            {DataGridLink{"Open record", "cutting"}}
+        });
+
+        metal->appendRow({
+            {std::string("Bending")},
+            {60.}, {48.}, {std::monostate{}}
+        });
+
+        metal->appendRow({
+            {std::string("Welding")},
+            {90.}, {std::monostate{}}, {std::monostate{}}
+        });
+
+        auto cutting = makeModel();
+
+        cutting->appendRow({
+            {std::string("Machine setup")},
+            {10.}, {8.},
+            {DataGridLink{"Open record", "setup"}}
+        });
+
+        cutting->appendRow({
+            {std::string("Cut material")},
+            {30.}, {28.}, {std::monostate{}}
+        });
+
+        cutting->appendRow({
+            {std::string("Inspection")},
+            {5.}, {4.}, {std::monostate{}}
+        });
+
+        auto setup = makeModel();
+
+        setup->appendRow({
+            {std::string("Load material")},
+            {5.}, {4.}, {std::monostate{}}
+        });
+
+        setup->appendRow({
+            {std::string("Configure machine")},
+            {3.}, {2.}, {std::monostate{}}
+        });
+
+        setup->appendRow({
+            {std::string("Test cut")},
+            {2.}, {2.}, {std::monostate{}}
+        });
+
+        navigator->addRecord({
+            "metal", "Metal shop", metal
+        });
+
+        navigator->addRecord({
+            "cutting", "Cutting", cutting
+        });
+
+        navigator->addRecord({
+            "setup", "Machine setup", setup
+        });
+
+        navigator->openRoot("metal");
+
+        auto* navigation = page->addChild<Row>();
+        navigation->setSpacing(8);
+
+        auto* back = navigation->addChild<Button>("Back");
+        auto* breadcrumb = navigation->addChild<Label>(
+            "Metal shop");
+
+        breadcrumb->setLayoutHints({.fillWidth = true});
+
+        auto* grid = page->addChild<DataGrid>();
+        grid->setLayoutHints({.fillWidth = true});
+        grid->setRowHeight(42);
+        grid->setHeaderHeight(42);
+
+        const auto refresh = [
+            navigator, grid, back, breadcrumb
+        ] {
+            const auto* record = navigator->current();
+
+            if (!record)
+                return;
+
+            grid->setModel(record->model);
+
+            std::string title;
+
+            for (const auto& part :
+                 navigator->breadcrumbTitles()) {
+                if (!title.empty())
+                    title += "  ›  ";
+
+                title += part;
+            }
+
+            breadcrumb->setText(title);
+            back->setEnabled(navigator->canGoBack());
+        };
+
+        grid->onLinkActivated = [
+            navigator, refresh
+        ](const DataGridLink& link) {
+            if (navigator->open(link))
+                refresh();
+        };
+
+        back->onClicked = [navigator, refresh] {
+            if (navigator->goBack())
+                refresh();
+        };
+
+        refresh();
     }
 
     heading(page, "Text");

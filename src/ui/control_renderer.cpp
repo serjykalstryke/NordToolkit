@@ -942,13 +942,121 @@ void paintCutefishSelection(
     canvas.drawRect(bounds, paint);
 }
 
+// Shared translucent selection material for text controls.
+void paintJellyTextSelection(
+    SkCanvas& canvas,
+    const SkRect& bounds,
+    double scale,
+    Color pigment,
+    const Theme& theme,
+    double radius,
+    double verticalPadding)
+{
+    if (bounds.isEmpty() || pigment.a == 0)
+        return;
+
+    if (!theme.palette || theme.reduceTransparency) {
+        paintSoftGlassSelection(
+            canvas, bounds, scale, pigment, theme, radius);
+        return;
+    }
+
+    // Default selections use the same illuminated
+    // material as selected DataGrid cells.
+    const bool defaultPigment =
+        pigment.r == theme.highlight.r &&
+        pigment.g == theme.highlight.g &&
+        pigment.b == theme.highlight.b;
+
+    if (defaultPigment && scale > 0.) {
+        Painter painter(&canvas, scale);
+
+        constexpr double horizontalPadding = 3.;
+
+        const RectF rect{
+            bounds.left() / scale - horizontalPadding,
+            bounds.top() / scale - verticalPadding,
+            bounds.width() / scale + horizontalPadding * 2.,
+            bounds.height() / scale + verticalPadding * 2.
+        };
+
+        if (rect.width >= 4. && rect.height >= 4.) {
+            painter.save();
+            painter.clip(rect);
+
+            paintSoftGlassMaterial(
+                painter,
+                rect,
+                std::min(radius, rect.height / 2.),
+                SoftGlassMaterial::Engaged,
+                theme);
+
+            painter.restore();
+            return;
+        }
+
+        pigment = softGlassValueLight(1., theme)
+            .withAlpha(double(pigment.a) / 255.);
+    }
+
+    const double rounding = std::clamp(
+        radius * scale,
+        0.,
+        double(std::min(bounds.width(), bounds.height())) / 2.);
+
+    const auto light = softGlassValueLight(1., theme);
+
+    // Composite the optical material as a translucent body.
+    canvas.save();
+    canvas.clipRect(bounds);
+    canvas.saveLayerAlphaf(&bounds, .82f);
+
+    // Preserve the existing selection material and pigment.
+    paintSoftGlassSelection(
+        canvas, bounds, scale, pigment, theme, radius);
+
+    // Soft internal illumination, following the body's contour.
+    // No artificial highlight stripes.
+    SkPaint glow;
+    glow.setAntiAlias(true);
+
+    for (int i = 0; i < 8; ++i) {
+        const double fraction = double(i) / 7.;
+        const double inset =
+            scale * .5 + fraction * rounding * .65;
+
+        const auto core = SkRect::MakeLTRB(
+            bounds.left() + inset,
+            bounds.top() + inset,
+            bounds.right() - inset,
+            bounds.bottom() - inset);
+
+        if (core.isEmpty())
+            continue;
+
+        const auto coreRadius =
+            SkScalar(std::max(0., rounding - inset));
+
+        glow.setColor(
+            light.withAlpha(
+                .035 * double(pigment.a) / 255.).argb());
+
+        canvas.drawRoundRect(
+            core, coreRadius, coreRadius, glow);
+    }
+
+    canvas.restore();
+    canvas.restore();
+}
+
 void paintSoftGlassInputSelection(
     SkCanvas& canvas, const SkRect& bounds,
     double scale, Color pigment,
     const ColorProvider& colors)
 {
-    paintSoftGlassSelection(
-        canvas, bounds, scale, pigment, colors.theme());
+    paintJellyTextSelection(
+        canvas, bounds, scale, pigment,
+        colors.theme(), 5., 2.);
 }
 
 void paintCutefishSegmented(
@@ -2166,9 +2274,9 @@ void paintSoftGlassTextAreaSelection(
     double scale, Color pigment, double radius,
     const ColorProvider& colors)
 {
-    paintSoftGlassSelection(
+    paintJellyTextSelection(
         canvas, bounds, scale, pigment,
-        colors.theme(), radius);
+        colors.theme(), radius, .5);
 }
 
 void paintCutefishFloatingPanelShadow(

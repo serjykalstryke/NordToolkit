@@ -25,6 +25,8 @@
 #include "ui/text_context.h"
 #include "ui/text_lines.h"
 #include "ui/theme.h"
+#include "ui/softglass_material.h"
+#include "ui/softglass_palette.h"
 #include "ui/control_renderer.h"
 #include "ui/translation.h"
 #include "ui/window.h"
@@ -226,7 +228,14 @@ struct TextField::Private
             const size_t start = toDisplay(edit.selectionStart());
             const size_t end = toDisplay(edit.selectionEnd());
             textlayout::TextStyle selected = normal;
-            selected.setColor((selectedTextColor ? selectedTextColor->resolve() : theme.highlightedText).argb());
+            selected.setColor((selectedTextColor ? selectedTextColor->resolve() : (
+                    theme.palette &&
+                    !theme.reduceTransparency &&
+                    !selectionColor
+                        ? softGlassColors(
+                            *theme.palette, false).engraved
+                        : theme.highlightedText
+                )).argb());
             add(0, start);
             builder->pushStyle(selected);
             add(start, end);
