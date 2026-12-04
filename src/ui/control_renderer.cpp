@@ -1,3 +1,4 @@
+#include "ui/flush_key_content.h"
 // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
 
@@ -3055,6 +3056,260 @@ void paintImageSelector(
             state.enabled
                 ? theme.highlight
                 : theme.disabledText);
+}
+
+} // namespace nord::ui
+
+
+namespace nord::ui {
+
+RectF softGlassFlushKeyFace(
+    const RectF& bounds,
+    bool latched)
+{
+    const auto resting =
+        bounds.adjusted(1.25, 1.25, -1.25, -1.25);
+
+    return latched
+        ? resting.adjusted(
+            0., 0., 0., -flushKeyTravel(resting))
+        : resting;
+}
+
+void paintSoftGlassFlushKey(
+    Painter& painter,
+    const RectF& bounds,
+    double radius,
+    bool enabled,
+    bool hovered,
+    bool latched,
+    bool selected,
+    const Theme& theme,
+    bool navigationHousing)
+{
+    if (bounds.width < 12. || bounds.height < 16.)
+        return;
+
+    radius = std::clamp(
+        radius, 0.,
+        std::min(bounds.width, bounds.height) / 2.);
+
+    // Always begin with the unprojected surface.
+    const auto face =
+        softGlassFlushKeyFace(bounds, false);
+
+    const double faceRadius =
+        std::max(1., radius - 1.5);
+
+    if (!theme.palette || theme.reduceTransparency) {
+        painter.fillRoundedRect(
+            bounds, radius,
+            theme.text.withAlpha(.25));
+
+        painter.save();
+
+        if (latched)
+            applyFlushKeyPivot(painter, face);
+
+        painter.fillRoundedRect(
+            face, faceRadius,
+            selected && enabled
+                ? theme.highlight
+                : theme.secondBackground);
+
+        painter.restore();
+        return;
+    }
+
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    const auto light =
+        softGlassValueLight(1., theme);
+
+    const auto housing =
+        navigationHousing
+            ? roles.navigation
+            : theme.background;
+
+    if (navigationHousing) {
+        // A quiet seam in the surrounding material,
+        // rather than an independently raised button.
+        painter.fillRoundedRect(
+            bounds,
+            radius,
+            roles.shadow.withAlpha(
+                latched ? .16 : .09));
+
+        painter.strokeRoundedRect(
+            bounds,
+            radius,
+            roles.rim.withAlpha(
+                enabled ? .20 : .08));
+
+        // The exposed socket is surrounding material.
+        // Avoid a dark strip that reads as a drop shadow.
+        const auto socket =
+            bounds.adjusted(.75, .75, -.75, -.75);
+
+        painter.fillRoundedRect(
+            socket,
+            std::max(1., radius - .75),
+            roles.navigation.withAlpha(
+                latched ? .70 : .35));
+
+        painter.save();
+
+        if (latched)
+            applyFlushKeyPivot(painter, face);
+
+        // Integrate the key with the frosted housing.
+        painter.fillRoundedRect(
+            face,
+            faceRadius,
+            roles.navigation.withAlpha(
+                latched ? .86 : .60));
+
+        if (enabled) {
+            // Slight material separation makes
+            // unselected destinations discoverable.
+            painter.fillRoundedRect(
+                face,
+                faceRadius,
+                roles.rim.withAlpha(
+                    latched ? .015 : .045));
+
+            // Illumination identifies active context.
+            // Expansion alone does not emit light.
+            const double energy =
+                selected ? .82 :
+                latched ? .32 :
+                hovered ? .12 : 0.;
+
+            if (energy > 0.) {
+                painter.fillRoundedRect(
+                    face,
+                    faceRadius,
+                    light.withAlpha(energy));
+            }
+        }
+
+        // Restrained directional shading on the
+        // actual recessed plane.
+        painter.fillRoundedRect(
+            face,
+            faceRadius,
+            LinearGradient::vertical(
+                face,
+                roles.shadow.withAlpha(
+                    latched ? .10 : .015),
+                roles.shadow.withAlpha(
+                    latched ? .03 : .015)));
+
+        painter.restore();
+        return;
+    }
+
+    // Stationary housing and mechanical socket.
+    painter.fillRoundedRect(
+        bounds, radius, housing);
+
+    painter.strokeRoundedRect(
+        bounds, radius, roles.rim.withAlpha(.45));
+
+    const auto cavity =
+        bounds.adjusted(.5, .5, -.5, -.5);
+
+    // The exposed lower wall is in shadow.
+    // It must never resemble a raised underside.
+    painter.fillRoundedRect(
+        cavity,
+        std::max(1., radius - .5),
+        LinearGradient::vertical(
+            cavity,
+            roles.shadow.withAlpha(latched ? .20 : .25),
+            roles.shadow.withAlpha(latched ? .03 : .42)));
+
+    painter.save();
+
+    // The socket wall catches diffuse reflected light.
+    if (latched) {
+        painter.fillRoundedRect(
+            cavity,
+            std::max(1., radius - .5),
+            LinearGradient::vertical(
+                cavity,
+                roles.rim.withAlpha(0.),
+                roles.rim.withAlpha(
+                    navigationHousing ? .06 : .10)));
+    }
+
+    // Transform the entire face as one rigid plane.
+    if (latched)
+        applyFlushKeyPivot(painter, face);
+
+    painter.fillRoundedRect(
+        face, faceRadius, housing);
+
+    painter.fillRoundedRect(
+        face, faceRadius,
+        roles.pigment.withAlpha(
+            enabled
+                ? (navigationHousing ? .12 : .18)
+                : .04));
+
+    const double energy =
+        !enabled ? 0. :
+        selected
+            ? (navigationHousing ? .24
+                : theme.darkMode ? .20 : .40) :
+        latched ? .10 :
+        hovered ? .10 : 0.;
+
+    if (energy > 0.) {
+        painter.fillRoundedRect(
+            face, faceRadius,
+            light.withAlpha(energy));
+    }
+
+    // Light reaches the hinged edge.
+    // The depressed end receives less light.
+    painter.fillRoundedRect(
+        face,
+        faceRadius,
+        LinearGradient::vertical(
+            face,
+            latched
+                ? roles.shadow.withAlpha(.08)
+                : roles.rim.withAlpha(.18),
+            roles.shadow.withAlpha(
+                latched ? .16 : .04)));
+
+    painter.strokeRoundedRect(
+        face,
+        faceRadius,
+        roles.rim.withAlpha(
+            latched ? .06 : .25));
+
+    painter.restore();
+}
+
+} // namespace nord::ui
+
+
+namespace nord::ui {
+
+bool usesBuiltinSoftGlassNavigation(
+    const Theme& theme)
+{
+    const auto& active =
+        controlRenderersFor(theme);
+
+    return
+        active.paintNavigation ==
+            softGlassRenderers.paintNavigation &&
+        active.navigationTextStyle ==
+            softGlassRenderers.navigationTextStyle;
 }
 
 } // namespace nord::ui

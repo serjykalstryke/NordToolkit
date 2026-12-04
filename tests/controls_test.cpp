@@ -940,3 +940,135 @@ TEST(DataGridRecordTest, RejectsMissingAndCircularRecords)
     EXPECT_EQ(navigator.current()->id, "child");
     EXPECT_EQ(navigator.path().size(), 2u);
 }
+
+#include "ui/tree_view.h"
+
+TEST(TreeViewTest, RejectsInvalidHierarchy)
+{
+    TreeModel model;
+
+    EXPECT_FALSE(model.addNode({
+        "child", "Child", "missing"
+    }));
+
+    ASSERT_TRUE(model.addNode({
+        "root", "Root", ""
+    }));
+
+    EXPECT_FALSE(model.addNode({
+        "root", "Duplicate", ""
+    }));
+
+    ASSERT_TRUE(model.addNode({
+        "child", "Child", "root"
+    }));
+
+    EXPECT_EQ(model.children("root").size(), 1u);
+    EXPECT_TRUE(model.hasChildren("root"));
+    EXPECT_FALSE(model.hasChildren("child"));
+}
+
+TEST(TreeViewTest, ExpandsAndCollapses)
+{
+    TreeView tree;
+
+    auto model = std::make_shared<TreeModel>();
+
+    model->addNode({"root", "Root", ""});
+    model->addNode({"child", "Child", "root"});
+    model->addNode({"leaf", "Leaf", "child"});
+
+    tree.setModel(model);
+
+    EXPECT_EQ(tree.visibleNodeCount(), 1u);
+
+    ASSERT_TRUE(tree.setExpanded("root", true));
+    EXPECT_EQ(tree.visibleNodeCount(), 2u);
+
+    ASSERT_TRUE(tree.setExpanded("child", true));
+    EXPECT_EQ(tree.visibleNodeCount(), 3u);
+
+    ASSERT_TRUE(tree.setCurrentId("leaf"));
+
+    ASSERT_TRUE(tree.setExpanded("child", false));
+
+    EXPECT_EQ(tree.visibleNodeCount(), 2u);
+    EXPECT_EQ(tree.currentId(), "child");
+
+    ASSERT_TRUE(tree.setExpanded("root", false));
+
+    EXPECT_EQ(tree.visibleNodeCount(), 1u);
+    EXPECT_EQ(tree.currentId(), "root");
+}
+
+TEST(TreeViewTest, KeyboardNavigationAndActivation)
+{
+    Window window;
+
+    auto* tree = host(
+        window,
+        std::make_unique<TreeView>(),
+        {400, 350});
+
+    auto model = std::make_shared<TreeModel>();
+
+    model->addNode({"root", "Root", ""});
+    model->addNode({"child", "Child", "root"});
+
+    tree->setModel(model);
+    window.grab();
+
+    ASSERT_TRUE(tree->setCurrentId("root"));
+    tree->setFocus();
+
+    TestInput::typeKey(window, key::Right);
+
+    EXPECT_TRUE(tree->isExpanded("root"));
+
+    TestInput::typeKey(window, key::Right);
+
+    EXPECT_EQ(tree->currentId(), "child");
+
+    std::string activated;
+
+    tree->onNodeActivated = [&](
+        const std::string& id) {
+        activated = id;
+    };
+
+    TestInput::typeKey(window, key::Return);
+
+    EXPECT_EQ(activated, "child");
+
+    TestInput::typeKey(window, key::Left);
+
+    EXPECT_EQ(tree->currentId(), "root");
+
+    TestInput::typeKey(window, key::Left);
+
+    EXPECT_FALSE(tree->isExpanded("root"));
+}
+
+TEST(TreeViewTest, RetainsNestedExpansion)
+{
+    TreeView tree;
+
+    auto model = std::make_shared<TreeModel>();
+
+    model->addNode({"root", "Root", ""});
+    model->addNode({"child", "Child", "root"});
+    model->addNode({"leaf", "Leaf", "child"});
+
+    tree.setModel(model);
+
+    tree.setExpanded("root", true);
+    tree.setExpanded("child", true);
+
+    tree.setExpanded("root", false);
+    EXPECT_EQ(tree.visibleNodeCount(), 1u);
+
+    tree.setExpanded("root", true);
+
+    EXPECT_TRUE(tree.isExpanded("child"));
+    EXPECT_EQ(tree.visibleNodeCount(), 3u);
+}

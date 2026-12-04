@@ -1,7 +1,9 @@
+#include <cstdlib>
 // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ui/data_grid.h"
+#include "ui/tree_view.h"
 #include "ui/data_grid_records.h"
 #include <algorithm>
 #include <cmath>
@@ -351,14 +353,46 @@ protected:
         const auto roles = softGlassColors(
             *theme.palette, theme.darkMode);
 
+        const char* frost =
+            std::getenv("NORD_SIDEBAR_FROST");
+
+        const bool extraFrost =
+            !frost || std::string(frost) != "0";
+
         GlassMaterial glass;
 
-        glass.blurSigma = 18.;
+        glass.blurSigma =
+            extraFrost ? 24. : 18.;
+
+        if (const char* value =
+                std::getenv("NORD_SIDEBAR_BLUR_SIGMA")) {
+            const double sigma = std::atof(value);
+
+            if (sigma >= 8. && sigma <= 48.)
+                glass.blurSigma = sigma;
+        }
+
+        if (const char* value =
+                std::getenv("NORD_SIDEBAR_BLUR_SIGMA")) {
+            const double sigma = std::atof(value);
+
+            if (sigma >= 8. && sigma <= 48.)
+                glass.blurSigma = sigma;
+        }
+
+        if (const char* value =
+                std::getenv("NORD_SIDEBAR_BLUR_SIGMA")) {
+            const double sigma = std::atof(value);
+
+            if (sigma >= 8. && sigma <= 48.)
+                glass.blurSigma = sigma;
+        }
         glass.bevel = 8.;
         glass.depth = 10.;
         glass.displacement = 4.;
         glass.chroma = .01;
-        glass.saturation = .85;
+        glass.saturation =
+            extraFrost ? .78 : .85;
 
         glass.tintRed = roles.navigation.r / 255.;
         glass.tintGreen = roles.navigation.g / 255.;
@@ -848,6 +882,103 @@ Gallery::Gallery(Window& window)
         };
 
         refresh();
+    }
+
+    heading(page, "Tree View");
+
+    {
+        auto model = std::make_shared<TreeModel>();
+
+        model->addNode({
+            "manufacturing", "Manufacturing", ""
+        });
+
+        model->addNode({
+            "metal", "Metal shop", "manufacturing"
+        });
+
+        model->addNode({
+            "ordering", "Material ordering", "metal"
+        });
+
+        model->addNode({
+            "cutting", "Cutting", "metal"
+        });
+
+        model->addNode({
+            "setup", "Machine setup", "cutting"
+        });
+
+        model->addNode({
+            "inspection", "Inspection", "cutting"
+        });
+
+        model->addNode({
+            "bending", "Bending", "metal"
+        });
+
+        model->addNode({
+            "welding", "Welding", "metal"
+        });
+
+        model->addNode({
+            "coating", "Powder coating", "metal"
+        });
+
+        model->addNode({
+            "wood", "Wood shop", "manufacturing"
+        });
+
+        model->addNode({
+            "wood-cutting", "Cutting", "wood"
+        });
+
+        model->addNode({
+            "fiberglass", "Fiberglass shop",
+            "manufacturing"
+        });
+
+        model->addNode({
+            "molding", "Molding", "fiberglass"
+        });
+
+        model->addNode({
+            "soft-goods", "Soft goods", "manufacturing"
+        });
+
+        auto* tree = page->addChild<TreeView>();
+
+        tree->setLayoutHints({.fillWidth = true});
+        tree->setModel(model);
+
+        tree->setExpanded("manufacturing", true);
+        tree->setExpanded("metal", true);
+        tree->setExpanded("cutting", true);
+
+        tree->setCurrentId("setup");
+
+        auto* status = page->addChild<Label>(
+            "Selected: Machine setup");
+
+        tree->onNodeSelected = [model, status](
+            const std::string& id) {
+
+            const auto* node = model->node(id);
+
+            status->setText(node
+                ? "Selected: " + node->title
+                : "No selection");
+        };
+
+        tree->onNodeActivated = [model, status](
+            const std::string& id) {
+
+            const auto* node = model->node(id);
+
+            if (node)
+                status->setText(
+                    "Activated: " + node->title);
+        };
     }
 
     heading(page, "Text");

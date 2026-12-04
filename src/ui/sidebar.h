@@ -77,6 +77,7 @@ private:
     bool m_compact = false;
     bool m_selected = false;
     bool m_branchActive = false;
+    std::optional<bool> m_disclosureExpanded;
     bool m_hovered = false;
     bool m_pressed = false;
     bool m_keyboardPressed = false;
