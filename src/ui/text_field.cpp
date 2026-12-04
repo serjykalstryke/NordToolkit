@@ -129,6 +129,7 @@ struct TextField::Private
 
     // Logical pixels the text is scrolled by to keep the cursor in sight.
     double scrollX = 0;
+    bool manualScroll = false;
     bool caretVisible = true;
     int blinkTimer = 0;
     bool selecting = false;
@@ -683,10 +684,12 @@ void TextField::paint(Painter& painter)
     const double caretWidth = caretPixels / scale;
     const double caret = d->caretX(d->caretDisplayOffset());
     const double textWidth = text->getMaxIntrinsicWidth();
-    if (caret - d->scrollX > width - caretWidth)
-        d->scrollX = caret - width + caretWidth;
-    if (caret - d->scrollX < 0)
-        d->scrollX = caret;
+    if (!d->manualScroll) {
+        if (caret - d->scrollX > width - caretWidth)
+            d->scrollX = caret - width + caretWidth;
+        if (caret - d->scrollX < 0)
+            d->scrollX = caret;
+    }
     d->scrollX = std::max(0.0, std::min(d->scrollX, textWidth + caretWidth - width));
 
     // One line box, centred in the field, unsnapped.
@@ -894,6 +897,47 @@ void TextField::focusOut()
     d->preedit.clear();
     d->dirty = true;
     requestPaint();
+}
+
+bool TextField::scroll(const ScrollEvent& event)
+{
+    // Horizontal touchpad gestures and Shift+wheel.
+    // Ordinary vertical scrolling remains available to
+    // the containing page.
+
+    double delta = event.deltaX;
+
+    if (delta == 0 && event.value120X != 0)
+        delta = event.value120X / 120.0 * 40.0;
+
+    if (delta == 0 && (event.modifiers & ShiftModifier)) {
+        delta = event.deltaY;
+
+        if (delta == 0 && event.value120Y != 0)
+            delta = event.value120Y / 120.0 * 40.0;
+    }
+
+    if (delta == 0 || event.stop)
+        return false;
+
+    const double maximum = std::max(
+        0.0,
+        double(d->layout(isEnabled())->getMaxIntrinsicWidth())
+            + 1.0 - contentWidth());
+
+    const double next = std::clamp(
+        d->scrollX + delta, 0.0, maximum);
+
+    if (next == d->scrollX)
+        return false;
+
+    d->manualScroll = true;
+    d->scrollX = next;
+
+    requestPaint();
+    updateTextInput();
+
+    return true;
 }
 
 bool TextField::keyPress(const KeyEvent& event)
@@ -1110,6 +1154,7 @@ bool TextField::edited()
 
 void TextField::moved()
 {
+    d->manualScroll = false;
     d->savedRevision = d->edit.revision();
     if (d->validator)
         d->savedEdit = d->edit;

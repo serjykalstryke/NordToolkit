@@ -3,6 +3,7 @@
 
 #include "ui/color_provider.h"
 #include "ui/control_renderer.h"
+#include "ui/softglass_material.h"
 #include "ui/dialog_window.h"
 
 #include <algorithm>
@@ -181,9 +182,20 @@ SizeF DialogButton::sizeHint() const
 
 void DialogButton::layout()
 {
-    m_label->setGeometry(localRect());
-
     const auto& colors = ColorProvider::current();
+    const auto& theme = colors.theme();
+
+    const auto material =
+        !isEnabled() ? SoftGlassMaterial::Disabled :
+        m_pressed ? SoftGlassMaterial::Pressed :
+        m_primary ? SoftGlassMaterial::Engaged :
+        SoftGlassMaterial::Resin;
+
+    const double dy = softGlassContentOffset(
+        localRect(), 9., material, theme);
+
+    m_label->setGeometry(
+        localRect().adjusted(0, dy, 0, dy));
 
     const DialogButtonRenderState state{
         .enabled = isEnabled(),

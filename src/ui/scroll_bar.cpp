@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <chrono>
 
+#include "include/core/SkCanvas.h"
+
 #include "base/event_loop.h"
 #include "ui/animation.h"
 #include "ui/application.h"
@@ -50,13 +52,23 @@ void ScrollBar::setRange(double viewport, double content, double position)
 {
     if (viewport == m_viewport && content == m_content && position == m_position)
         return;
+    const bool positionChanged = position != m_position;
+
     m_viewport = viewport;
     m_content = content;
     m_position = position;
-    if (controlRenderersFor(Theme::current())
-            .persistentScrollBar.value_or(false) ||
-        m_opacity > 0)
-        requestPaint();
+
+    if (positionChanged && isNeeded() && window()) {
+        if (m_hideTimer) {
+            Application::instance()->loop()
+                .stopTimer(m_hideTimer);
+            m_hideTimer = 0;
+        }
+
+        fadeTo(1.0);
+    }
+
+    requestPaint();
     updateShown();
 }
 
@@ -123,6 +135,13 @@ void ScrollBar::paint(Painter& painter)
     if (!isNeeded())
         return;
 
+    const double opacity = m_alwaysShown
+        ? 1.0
+        : std::clamp(m_opacity, 0.0, 1.0);
+
+    if (opacity <= 0.0)
+        return;
+
     const auto& theme = Theme::current();
 
     const auto& renderers = controlRenderersFor(theme);
@@ -136,7 +155,7 @@ void ScrollBar::paint(Painter& painter)
         .dragging = m_dragging,
         .hovered = m_hovered,
         .moving = m_moving,
-        .opacity = m_opacity,
+        .opacity = 1.0,
         .trackStart = m_startPadding,
         .trackLength = trackLength(),
         .handleStart = handleStart(),
@@ -144,8 +163,21 @@ void ScrollBar::paint(Painter& painter)
         .thickness = renderers.scrollBarThickness
     };
 
+    painter.save();
+    painter.clip(localRect());
+
+    auto* canvas = painter.canvas();
+
+    if (opacity < 1.0)
+        canvas->saveLayerAlphaf(nullptr, float(opacity));
+
     renderers.paintScrollBar(
         painter, localRect(), state, colors);
+
+    if (opacity < 1.0)
+        canvas->restore();
+
+    painter.restore();
 }
 
 void ScrollBar::pointerEnter()
@@ -172,6 +204,7 @@ void ScrollBar::pointerPress(const PointerEvent& event)
         m_dragging = true;
         m_dragOffset = point - start;
         requestPaint();
+        updateShown();
         return;
     }
     // Outside the handle a press turns a page towards it.
@@ -213,7 +246,7 @@ void ScrollBar::updateShown()
         return;
     }
     // A bar that never started to show stays hidden.
-    if (m_opacity <= 0 || m_hideTimer || m_fadeTo == 0)
+    if (m_hideTimer || m_fadeTo == 0)
         return;
     m_hideTimer = loop.startTimer(kHideDelay, false, [this] {
         m_hideTimer = 0;

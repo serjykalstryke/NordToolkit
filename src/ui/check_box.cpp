@@ -12,6 +12,7 @@
 #include "ui/cell_layout.h"
 #include "ui/theme.h"
 #include "ui/control_renderer.h"
+#include "ui/softglass_material.h"
 
 namespace nord::ui {
 
@@ -44,6 +45,7 @@ void CheckBox::layout()
 void CheckBox::checkedChanged(bool)
 {
     m_check->setVisible(isChecked());
+    requestLayout();
 }
 
 void CheckBox::paintIndicator(Painter& painter, const RectF& rect)

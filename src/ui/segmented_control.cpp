@@ -15,6 +15,7 @@
 #include "ui/painter.h"
 #include "ui/theme.h"
 #include "ui/control_renderer.h"
+#include "ui/softglass_material.h"
 
 namespace nord::ui {
 
@@ -42,8 +43,37 @@ public:
     Label* label() const { return m_label; }
     bool acceptsFocus() const override { return true; }
 
+    void updateLabelGeometry()
+    {
+        const auto& theme = Theme::current();
+
+        const int i = index();
+
+        const auto material =
+            !m_control->isEnabled()
+                ? SoftGlassMaterial::Disabled :
+            i == m_control->m_pressed
+                ? SoftGlassMaterial::Pressed :
+            i == m_control->m_current
+                ? SoftGlassMaterial::Engaged :
+            SoftGlassMaterial::Resin;
+
+        const auto face =
+            localRect().adjusted(2, 2, -2, -2);
+
+        const double dy = softGlassContentOffset(
+            face, theme.mediumRadius,
+            material, theme);
+
+        m_label->setGeometry(
+            localRect().adjusted(0, dy, 0, dy));
+    }
+
 protected:
-    void layout() override { m_label->setGeometry(localRect()); }
+    void layout() override
+    {
+        updateLabelGeometry();
+    }
 
     bool keyPress(const KeyEvent& event) override
     {
@@ -251,6 +281,8 @@ void SegmentedControl::updateColors()
 
         label->setColor(style.color);
         label->setRecessed(style.recessed);
+
+        m_segments[i]->updateLabelGeometry();
     }
 }
 

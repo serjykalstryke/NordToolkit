@@ -252,7 +252,9 @@ Image resinImage(int width, int height, int radius,
             // Internal illumination increases the apparent
             // opacity of the material through emitted light.
             if (lit)
-                opacity = .72 + .22 * pool + .08 * shoulder;
+                opacity = .64 + .18 * pool + .12 * shoulder;
+            else
+                opacity -= .04 * (1. - shoulder);
 
             // Compact controls need a stronger internal
             // emitter to remain legible beside their bevels.
@@ -285,6 +287,34 @@ Image resinImage(int width, int height, int radius,
     }
 
     return image;
+}
+
+RectF opticalBodyRect(
+    RectF rect, double radius,
+    SoftGlassMaterial kind)
+{
+    radius = std::clamp(radius, 0.,
+        std::min(rect.width, rect.height) / 2.);
+
+    const double seam =
+        std::clamp(radius * .20, 1.5, 3.5);
+
+    const bool pressed =
+        kind == SoftGlassMaterial::Pressed;
+
+    const bool down =
+        kind == SoftGlassMaterial::Inset ||
+        kind == SoftGlassMaterial::Pressed ||
+        kind == SoftGlassMaterial::Engaged ||
+        kind == SoftGlassMaterial::NavEngaged;
+
+    return rect.adjusted(
+        pressed ? seam * 1.25 : seam,
+        pressed ? seam * 2.2 :
+            down ? seam * 1.5 : seam * .45,
+        pressed ? -seam * 1.25 : -seam,
+        pressed ? -seam * .25 :
+            down ? -seam * .55 : -seam * 1.3);
 }
 
 using CacheKey = std::tuple<
@@ -400,16 +430,8 @@ void paintSoftGlassMaterial(
         rect, radius,
         roles.shadow.withAlpha(down ? .48 : .22));
 
-    const bool momentaryPress =
-        kind == SoftGlassMaterial::Pressed;
-
-    const auto body = rect.adjusted(
-        momentaryPress ? seam * 1.25 : seam,
-        momentaryPress ? seam * 2.2 :
-            down ? seam * 1.5 : seam * .45,
-        momentaryPress ? -seam * 1.25 : -seam,
-        momentaryPress ? -seam * .25 :
-            down ? -seam * .55 : -seam * 1.3);
+    const auto body =
+        opticalBodyRect(rect, radius, kind);
 
     if (body.width < 2 || body.height < 2)
         return;
@@ -469,6 +491,25 @@ void paintSoftGlassMaterial(
     p.restore();
 
     p.drawImage(it->second, body);
+}
+
+double softGlassContentOffset(
+    RectF rect, double radius,
+    SoftGlassMaterial material,
+    const Theme& theme)
+{
+    if (!theme.palette || theme.reduceTransparency ||
+        rect.width < 2. || rect.height < 2.)
+        return 0.;
+
+    const auto resting = opticalBodyRect(
+        rect, radius, SoftGlassMaterial::Resin);
+
+    const auto current = opticalBodyRect(
+        rect, radius, material);
+
+    return (current.y + current.height / 2.)
+         - (resting.y + resting.height / 2.);
 }
 
 Color softGlassValueLight(

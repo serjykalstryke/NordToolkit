@@ -231,7 +231,9 @@ void paintSoftGlassRadioButton(
 
         painter.fillEllipse(mark,
             state.enabled
-                ? roles.engraved
+                ? (theme.reduceTransparency
+                    ? roles.engraved
+                    : roles.engraved.withAlpha(.88))
                 : theme.disabledText);
     }
 }
@@ -270,44 +272,146 @@ void paintSoftGlassSwitch(
     const auto roles = softGlassColors(
         *theme.palette, theme.darkMode);
 
-    paintSoftGlassMaterial(
-        painter, rect, rect.height / 2,
-        toggleMaterial(state), theme);
+    const double radius = rect.height / 2.;
 
-    const double travel =
-        rect.width - kHandle - 2 * kHandleMargin;
+    handlePosition = std::clamp(
+        handlePosition, 0., 1.);
+
+    colorPosition = std::clamp(
+        colorPosition, 0., 1.);
+
+    // Electrical state is independent of pointer pressure.
+    // Disabled: no emission.
+    // Off: low standby illumination.
+    // On: full internal illumination.
+
+    const double energy = state.enabled
+        ? .18 + .82 * colorPosition
+        : 0.;
+
+    const auto light =
+        softGlassValueLight(1., theme);
+
+    const auto deep =
+        mix(roles.well, roles.shadow, .60);
+
+    const auto base =
+        mix(deep, roles.pigment, .20);
+
+    // Fixed receiving housing. It never depresses.
+
+    painter.fillRoundedRect(
+        rect, radius, deep);
+
+    const auto inner =
+        rect.adjusted(1.5, 1.5, -1.5, -1.5);
+
+    const double innerRadius =
+        std::max(0., radius - 1.5);
+
+    if (inner.width > 0. && inner.height > 0.) {
+        painter.fillRoundedRect(
+            inner, innerRadius,
+            LinearGradient::vertical(
+                inner,
+                mix(base, roles.shadow, .20),
+                base));
+
+        if (energy > 0.) {
+            if (theme.reduceTransparency) {
+                painter.fillRoundedRect(
+                    inner, innerRadius,
+                    mix(base, light, energy));
+            } else {
+                // Light transmitted through the jelly body.
+
+                painter.fillRoundedRect(
+                    inner, innerRadius,
+                    light.withAlpha(.72 * energy));
+
+                const auto core = inner.adjusted(
+                    1., 2., -1., -2.);
+
+                if (core.width > 0. &&
+                    core.height > 0.) {
+
+                    painter.fillRoundedRect(
+                        core,
+                        core.height / 2.,
+                        light.withAlpha(.68 * energy));
+                }
+
+                painter.strokeRoundedRect(
+                    inner, innerRadius,
+                    light.withAlpha(.32 * energy));
+            }
+        }
+    }
+
+    // Permanent polished perimeter.
+
+    painter.strokeRoundedRect(
+        rect, radius,
+        roles.shadow.withAlpha(.65));
+
+    if (!theme.reduceTransparency) {
+        painter.strokeRoundedRect(
+            inner, innerRadius,
+            roles.rim.withAlpha(
+                state.enabled ? .35 : .12));
+    }
+
+    // Independent horizontal actuator.
+    // No vertical displacement or button depression.
+
+    const double travel = std::max(
+        0., rect.width - kHandle - 2 * kHandleMargin);
 
     const RectF handle{
-        rect.x + kHandleMargin + travel * handlePosition,
-        rect.y + (rect.height - kHandle) / 2,
+        rect.x + kHandleMargin +
+            travel * handlePosition,
+        rect.y + (rect.height - kHandle) / 2.,
         kHandle, kHandle
     };
 
-    // A contrasting molded actuator remains visible
-    // against both illuminated and unlit tracks.
     const auto upper = state.enabled
-        ? roles.rim
-        : mix(roles.rim, roles.surface, .35);
+        ? mix(roles.rim, light, .12 * energy)
+        : mix(roles.well, roles.surface, .35);
 
     const auto lower =
         mix(upper, roles.shadow, .45);
 
-    if (!theme.reduceTransparency)
+    if (!theme.reduceTransparency) {
         painter.drawShadow(
-            handle, kHandle / 2, .8,
-            roles.shadow.withAlpha(.55), {0, .5});
+            handle, kHandle / 2., .8,
+            roles.shadow.withAlpha(.55),
+            {0., .5});
+    }
 
     painter.fillRoundedRect(
-        handle, kHandle / 2,
+        handle, kHandle / 2.,
         LinearGradient::vertical(
             handle, upper, lower));
 
     painter.strokeRoundedRect(
-        handle, kHandle / 2, roles.border);
+        handle, kHandle / 2.,
+        roles.border);
+
+    if (!theme.reduceTransparency &&
+        state.enabled) {
+
+        const auto reflection =
+            handle.adjusted(2., 2., -2., -2.);
+
+        painter.strokeRoundedRect(
+            reflection,
+            reflection.height / 2.,
+            roles.rim.withAlpha(.40));
+    }
 
     if (state.focused)
         paintSoftGlassFocus(
-            painter, rect, rect.height / 2, theme);
+            painter, rect, radius, theme);
 }
 
 CheckMarkStyle cutefishCheckMark(
@@ -329,7 +433,7 @@ CheckMarkStyle softGlassCheckMark(
 
     return {
         enabled ? roles.engraved : theme.disabledText,
-        1.
+        enabled && !theme.reduceTransparency ? .88 : 1.
     };
 }
 
@@ -1266,7 +1370,13 @@ void paintSoftGlassNavigation(
 
     if (state.enabled && state.branchActive) {
         painter.fillRoundedRect(
-            {5., bounds.height / 2 - 5., 3., 10.},
+            {
+                5.,
+                bounds.height / 2 - 5. +
+                    softGlassContentOffset(
+                        bounds, radius, material, theme),
+                3., 10.
+            },
             1.5,
             softGlassValueLight(1., theme));
     }
@@ -1363,111 +1473,138 @@ void paintCutefishScrollBar(
 }
 
 void paintSoftGlassScrollBar(
-    Painter& painter, const RectF& bounds,
+    Painter& painter,
+    const RectF& bounds,
     const ScrollBarRenderState& state,
     const ColorProvider& colors)
 {
-    constexpr double inset = 1.;
-
-    const auto appearance = softGlassTheme(
-        colors.theme(), *colors.theme().palette,
-        colors.darkMode());
-
-    const auto roles = softGlassColors(
-        *appearance.palette, appearance.darkMode);
-
-    const bool vertical = state.vertical;
-
-
-
-    const double cross =
-        vertical ? bounds.width : bounds.height;
-
-    const double thumbWidth = cross - 2 * inset;
-    const double channelWidth = std::min(6., thumbWidth);
-
-    if (thumbWidth < 2. || state.trackLength < 2.)
+    if (state.opacity <= 0. ||
+        state.handleLength <= 0.)
         return;
 
-    const double channelOffset =
-        (cross - channelWidth) / 2;
+    const auto& theme = colors.theme();
 
-    const RectF channel = vertical
+    // A floating handle, with no painted track.
+    constexpr double inset = 1.;
+
+    const RectF handle = state.vertical
         ? RectF{
-            channelOffset, state.trackStart,
-            channelWidth, state.trackLength
-          }
+            bounds.x + inset,
+            bounds.y + state.handleStart,
+            bounds.width - inset * 2.,
+            state.handleLength
+        }
         : RectF{
-            state.trackStart, channelOffset,
-            state.trackLength, channelWidth
-          };
-
-    // Recessed channel behind the travelling droplet.
-    if (appearance.reduceTransparency) {
-        painter.fillRoundedRect(
-            channel, channelWidth / 2, roles.well);
-    } else {
-        painter.fillRoundedRect(
-            channel, channelWidth / 2,
-            LinearGradient{
-                channel.topLeft(),
-                vertical
-                    ? PointF{channel.right(), channel.y}
-                    : PointF{channel.x, channel.bottom()},
-                {
-                    {0., roles.shadow.withAlpha(.85)},
-                    {.55, roles.well.withAlpha(.75)},
-                    {1., roles.rim.withAlpha(.35)}
-                }
-            });
-    }
-
-    painter.strokeRoundedRect(
-        channel, channelWidth / 2,
-        roles.border.withAlpha(.75));
-
-    const RectF thumb = vertical
-        ? RectF{
-            inset, state.handleStart,
-            thumbWidth, state.handleLength
-          }
-        : RectF{
-            state.handleStart, inset,
-            state.handleLength, thumbWidth
-          };
-
-    const double illumination =
-        !state.enabled ? 0. :
-        state.dragging ? 1. :
-        state.hovered || state.moving ? .44 : .32;
-
-    // Use the same curved optics in both orientations.
-    painter.save();
-
-    if (vertical) {
-        const PointF center{
-            thumb.x + thumb.width / 2,
-            thumb.y + thumb.height / 2
+            bounds.x + state.handleStart,
+            bounds.y + inset,
+            state.handleLength,
+            bounds.height - inset * 2.
         };
 
-        painter.rotate(90., center);
+    if (handle.width <= 2. || handle.height <= 2.)
+        return;
 
-        paintSoftGlassDewdrop(
-            painter,
-            {
-                center.x - thumb.height / 2,
-                center.y - thumb.width / 2,
-                thumb.height, thumb.width
-            },
-            thumbWidth / 2,
-            illumination, appearance);
-    } else {
-        paintSoftGlassDewdrop(
-            painter, thumb, thumbWidth / 2,
-            illumination, appearance);
+    const double radius =
+        std::min(handle.width, handle.height) / 2.;
+
+    const double opacity =
+        std::clamp(state.opacity, 0., 1.);
+
+    if (!theme.palette || theme.reduceTransparency) {
+        painter.fillRoundedRect(
+            handle, radius,
+            theme.highlight.withAlpha(opacity));
+
+        return;
     }
 
-    painter.restore();
+    const auto roles = softGlassColors(
+        *theme.palette, theme.darkMode);
+
+    const auto light = softGlassValueLight(1., theme);
+
+    const double energy =
+        !state.enabled ? .10 :
+        state.dragging ? 1. :
+        state.hovered ? .90 :
+        state.moving ? .78 : .40;
+
+    // Composite the complete jelly material as a translucent
+    // object, independently of the scrollbar's visibility fade.
+    const double materialOpacity =
+        state.dragging ? .86 :
+        state.hovered ? .80 :
+        state.moving ? .74 : .68;
+
+    painter.canvas()->saveLayerAlphaf(
+        nullptr, float(materialOpacity));
+
+    // Pigmented translucent body.
+    painter.fillRoundedRect(
+        handle,
+        radius,
+        theme.highlight.withAlpha(
+            (.70 + energy * .20) * opacity));
+
+    // Color depth along the perimeter.
+    painter.strokeRoundedRect(
+        handle.adjusted(.5, .5, -.5, -.5),
+        std::max(0., radius - .5),
+        roles.shadow.withAlpha(.32 * opacity));
+
+    // Build a soft luminous interior using graduated
+    // translucent layers rather than a flat highlight.
+    for (int i = 0; i < 10; ++i) {
+        const double fraction = i / 9.;
+        const double margin =
+            .7 + fraction * radius * .48;
+
+        const auto core = handle.adjusted(
+            margin, margin, -margin, -margin);
+
+        if (core.width <= 0. || core.height <= 0.)
+            continue;
+
+        painter.fillRoundedRect(
+            core,
+            std::max(0., radius - margin),
+            light.withAlpha(
+                (.025 + energy * .075) * opacity));
+    }
+
+    // A narrow optical reflection along one edge.
+    const double cross = state.vertical
+        ? handle.width : handle.height;
+
+    const double sheenWidth =
+        std::max(1., cross * .20);
+
+    const double endInset =
+        std::min(radius, state.handleLength * .20);
+
+    const RectF sheen = state.vertical
+        ? RectF{
+            handle.x + cross * .20,
+            handle.y + endInset,
+            sheenWidth,
+            handle.height - endInset * 2.
+        }
+        : RectF{
+            handle.x + endInset,
+            handle.y + cross * .20,
+            handle.width - endInset * 2.,
+            sheenWidth
+        };
+
+    if (sheen.width > 0. && sheen.height > 0.) {
+        painter.fillRoundedRect(
+            sheen,
+            sheenWidth / 2.,
+            roles.rim.withAlpha(
+                (.22 + energy * .48) * opacity));
+    }
+
+    painter.canvas()->restore();
 }
 
 void paintStandardScrollIndicator(
@@ -1758,7 +1895,9 @@ void paintSoftGlassWindowControl(
         bounds.x + bounds.width / 2;
 
     const double cy =
-        bounds.y + bounds.height / 2;
+        bounds.y + bounds.height / 2 +
+        softGlassContentOffset(
+            plate, 6., material, appearance);
 
     Path glyph;
 
@@ -1806,7 +1945,12 @@ void paintSoftGlassWindowControl(
         glyph, roles.rim.withAlpha(.35), 1.7);
 
     painter.restore();
-    painter.strokePath(glyph, ink, 1.35);
+    painter.strokePath(
+        glyph,
+        state.enabled && !theme.reduceTransparency
+            ? ink.withAlpha(ink.a / 255. * .90)
+            : ink,
+        1.35);
 }
 
 void paintStandardHeaderButton(
@@ -1889,8 +2033,8 @@ softGlassRecessedLabelStyle(const Theme& theme)
         *theme.palette, theme.darkMode);
 
     return RecessedLabelStyle{
-        roles.rim.withAlpha(.48),
-        roles.shadow.withAlpha(.42)
+        roles.rim.withAlpha(.56),
+        roles.shadow.withAlpha(.48)
     };
 }
 

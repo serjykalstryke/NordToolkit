@@ -11,6 +11,7 @@
 #include "ui/theme.h"
 #include "ui/window.h"
 #include "ui/control_renderer.h"
+#include "ui/softglass_material.h"
 #include "ui/softglass_palette.h"
 
 namespace nord::ui {
@@ -92,6 +93,7 @@ void NavigationItem::setSelected(bool selected)
         return;
 
     m_selected = selected;
+    requestLayout();
 
     updateColors();
     requestPaint();
@@ -100,6 +102,22 @@ void NavigationItem::setSelected(bool selected)
 void NavigationItem::layout()
 {
     const auto bounds = localRect();
+
+    const auto& base = Theme::current();
+
+    const auto theme = m_paletteOverride
+        ? softGlassTheme(
+            base, *m_paletteOverride, base.darkMode)
+        : base;
+
+    const auto material =
+        !isEnabled() ? SoftGlassMaterial::Disabled :
+        m_pressed ? SoftGlassMaterial::Pressed :
+        m_selected ? SoftGlassMaterial::NavEngaged :
+        SoftGlassMaterial::Resin;
+
+    const double dy = softGlassContentOffset(
+        bounds, 9., material, theme);
 
     View* leading = m_leadingView
         ? m_leadingView
@@ -113,7 +131,7 @@ void NavigationItem::layout()
         leading->setGeometry({
             m_compact ? (bounds.width - size) / 2
                       : (m_leadingView ? 10. : 14.),
-            (bounds.height - size) / 2,
+            (bounds.height - size) / 2 + dy,
             size, size
         });
 
@@ -127,7 +145,7 @@ void NavigationItem::layout()
         m_leadingView ? 44. : (leading ? 38. : 16.);
 
     m_label->setGeometry({
-        left, 0,
+        left, dy,
         std::max(0., bounds.width - left - 10),
         bounds.height
     });
@@ -142,6 +160,7 @@ void NavigationItem::setPaletteOverride(
         return;
 
     m_paletteOverride = palette;
+    requestLayout();
     updateColors();
     requestPaint();
 }
@@ -204,6 +223,7 @@ void NavigationItem::setPressed(bool pressed)
         return;
 
     m_pressed = pressed;
+    requestLayout();
     updateColors();
     requestPaint();
 }
@@ -220,6 +240,7 @@ void NavigationItem::enabledChanged()
     m_pressed = false;
     m_hovered = false;
 
+    requestLayout();
     updateColors();
     requestPaint();
 }
