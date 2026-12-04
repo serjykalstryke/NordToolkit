@@ -23,7 +23,9 @@
 #include "ui/progress_bar.h"
 #include "ui/scroll_view.h"
 #include "ui/segmented_control.h"
+#include "ui/sidebar.h"
 #include "ui/slider.h"
+#include "ui/softglass_palette.h"
 #include "ui/switch.h"
 #include "ui/test_input.h"
 #include "ui/text_field.h"
@@ -568,6 +570,64 @@ TEST(CompositingTest, DamageStaysWithTheChangedView)
     TestInput::presentFrame(window, now += kFrameNs);
     EXPECT_EQ(left->paints, leftPaints + 1);
     EXPECT_EQ(right->paints, rightPaints);
+}
+
+TEST(CompositingTest, MovingSidebarRestoresItsBackdropWithPartialDamage)
+{
+    struct RestoreAppearance
+    {
+        Theme baseTheme = Theme::baseTheme();
+        std::optional<SoftGlassPalette> palette = Theme::applicationPaletteOverride();
+
+        ~RestoreAppearance()
+        {
+            TestInput::setGlassAvailable(false);
+            Theme::setApplicationPaletteOverride(palette);
+            Theme::setCurrent(baseTheme);
+        }
+    } restore;
+
+    TestInput::setGlassAvailable(true);
+    Theme::setApplicationPaletteOverride(std::nullopt);
+    Theme theme = softGlassTheme(Theme::light(), SoftGlassPalette::Boreal, false);
+    theme.reduceTransparency = false;
+    Theme::setCurrent(theme);
+
+    for (const double scale : {1., 1.25, 1.5}) {
+        Window window;
+        auto root = std::make_unique<View>();
+        auto* sidebar = root->addChild<Sidebar>();
+        sidebar->setGeometry({10.25, 12.5, 100., 74.});
+        auto* content = root->addChild<Shapes>();
+        content->setGeometry({300., 20., 60., 40.});
+        window.resize({380., 110.});
+        window.setScale(scale);
+        window.setBackgroundColor(Color::rgb(0xCCCCCC));
+        window.setContentView(std::move(root));
+        window.show();
+
+        uint64_t now = 1000000000;
+        Image initial;
+        for (int frame = 0; frame < 5; ++frame)
+            initial = TestInput::presentFrame(window, now += kFrameNs);
+        ASSERT_GT(initial.width(), 0);
+        const auto alphaAt = [scale](const Image& image, double x) {
+            return image.pixel(int(std::lround(x * scale)), int(std::lround(48. * scale))).a;
+        };
+        EXPECT_LT(alphaAt(initial, 25.), 255) << scale;
+        EXPECT_EQ(alphaAt(initial, 160.), 255) << scale;
+
+        sidebar->setGeometry({64.25, 12.5, 120., 74.});
+        for (int frame = 0; frame < 4; ++frame) {
+            const int contentPaints = content->paints;
+            const Image incremental = TestInput::presentFrame(window, now += kFrameNs);
+            ASSERT_EQ(incremental.width(), initial.width());
+            EXPECT_EQ(content->paints, contentPaints) << "scale=" << scale << " frame=" << frame;
+            EXPECT_EQ(alphaAt(incremental, 25.), 255) << scale;
+            EXPECT_LT(alphaAt(incremental, 160.), 255) << scale;
+            EXPECT_EQ(mismatches(incremental, window.grab(now)), 0) << scale;
+        }
+    }
 }
 
 namespace {

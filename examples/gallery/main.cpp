@@ -304,86 +304,37 @@ private:
 
 class GallerySplitView final : public SplitView
 {
-public:
-    void setSidebar(Sidebar* sidebar)
-    {
-        m_sidebar = sidebar;
-    }
-
 protected:
     void layout() override
     {
         SplitView::layout();
 
         auto* owner = window();
-
-        if (!owner || !m_sidebar)
+        if (!owner)
             return;
 
+        // Window supplies the blur region and cutout from the laid-out sidebar.
         const auto& theme = Theme::current();
+        const bool available = theme.palette.has_value() &&
+            !theme.reduceTransparency && owner->backgroundGlassAvailable();
 
-        const bool available =
-            theme.palette.has_value() &&
-            !theme.reduceTransparency &&
-            owner->backgroundGlassAvailable();
-
-        m_sidebar->setBackdropAvailable(available);
-
-        if (available != m_glassActive) {
-            m_glassActive = available;
-
-            if (available) {
-                owner->setBackgroundColor(
-                    Color::rgb(0x000000).withAlpha(0));
-
-                owner->setTranslucentSubpixelText(false);
-            } else {
+        if (!available) {
+            if (m_lastGlass) {
                 owner->setBackgroundGlass(std::nullopt);
-                owner->setBackgroundColor(std::nullopt);
                 owner->setTranslucentSubpixelText(true);
-
                 m_lastGlass.reset();
-                m_lastBounds.reset();
             }
+            return;
         }
 
-        if (!available)
-            return;
-
-        const auto roles = softGlassColors(
-            *theme.palette, theme.darkMode);
-
-        const char* frost =
-            std::getenv("NORD_SIDEBAR_FROST");
-
-        const bool extraFrost =
-            !frost || std::string(frost) != "0";
+        const auto roles = softGlassColors(*theme.palette, theme.darkMode);
+        const char* frost = std::getenv("NORD_SIDEBAR_FROST");
+        const bool extraFrost = !frost || std::string(frost) != "0";
 
         GlassMaterial glass;
-
-        glass.blurSigma =
-            extraFrost ? 24. : 18.;
-
-        if (const char* value =
-                std::getenv("NORD_SIDEBAR_BLUR_SIGMA")) {
+        glass.blurSigma = extraFrost ? 24. : 18.;
+        if (const char* value = std::getenv("NORD_SIDEBAR_BLUR_SIGMA")) {
             const double sigma = std::atof(value);
-
-            if (sigma >= 8. && sigma <= 48.)
-                glass.blurSigma = sigma;
-        }
-
-        if (const char* value =
-                std::getenv("NORD_SIDEBAR_BLUR_SIGMA")) {
-            const double sigma = std::atof(value);
-
-            if (sigma >= 8. && sigma <= 48.)
-                glass.blurSigma = sigma;
-        }
-
-        if (const char* value =
-                std::getenv("NORD_SIDEBAR_BLUR_SIGMA")) {
-            const double sigma = std::atof(value);
-
             if (sigma >= 8. && sigma <= 48.)
                 glass.blurSigma = sigma;
         }
@@ -391,44 +342,22 @@ protected:
         glass.depth = 10.;
         glass.displacement = 4.;
         glass.chroma = .01;
-        glass.saturation =
-            extraFrost ? .78 : .85;
-
+        glass.saturation = extraFrost ? .78 : .85;
         glass.tintRed = roles.navigation.r / 255.;
         glass.tintGreen = roles.navigation.g / 255.;
         glass.tintBlue = roles.navigation.b / 255.;
-
         glass.tintAlpha = .16;
 
+        if (!m_lastGlass)
+            owner->setTranslucentSubpixelText(false);
         if (!m_lastGlass || *m_lastGlass != glass) {
             owner->setBackgroundGlass(glass);
             m_lastGlass = glass;
         }
-
-        const auto bounds = localRect();
-
-        if (!m_lastBounds || *m_lastBounds != bounds) {
-            owner->setBackgroundBlur(bounds, 14.);
-            m_lastBounds = bounds;
-        }
-    }
-
-    void paint(Painter& painter) override
-    {
-        // Working surfaces are opaque even when the
-        // surrounding window housing is translucent.
-        painter.fillRect(
-            contentPane()->geometry(),
-            Theme::current().background);
     }
 
 private:
-    Sidebar* m_sidebar = nullptr;
-
-    bool m_glassActive = false;
-
     std::optional<GlassMaterial> m_lastGlass;
-    std::optional<RectF> m_lastBounds;
 };
 
 Gallery::Gallery(Window& window)
@@ -443,8 +372,6 @@ Gallery::Gallery(Window& window)
 
     m_header =
         root->leadingPane()->addChild<Sidebar>();
-
-    root->setSidebar(m_header);
 
     m_header->setLayoutHints({
         .fillWidth = true,

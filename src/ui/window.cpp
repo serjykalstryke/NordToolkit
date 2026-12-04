@@ -526,33 +526,30 @@ void Window::applySidebarBackdropBlur()
     }
 
     Path shape;
+    double radius = state.sidebarBackdrops.front().radius;
     const auto requested = state.requestedBlurRect;
 
     if (requested.width > 0. && requested.height > 0.) {
+        radius = state.requestedBlurRadius;
         if (!state.requestedBlurShape.isEmpty())
             shape = state.requestedBlurShape;
         else
-            shape.addRoundedRect(
-                requested,
-                state.requestedBlurRadius,
-                state.requestedBlurRadius);
+            shape.addRoundedRect(requested, radius, radius);
     }
 
     for (const auto& pane : state.sidebarBackdrops) {
         Path sidebarShape;
-
-        sidebarShape.addRoundedRect(
-            pane.rect, pane.radius, pane.radius);
-
-        shape = shape.isEmpty()
-            ? sidebarShape
-            : shape.united(sidebarShape);
+        sidebarShape.addRoundedRect(pane.rect, pane.radius, pane.radius);
+        shape = shape.isEmpty() ? sidebarShape : shape.united(sidebarShape);
     }
 
-    m_platform->setBlur(
-        {0., 0., m_size.width, m_size.height},
-        Theme::current().windowRadius);
-
+    // The protocol takes an integer lens and a fractional outline. Enclose the
+    // outline so the compositor samples just the glass and its blur margin.
+    const RectF bounds = shape.boundingRect();
+    const double left = std::floor(bounds.x);
+    const double top = std::floor(bounds.y);
+    m_platform->setBlur({left, top, std::ceil(bounds.right()) - left,
+                         std::ceil(bounds.bottom()) - top}, radius);
     m_platform->setBlurShape(shape);
 }
 
@@ -613,10 +610,19 @@ void Window::refreshSidebarBackdrops()
     if (regions == state.sidebarBackdrops)
         return;
 
-    state.sidebarBackdrops = std::move(regions);
+    if (regions.empty() != state.sidebarBackdrops.empty()) {
+        // A change in window opacity also changes how text is painted.
+        damageAll();
+    } else {
+        // Restore the old cutout and repaint the new one in the same frame.
+        for (const auto& pane : state.sidebarBackdrops)
+            damageSidebarBackdrop(pane.rect);
+        for (const auto& pane : regions)
+            damageSidebarBackdrop(pane.rect);
+    }
 
+    state.sidebarBackdrops = std::move(regions);
     applySidebarBackdropBlur();
-    damageWhole();
 }
 
 void Window::setSubsurfaceBlur(const RectF& rect, double radius)
