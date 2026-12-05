@@ -1,3 +1,4 @@
+#include "ui/breadcrumb_view.h"
 #include "ui/window_chrome.h"
 #include "ui/frosted_surface.h"
 #include "ui/path.h"
@@ -480,6 +481,120 @@ Gallery::Gallery(Window& window)
     busy->addChild<BusyIndicator>();
     busy->addChild<Label>("Working");
 
+
+    heading(page, "BreadcrumbView");
+
+    {
+        const std::vector<BreadcrumbChoice> vehicleChoices{
+            {"vehicle-1182", "Vehicle 1182", {}},
+            {"vehicle-1204", "Vehicle 1204", {}},
+            {"vehicle-1217", "Vehicle 1217", {}}
+        };
+
+        const std::vector<BreadcrumbChoice> routeChoices{
+            {"route-101", "Route 101", {}},
+            {"route-102", "Route 102", {}},
+            {"route-103", "Route 103", {}}
+        };
+
+        const std::vector<BreadcrumbChoice> driverChoices{
+            {"driver-042", "Driver 042", {}},
+            {"driver-057", "Driver 057", {}}
+        };
+
+        const std::vector<BreadcrumbChoice> dispatchChildren{
+            {"routes", "Routes", routeChoices},
+            {"drivers", "Drivers", driverChoices},
+            {"fleet", "Fleet", vehicleChoices}
+        };
+
+        const std::vector<BreadcrumbChoice> dispatchChoices{
+            {"dispatch", "Dispatch", dispatchChildren},
+            {"warehouse", "Warehouse", {
+                {"receiving", "Receiving", {}},
+                {"shipping", "Shipping", {}}
+            }},
+            {"maintenance", "Maintenance", {
+                {"work-orders", "Work Orders", {}},
+                {"inspections", "Inspections", {}}
+            }}
+        };
+
+        const std::vector<BreadcrumbItem> initial{
+            {"dashboard", "Dashboard", {}},
+            {"operations", "Operations", {}},
+            {"dispatch", "Dispatch", dispatchChoices},
+            {"fleet", "Fleet", dispatchChildren},
+            {"vehicle-1182", "Vehicle 1182", vehicleChoices}
+        };
+
+        auto* breadcrumb =
+            page->addChild<BreadcrumbView>();
+
+        breadcrumb->setLayoutHints({.fillWidth = true});
+        breadcrumb->setPath(initial);
+
+        auto* status =
+            page->addChild<Label>("Current location: Vehicle 1182");
+
+        breadcrumb->onNavigatePath =
+            [breadcrumb, status](
+                size_t index,
+                const std::vector<BreadcrumbItem>& selectedPath) {
+
+            auto path = breadcrumb->path();
+
+            if (selectedPath.empty() || index >= path.size())
+                return;
+
+            path.resize(index);
+
+            path.insert(
+                path.end(),
+                selectedPath.begin(),
+                selectedPath.end());
+
+            status->setText(
+                "Current location: " + path.back().label);
+
+            breadcrumb->setPath(std::move(path));
+        };
+
+        auto* reset =
+            page->addChild<Button>("Reset path");
+
+        reset->onClicked =
+            [breadcrumb, status, initial] {
+                breadcrumb->setPath(initial);
+                status->setText(
+                    "Current location: Vehicle 1182");
+            };
+
+        heading(page, "Deep path / automatic overflow");
+
+        auto* deep =
+            page->addChild<BreadcrumbView>();
+
+        deep->setLayoutHints({.fillWidth = true});
+
+        deep->setPath({
+            {"home", "Dashboard", {}},
+            {"finance", "Finance", {}},
+            {"accounts", "Accounts", {}},
+            {"receivable", "Accounts Receivable", {}},
+            {"invoices", "Invoices", {}},
+            {"q4", "Q4", {}},
+            {"invoice-2048", "INV-2048", {}}
+        });
+
+        deep->onNavigate =
+            [deep](size_t index, const std::string&) {
+                auto path = deep->path();
+                path.resize(index + 1);
+                deep->setPath(std::move(path));
+            };
+    }
+
     heading(page, "Choices");
     Row* choices = row(page);
     choices->addChild<SegmentedControl>(std::vector<std::string>{"Day", "Week", "Month"});
@@ -702,12 +817,15 @@ Gallery::Gallery(Window& window)
 
         navigator->openRoot("metal");
 
+
         auto* navigation = page->addChild<Row>();
         navigation->setSpacing(8);
 
         auto* back = navigation->addChild<Button>("Back");
-        auto* breadcrumb = navigation->addChild<Label>(
-            "Metal shop");
+        auto* reset = navigation->addChild<Button>("Reset path");
+
+        auto* breadcrumb =
+            navigation->addChild<BreadcrumbView>();
 
         breadcrumb->setLayoutHints({.fillWidth = true});
 
@@ -716,8 +834,27 @@ Gallery::Gallery(Window& window)
         grid->setRowHeight(42);
         grid->setHeaderHeight(42);
 
+        // The hierarchy represented by this gallery example.
+        const auto choicesFor = [](const std::string& id) {
+            if (id == "metal") {
+                return std::vector<BreadcrumbChoice>{
+                    {"cutting", "Cutting", {
+                        {"setup", "Machine setup", {}}
+                    }}
+                };
+            }
+
+            if (id == "cutting") {
+                return std::vector<BreadcrumbChoice>{
+                    {"setup", "Machine setup", {}}
+                };
+            }
+
+            return std::vector<BreadcrumbChoice>{};
+        };
+
         const auto refresh = [
-            navigator, grid, back, breadcrumb
+            navigator, grid, back, breadcrumb, choicesFor
         ] {
             const auto* record = navigator->current();
 
@@ -726,18 +863,105 @@ Gallery::Gallery(Window& window)
 
             grid->setModel(record->model);
 
-            std::string title;
+            const auto ids = navigator->path();
+            const auto titles = navigator->breadcrumbTitles();
 
-            for (const auto& part :
-                 navigator->breadcrumbTitles()) {
-                if (!title.empty())
-                    title += "  ›  ";
+            std::vector<BreadcrumbItem> path;
+            path.reserve(ids.size());
 
-                title += part;
+            for (size_t i = 0; i < ids.size(); ++i) {
+                path.push_back({
+                    ids[i],
+                    titles[i],
+                    choicesFor(ids[i])
+                });
             }
 
-            breadcrumb->setText(title);
+            breadcrumb->setPath(std::move(path));
             back->setEnabled(navigator->canGoBack());
+        };
+
+        // Rebuild the navigator from a selected breadcrumb path.
+        const auto applyPath = [navigator, refresh](
+            const std::vector<std::string>& ids) {
+
+            if (ids.empty() || !navigator->openRoot(ids.front()))
+                return;
+
+            for (size_t i = 1; i < ids.size(); ++i) {
+                if (!navigator->open(ids[i]))
+                    return;
+            }
+
+            refresh();
+        };
+
+        // Restore the original Metal shop view.
+        reset->onClicked = [navigator, refresh] {
+            if (navigator->openRoot("metal"))
+                refresh();
+        };
+
+        // Clicking an existing breadcrumb segment navigates backward.
+        breadcrumb->onNavigate = [
+            navigator, applyPath
+        ](size_t index, const std::string& id) {
+
+            const auto current = navigator->path();
+
+            if (index > current.size())
+                return;
+
+            std::vector<std::string> target;
+
+            for (size_t i = 0; i < index; ++i)
+                target.push_back(current[i]);
+
+            target.push_back(id);
+
+            applyPath(target);
+        };
+
+        // Selecting a nested menu destination navigates to that branch.
+        breadcrumb->onNavigatePath = [
+            navigator, applyPath
+        ](
+            size_t index,
+            const std::vector<BreadcrumbItem>& selected
+        ) {
+            if (selected.empty())
+                return;
+
+            const auto current = navigator->path();
+
+            std::vector<std::string> target;
+
+            const bool completePath =
+                !current.empty() &&
+                selected.front().id == current.front();
+
+            if (completePath) {
+                for (const auto& item : selected)
+                    target.push_back(item.id);
+            } else {
+                for (size_t i = 0;
+                     i < index && i < current.size();
+                     ++i) {
+                    target.push_back(current[i]);
+                }
+
+                // Include the current segment if the menu returned
+                // only its descendants rather than the full branch.
+                if (index < current.size() &&
+                    selected.front().id != current[index]) {
+                    target.push_back(current[index]);
+                }
+
+                for (const auto& item : selected)
+                    target.push_back(item.id);
+            }
+
+            applyPath(target);
         };
 
         grid->onLinkActivated = [
