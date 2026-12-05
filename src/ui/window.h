@@ -445,6 +445,7 @@ private:
     bool isSidebarDragRegion(PointF position) const;
     void refreshSidebarBackdrops();
     void applySidebarBackdropBlur();
+    void damageSidebarBackdrop(const RectF& rect);
 
     friend class EmbeddedWindow;
     friend class FrameClient;

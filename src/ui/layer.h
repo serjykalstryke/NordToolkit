@@ -17,6 +17,7 @@
 
 namespace nord::ui {
 
+class Sidebar;
 class View;
 
 // A layered view's texture: the view and its children painted untransformed.
@@ -52,7 +53,11 @@ struct FrameDamage
         bool operator==(const SidebarBackdrop&) const = default;
     };
 
+    // Rebuild the list after a layout request, which also covers tree edits.
+    std::vector<Sidebar*> sidebarViews;
+    bool sidebarViewsDirty = true;
     std::vector<SidebarBackdrop> sidebarBackdrops;
+    std::vector<SidebarBackdrop> nextSidebarBackdrops;
 
     RectF requestedBlurRect;
     double requestedBlurRadius = 0.;

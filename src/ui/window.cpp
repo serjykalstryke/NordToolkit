@@ -526,39 +526,51 @@ void Window::applySidebarBackdropBlur()
     }
 
     Path shape;
+    double radius = state.sidebarBackdrops.front().radius;
     const auto requested = state.requestedBlurRect;
 
     if (requested.width > 0. && requested.height > 0.) {
+        radius = state.requestedBlurRadius;
         if (!state.requestedBlurShape.isEmpty())
             shape = state.requestedBlurShape;
         else
-            shape.addRoundedRect(
-                requested,
-                state.requestedBlurRadius,
-                state.requestedBlurRadius);
+            shape.addRoundedRect(requested, radius, radius);
     }
 
     for (const auto& pane : state.sidebarBackdrops) {
         Path sidebarShape;
-
-        sidebarShape.addRoundedRect(
-            pane.rect, pane.radius, pane.radius);
-
-        shape = shape.isEmpty()
-            ? sidebarShape
-            : shape.united(sidebarShape);
+        sidebarShape.addRoundedRect(pane.rect, pane.radius, pane.radius);
+        shape = shape.isEmpty() ? sidebarShape : shape.united(sidebarShape);
     }
 
-    m_platform->setBlur(
-        {0., 0., m_size.width, m_size.height},
-        Theme::current().windowRadius);
-
+    // The protocol takes an integer lens and a fractional outline. Enclose the
+    // outline so the compositor samples just the glass and its blur margin.
+    const RectF bounds = shape.boundingRect();
+    const double left = std::floor(bounds.x);
+    const double top = std::floor(bounds.y);
+    m_platform->setBlur({left, top, std::ceil(bounds.right()) - left,
+                         std::ceil(bounds.bottom()) - top}, radius);
     m_platform->setBlurShape(shape);
 }
 
 void Window::refreshSidebarBackdrops()
 {
-    std::vector<FrameDamage::SidebarBackdrop> regions;
+    auto& state = *m_frameDamage;
+    if (std::exchange(state.sidebarViewsDirty, false)) {
+        state.sidebarViews.clear();
+        const auto collect = [&state](const auto& self, View* view) -> void {
+            if (auto* sidebar = dynamic_cast<Sidebar*>(view))
+                state.sidebarViews.push_back(sidebar);
+
+            for (const auto& child : view->children())
+                self(self, child.get());
+        };
+        if (m_contentView)
+            collect(collect, m_contentView.get());
+    }
+
+    auto& regions = state.nextSidebarBackdrops;
+    regions.clear();
 
     const auto& theme = Theme::current();
 
@@ -567,56 +579,42 @@ void Window::refreshSidebarBackdrops()
         !theme.reduceTransparency &&
         backgroundGlassAvailable();
 
-    const auto visit = [&](const auto& self,
-                           View* view,
-                           bool visible) -> void {
-        if (!view)
-            return;
+    for (auto* sidebar : state.sidebarViews) {
+        const auto bounds = sidebar->localRect();
+        bool enabled = supported &&
+                       (theme.palette.has_value() ||
+                        sidebar->paletteOverride().has_value()) &&
+                       bounds.width > 0. &&
+                       bounds.height > 0.;
+        for (const View* view = sidebar; enabled && view; view = view->parent())
+            enabled = view->isVisible() && view->opacity() > 0.;
 
-        visible = visible &&
-                  view->isVisible() &&
-                  view->opacity() > 0.;
-
-        if (auto* sidebar = dynamic_cast<Sidebar*>(view)) {
-            const auto origin =
-                sidebar->mapToWindow({0., 0.});
-
-            const auto bounds = sidebar->localRect();
-
-            const bool enabled =
-                supported &&
-                visible &&
-                (theme.palette.has_value() ||
-                 sidebar->paletteOverride().has_value()) &&
-                bounds.width > 0. &&
-                bounds.height > 0.;
-
-            sidebar->setBackdropAvailable(enabled);
-
-            if (enabled) {
-                regions.push_back({
-                    {origin.x, origin.y,
-                     bounds.width, bounds.height},
-                    sidebar->cornerRadius()
-                });
-            }
+        sidebar->setBackdropAvailable(enabled);
+        if (enabled) {
+            const auto origin = sidebar->mapToWindow({0., 0.});
+            regions.push_back({
+                {origin.x, origin.y, bounds.width, bounds.height},
+                sidebar->cornerRadius()
+            });
         }
-
-        for (const auto& child : view->children())
-            self(self, child.get(), visible);
-    };
-
-    visit(visit, m_contentView.get(), true);
-
-    auto& state = *m_frameDamage;
+    }
 
     if (regions == state.sidebarBackdrops)
         return;
 
-    state.sidebarBackdrops = std::move(regions);
+    if (regions.empty() != state.sidebarBackdrops.empty()) {
+        // A change in window opacity also changes how text is painted.
+        damageAll();
+    } else {
+        // Restore the old cutout and repaint the new one in the same frame.
+        for (const auto& pane : state.sidebarBackdrops)
+            damageSidebarBackdrop(pane.rect);
+        for (const auto& pane : regions)
+            damageSidebarBackdrop(pane.rect);
+    }
 
+    state.sidebarBackdrops.swap(regions);
     applySidebarBackdropBlur();
-    damageWhole();
 }
 
 void Window::setSubsurfaceBlur(const RectF& rect, double radius)
@@ -935,6 +933,7 @@ void Window::requestLayout()
 void Window::scheduleLayout()
 {
     m_layoutNeeded = true;
+    m_frameDamage->sidebarViewsDirty = true;
     scheduleFrame();
 }
 

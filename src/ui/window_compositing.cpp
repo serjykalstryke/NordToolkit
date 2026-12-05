@@ -206,6 +206,13 @@ void Window::addDamage(const View* view, SkIRect rect, bool painted)
     m_frameDamage->pending.op(intersection(rect, window), SkRegion::kUnion_Op);
 }
 
+void Window::damageSidebarBackdrop(const RectF& rect)
+{
+    const SkIRect window = SkIRect::MakeWH(int(std::lround(m_size.width * m_scale)),
+                                           int(std::lround(m_size.height * m_scale)));
+    m_frameDamage->pending.op(intersection(deviceBounds(rect, m_scale), window), SkRegion::kUnion_Op);
+}
+
 void Window::damageNow(const View* view)
 {
     PointF origin;
@@ -608,15 +615,12 @@ void Window::paintContent(SkCanvas* canvas, const SkRegion* region)
         target->clear(backgroundColor().argb());
         Painter painter(target, m_scale);
 
-        for (const auto& pane :
-             m_frameDamage->sidebarBackdrops) {
+        for (const auto& pane : m_frameDamage->sidebarBackdrops) {
+            if (region && !region->intersects(deviceBounds(pane.rect, m_scale)))
+                continue;
             painter.save();
-
-            painter.clipRoundedRect(
-                pane.rect, pane.radius);
-
+            painter.clipRoundedRect(pane.rect, pane.radius);
             target->clear(SK_ColorTRANSPARENT);
-
             painter.restore();
         }
         if (region)
