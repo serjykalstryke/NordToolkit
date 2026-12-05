@@ -38,6 +38,14 @@ public:
         json::Value::Object parameters,
         Completion completion);
 
+    // Request a user-authorized resource capability.
+    bool requestCapability(
+        const std::string& capability,
+        const std::string& resourceKind,
+        const std::string& access,
+        const std::string& duration,
+        Completion completion);
+
 private:
     std::string application_;
     std::string executable_;

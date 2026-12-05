@@ -355,6 +355,36 @@ bool UserApiClient::request(
     return true;
 }
 
+bool UserApiClient::requestCapability(
+    const std::string& capability,
+    const std::string& resourceKind,
+    const std::string& access,
+    const std::string& duration,
+    Completion completion)
+{
+    auto resource = json::Value::object();
+    resource.insert("kind", resourceKind);
+
+    json::Value::Object parameters;
+
+    parameters.emplace_back(
+        "capability", json::Value(capability));
+
+    parameters.emplace_back(
+        "resource", std::move(resource));
+
+    parameters.emplace_back(
+        "access", json::Value(access));
+
+    parameters.emplace_back(
+        "duration", json::Value(duration));
+
+    return request(
+        "capabilities.request",
+        std::move(parameters),
+        std::move(completion));
+}
+
 bool UserApiClient::requestSession(
     const std::string& payload,
     Completion completion,
