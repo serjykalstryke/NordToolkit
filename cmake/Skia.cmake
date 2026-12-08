@@ -52,6 +52,60 @@ if(NORD_SKIA_RASTER_ONLY)
     list(APPEND SKIA_ARGS "skia_enable_ganesh = false")
 endif()
 
+
+# Cross-compile Skia against the independent NordOS SDK.
+if(CMAKE_CROSSCOMPILING AND "$ENV{NORD_SDK_PROFILE}" STREQUAL "Independent")
+    foreach(variable
+        NORD_TARGET_TRIPLE
+        NORD_SDK_SYSROOT
+        NORD_SDK_ROOT
+    )
+        if("$ENV{${variable}}" STREQUAL "")
+            message(FATAL_ERROR "Missing Nord SDK variable: ${variable}")
+        endif()
+    endforeach()
+
+
+    # Resolve third-party headers exclusively through the target SDK.
+    set(SKIA_TARGET_INCLUDE_FLAGS "")
+
+    foreach(directory IN LISTS
+        SkiaDependencies_INCLUDE_DIRS
+        Fontconfig_INCLUDE_DIRS
+    )
+        string(FIND "${directory}" "$ENV{NORD_SDK_SYSROOT}/" prefix)
+
+        if(NOT prefix EQUAL 0)
+            message(FATAL_ERROR "Non-target Skia include: ${directory}")
+        endif()
+
+        string(APPEND SKIA_TARGET_INCLUDE_FLAGS
+            ", \"-I${directory}\"")
+    endforeach()
+
+    list(REMOVE_ITEM SKIA_ARGS
+        "extra_cflags = [ \"-Wno-psabi\" ]"
+    )
+
+    list(APPEND SKIA_ARGS
+        "target_os = \"linux\""
+        "target_cpu = \"x64\""
+        "extra_cflags = [ \"-Wno-psabi\", \"--no-default-config\", \"--target=$ENV{NORD_TARGET_TRIPLE}\", \"--sysroot=$ENV{NORD_SDK_SYSROOT}\", \"--gcc-toolchain=$ENV{NORD_SDK_ROOT}\"${SKIA_TARGET_INCLUDE_FLAGS} ]"
+        "extra_ldflags = [ \"--no-default-config\", \"--target=$ENV{NORD_TARGET_TRIPLE}\", \"--sysroot=$ENV{NORD_SDK_SYSROOT}\", \"--gcc-toolchain=$ENV{NORD_SDK_ROOT}\" ]"
+        "ar = \"$ENV{AR}\""
+        "skia_use_system_freetype2 = true"
+        "skia_use_system_harfbuzz = true"
+        "skia_use_system_icu = true"
+        "skia_use_system_libjpeg_turbo = true"
+        "skia_use_system_libpng = true"
+        "skia_use_system_zlib = true"
+        "skia_use_system_expat = true"
+    )
+
+    message(STATUS "Skia: independent NordOS SDK")
+    message(STATUS "Skia sysroot: $ENV{NORD_SDK_SYSROOT}")
+endif()
+
 list(JOIN SKIA_ARGS "\n" SKIA_ARGS_CONTENT)
 # GN picks up args.gn on its own and regenerates when it changes; CONFIGURE
 # keeps the file untouched while the arguments stay the same.
