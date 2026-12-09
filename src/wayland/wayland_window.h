@@ -95,6 +95,7 @@ public:
     void setStatusItemHighlight(bool highlighted) override;
     void setForeignParent(const std::string& handle, bool modal) override;
     bool setDesktopRole(const std::string& outputName) override;
+    bool setDockRole(const std::string& outputName) override;
     void setShellOutput(const std::string& outputName) override;
     void activateShellSurface() override;
     void setTextInput(const TextInputState* state) override;

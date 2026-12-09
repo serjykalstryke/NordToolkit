@@ -481,6 +481,39 @@ bool ShellSurface::setDesktop(const std::string& outputName)
     return true;
 }
 
+bool ShellSurface::setDock(const std::string& outputName)
+{
+    auto* shell = m_connection.shell();
+
+    if (!shell || cutefish_shell_v1_get_version(shell) < 2
+        || !m_xdgToplevel)
+        return false;
+
+    if (!m_shellSurface) {
+        m_shellSurface =
+            cutefish_shell_v1_get_shell_surface(shell, m_surface);
+
+        cutefish_shell_surface_v1_add_listener(
+            m_shellSurface, &ShellSurfaceListeners::shellSurface, this);
+    }
+
+    cutefish_shell_surface_v1_set_role(
+        m_shellSurface, CUTEFISH_SHELL_SURFACE_V1_ROLE_DOCK);
+
+    cutefish_shell_surface_v1_set_focus_policy(
+        m_shellSurface, CUTEFISH_SHELL_SURFACE_V1_FOCUS_POLICY_NO_FOCUS);
+
+    if (!outputName.empty())
+        cutefish_shell_surface_v1_set_output(
+            m_shellSurface, outputName.c_str());
+
+    if (m_connection.windowHints())
+        cutefish_window_hints_v1_set_server_resize(
+            m_connection.windowHints(), m_surface, 0);
+
+    return true;
+}
+
 void ShellSurface::setShellOutput(const std::string& outputName)
 {
     if (m_shellSurface && !outputName.empty())

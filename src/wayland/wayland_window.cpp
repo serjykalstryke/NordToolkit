@@ -294,6 +294,11 @@ bool WaylandWindow::setDesktopRole(const std::string& outputName)
     return m_shell && m_shell->setDesktop(outputName);
 }
 
+bool WaylandWindow::setDockRole(const std::string& outputName)
+{
+    return m_shell && m_shell->setDock(outputName);
+}
+
 void WaylandWindow::setShellOutput(const std::string& outputName)
 {
     if (m_shell)

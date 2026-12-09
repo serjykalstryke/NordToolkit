@@ -138,7 +138,7 @@ struct ConnectionListeners
             self->m_mainMenus = bind<cutefish_main_menu_manager_v1>(
                 registry, name, &cutefish_main_menu_manager_v1_interface, version, 1);
         } else if (strcmp(interface, cutefish_shell_v1_interface.name) == 0) {
-            self->m_shell = bind<cutefish_shell_v1>(registry, name, &cutefish_shell_v1_interface, version, 1);
+            self->m_shell = bind<cutefish_shell_v1>(registry, name, &cutefish_shell_v1_interface, version, 2);
         } else if (strcmp(interface, wl_shm_interface.name) == 0) {
             self->m_shm = bind<wl_shm>(registry, name, &wl_shm_interface, version, 1);
         } else if (strcmp(interface, xdg_toplevel_drag_manager_v1_interface.name) == 0) {

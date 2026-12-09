@@ -657,6 +657,11 @@ bool Window::setDesktopRole(const std::string& outputName)
     return m_platform->setDesktopRole(outputName);
 }
 
+bool Window::setDockRole(const std::string& outputName)
+{
+    return m_platform->setDockRole(outputName);
+}
+
 void Window::setDesktopOutput(const std::string& outputName)
 {
     m_platform->setShellOutput(outputName);
