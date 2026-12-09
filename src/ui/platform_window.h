@@ -158,6 +158,8 @@ public:
     // Headless only: the glass last asked for.
     virtual std::optional<GlassMaterial> requestedGlass() const { return std::nullopt; }
 
+    virtual bool setDockLayout(int, int, bool) { return false; }
+
     // See Window::setFullScreenRevealHandler().
     std::function<void(int offset, int durationMs)> onFullScreenReveal;
     // See Window::setPrepareFrameHandler().

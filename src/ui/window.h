@@ -351,6 +351,10 @@ public:
     // Trusted dock role. Must be requested before show().
     // Returns false without shell protocol version 2.
     bool setDockRole(const std::string& outputName);
+
+    // Trusted dock geometry, independent of its reserved edge.
+    bool setDockLayout(int reservedWidth, int surfaceWidth,
+                       bool expanded);
     // Moves a desktop window to another output.
     void setDesktopOutput(const std::string& outputName);
     // Gives a desktop window the keyboard, as the shell's activate.

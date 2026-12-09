@@ -662,6 +662,13 @@ bool Window::setDockRole(const std::string& outputName)
     return m_platform->setDockRole(outputName);
 }
 
+bool Window::setDockLayout(
+    int reservedWidth, int surfaceWidth, bool expanded)
+{
+    return m_platform->setDockLayout(
+        reservedWidth, surfaceWidth, expanded);
+}
+
 void Window::setDesktopOutput(const std::string& outputName)
 {
     m_platform->setShellOutput(outputName);

@@ -514,6 +514,26 @@ bool ShellSurface::setDock(const std::string& outputName)
     return true;
 }
 
+bool ShellSurface::setDockLayout(
+    int reservedWidth, int surfaceWidth, bool expanded)
+{
+    if (!m_shellSurface
+        || cutefish_shell_surface_v1_get_version(m_shellSurface) < 3
+        || reservedWidth <= 0
+        || surfaceWidth < reservedWidth)
+        return false;
+
+    m_dockVisibleWidth = surfaceWidth;
+
+    cutefish_shell_surface_v1_set_dock_layout(
+        m_shellSurface,
+        uint32_t(reservedWidth),
+        uint32_t(surfaceWidth),
+        expanded ? 1 : 0);
+
+    return true;
+}
+
 void ShellSurface::setShellOutput(const std::string& outputName)
 {
     if (m_shellSurface && !outputName.empty())
@@ -792,6 +812,27 @@ void ShellSurface::prepareCommit(int width, int height, bool opaque)
     }
 
     const bool resized = width != m_committedWidth || height != m_committedHeight;
+
+    if (m_dockVisibleWidth >= 0
+        && (resized
+            || m_dockVisibleWidth
+                != m_committedDockVisibleWidth)) {
+
+        wl_region* region =
+            wl_compositor_create_region(
+                m_connection.compositor());
+
+        wl_region_add(
+            region, 0, 0,
+            std::min(width, m_dockVisibleWidth),
+            height);
+
+        wl_surface_set_input_region(m_surface, region);
+        wl_region_destroy(region);
+
+        m_committedDockVisibleWidth =
+            m_dockVisibleWidth;
+    }
     if (resized)
         wp_viewport_set_destination(m_viewport, width, height);
     if (resized || opaque != m_committedOpaque) {
@@ -821,7 +862,9 @@ void ShellSurface::prepareCommit(int width, int height, bool opaque)
 bool ShellSurface::canCommitUnchanged(int width, int height, bool opaque) const
 {
     return !m_configurePending && width == m_committedWidth && height == m_committedHeight
-            && opaque == m_committedOpaque;
+            && opaque == m_committedOpaque
+            && m_dockVisibleWidth
+                == m_committedDockVisibleWidth;
 }
 
 void ShellSurface::commitUnchanged()

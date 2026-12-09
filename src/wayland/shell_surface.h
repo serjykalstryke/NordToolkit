@@ -194,6 +194,8 @@ public:
     // output, normal focus; before map().
     bool setDesktop(const std::string& outputName);
     bool setDock(const std::string& outputName);
+    bool setDockLayout(int reservedWidth, int surfaceWidth,
+                       bool expanded);
     void setShellOutput(const std::string& outputName);
     void activateShellSurface();
 
@@ -242,6 +244,8 @@ private:
     int m_committedWidth = 0;
     int m_committedHeight = 0;
     bool m_committedOpaque = false;
+    int m_dockVisibleWidth = -1;
+    int m_committedDockVisibleWidth = -1;
 };
 
 } // namespace nord::ui::wayland

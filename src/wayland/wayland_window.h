@@ -96,6 +96,8 @@ public:
     void setForeignParent(const std::string& handle, bool modal) override;
     bool setDesktopRole(const std::string& outputName) override;
     bool setDockRole(const std::string& outputName) override;
+    bool setDockLayout(int reservedWidth, int surfaceWidth,
+                       bool expanded) override;
     void setShellOutput(const std::string& outputName) override;
     void activateShellSurface() override;
     void setTextInput(const TextInputState* state) override;

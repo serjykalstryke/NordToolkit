@@ -299,6 +299,13 @@ bool WaylandWindow::setDockRole(const std::string& outputName)
     return m_shell && m_shell->setDock(outputName);
 }
 
+bool WaylandWindow::setDockLayout(
+    int reservedWidth, int surfaceWidth, bool expanded)
+{
+    return m_shell && m_shell->setDockLayout(
+        reservedWidth, surfaceWidth, expanded);
+}
+
 void WaylandWindow::setShellOutput(const std::string& outputName)
 {
     if (m_shell)
