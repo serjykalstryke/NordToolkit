@@ -168,6 +168,7 @@ struct SegmentedRenderState
     bool enabled;
     bool tabs;
     std::optional<Color> trackColor;
+    bool options = false;
 };
 
 struct SegmentLabelState
@@ -431,6 +432,22 @@ using WindowPerimeterPaintFunction = void (*)(
     const WindowStates&, const Theme&);
 
 // Extensible collection of theme-specific control renderers.
+struct ContentTileRenderState
+{
+    bool enabled;
+    bool hovered;
+    bool pressed;
+    bool focused;
+    bool selected;
+    std::optional<Color> pigment = std::nullopt;
+};
+
+using ContentTilePaintFunction = void (*)(
+    Painter&,
+    const RectF&,
+    const ContentTileRenderState&,
+    const ColorProvider&);
+
 struct ControlRenderers
 {
     ButtonPaintFunction paintButton = nullptr;
@@ -481,6 +498,7 @@ struct ControlRenderers
     WindowPerimeterPaintFunction paintWindowPerimeter = nullptr;
     TogglePaintFunction paintImageSelector = nullptr;
     TogglePaintFunction paintImageSelectorGloss = nullptr;
+    ContentTilePaintFunction paintContentTile = nullptr;
 };
 
 // Register an independent renderer collection for a theme.

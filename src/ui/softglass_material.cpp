@@ -63,7 +63,8 @@ Image resinImage(int width, int height, int radius,
                  SoftGlassMaterial kind,
                  const SoftGlassColors& r, bool dark,
                  SoftGlassPalette palette,
-                 bool compact)
+                 bool compact,
+                 bool pigmented)
 {
     Image image(width, height);
 
@@ -95,14 +96,18 @@ Image resinImage(int width, int height, int radius,
     const auto opticalRim = mix(
         r.atmosphere, white, .65);
 
-    const auto emitter = mix(
-        r.emission, emissionLight(palette), .72);
+    const auto emitter = pigmented
+        ? mix(r.emission, white, .30)
+        : mix(r.emission, emissionLight(palette), .72);
 
     auto face = resinFace(
         compact && kind == SoftGlassMaterial::Disabled
             ? SoftGlassMaterial::Resin
             : kind,
         r, dark);
+
+    if (pigmented)
+        face = mix(face, r.pigment, .48);
 
     if (dark)
         face = mix(face, deep, .30);
@@ -256,6 +261,9 @@ Image resinImage(int width, int height, int radius,
             else
                 opacity -= .04 * (1. - shoulder);
 
+            if (pigmented)
+                opacity += .24 * (1. - shoulder);
+
             // Compact controls need a stronger internal
             // emitter to remain legible beside their bevels.
             opacity = saturate(opacity);
@@ -318,7 +326,8 @@ RectF opticalBodyRect(
 }
 
 using CacheKey = std::tuple<
-    SoftGlassPalette, bool, int, int, int, SoftGlassMaterial, bool>;
+    SoftGlassPalette, bool, int, int, int,
+    SoftGlassMaterial, bool, std::optional<uint32_t>>;
 
 struct MaterialCache {
     std::map<CacheKey, Image> images;
@@ -343,6 +352,17 @@ void paintSoftGlassMaterial(
     SoftGlassMaterial kind, const Theme& theme,
     SoftGlassProfile profile)
 {
+    paintSoftGlassMaterial(
+        p, rect, radius, kind, theme,
+        profile, std::nullopt);
+}
+
+void paintSoftGlassMaterial(
+    Painter& p, RectF rect, double radius,
+    SoftGlassMaterial kind, const Theme& theme,
+    SoftGlassProfile profile,
+    std::optional<Color> pigment)
+{
     if (rect.width < 2 || rect.height < 2)
         return;
 
@@ -352,8 +372,21 @@ void paintSoftGlassMaterial(
     const auto palette =
         theme.palette.value_or(SoftGlassPalette::Boreal);
 
-    const auto roles =
+    auto roles =
         softGlassColors(palette, theme.darkMode);
+
+    if (pigment) {
+        roles.pigment = *pigment;
+
+        roles.surface =
+            mix(roles.surface, *pigment, .62);
+
+        roles.atmosphere =
+            mix(roles.atmosphere, *pigment, .40);
+
+        roles.emission =
+            mix(*pigment, Color::rgb(0xFFFFFF), .28);
+    }
 
     if (kind == SoftGlassMaterial::Paper) {
         p.drawRoundedRect(rect, {radius}, roles.paper, 1,
@@ -451,7 +484,10 @@ void paintSoftGlassMaterial(
 
     const CacheKey key{
         palette, theme.darkMode,
-        width, height, deviceRadius, kind, compact
+        width, height, deviceRadius, kind, compact,
+        pigment
+            ? std::optional<uint32_t>(pigment->argb())
+            : std::nullopt
     };
 
     auto it = cache.images.find(key);
@@ -470,7 +506,8 @@ void paintSoftGlassMaterial(
                        kind == SoftGlassMaterial::Pressed
                            ? SoftGlassMaterial::Engaged
                            : kind,
-                       roles, theme.darkMode, palette, compact)).first;
+                       roles, theme.darkMode, palette,
+                       compact, pigment.has_value())).first;
 
         cache.bytes += bytes;
     }

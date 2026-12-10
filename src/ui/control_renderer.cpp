@@ -1068,6 +1068,33 @@ void paintCutefishSegmented(
 {
     const auto& theme = colors.theme();
 
+    if (state.options) {
+        for (const auto& item : items) {
+            const auto rect =
+                item.bounds.adjusted(2, 2, -2, -2);
+
+            const double radius = rect.height / 2.;
+
+            auto fill = theme.text.withAlpha(.07);
+
+            if (!state.enabled)
+                fill = theme.text.withAlpha(.03);
+            else if (item.selected || item.pressed)
+                fill = theme.highlight.withAlpha(.35);
+            else if (item.hovered)
+                fill = theme.highlight.withAlpha(.16);
+
+            painter.fillRoundedRect(rect, radius, fill);
+
+            if (state.enabled && item.focused)
+                painter.strokeRoundedRect(
+                    rect, radius, theme.highlight);
+        }
+
+        return;
+    }
+
+
     const auto corners = theme.continuousCorners
         ? Corners::Continuous
         : Corners::Circular;
@@ -1134,7 +1161,9 @@ void paintSoftGlassSegmented(
     const ColorProvider& colors)
 {
     const auto& theme = colors.theme();
-    const double radius = theme.mediumRadius;
+    const double radius = state.options
+        ? bounds.height / 2.
+        : theme.mediumRadius;
 
     paintSoftGlassMaterial(
         painter, bounds, radius,
@@ -1148,6 +1177,10 @@ void paintSoftGlassSegmented(
         const auto rect =
             item.bounds.adjusted(2, 2, -2, -2);
 
+        const double buttonRadius = state.options
+            ? rect.height / 2.
+            : radius;
+
         auto material = SoftGlassMaterial::Resin;
 
         if (!state.enabled)
@@ -1160,17 +1193,19 @@ void paintSoftGlassSegmented(
             material = SoftGlassMaterial::Hovered;
 
         paintSoftGlassMaterial(
-            painter, rect, radius, material, theme,
-            SoftGlassProfile::Compact);
+            painter, rect, buttonRadius, material, theme,
+            state.options
+                ? SoftGlassProfile::Automatic
+                : SoftGlassProfile::Compact);
 
         if (!state.enabled && item.selected)
             painter.strokeRoundedRect(
-                rect, radius,
+                rect, buttonRadius,
                 theme.disabledText.withAlpha(.65));
 
         if (state.enabled && item.focused)
             paintSoftGlassFocus(
-                painter, rect, radius, theme);
+                painter, rect, buttonRadius, theme);
     }
 }
 
@@ -2391,6 +2426,76 @@ void paintSoftGlassWindowPerimeter(
         roles.rim.withAlpha(.11 * strength));
 }
 
+void paintCutefishContentTile(
+    Painter& painter,
+    const RectF& bounds,
+    const ContentTileRenderState& state,
+    const ColorProvider& colors)
+{
+    if (!state.enabled || bounds.width <= 0 || bounds.height <= 0)
+        return;
+
+    const auto& theme = colors.theme();
+    const double radius = theme.bigRadius;
+
+    if (state.pressed) {
+        painter.fillRoundedRect(
+            bounds, radius, theme.highlight.withAlpha(.24));
+    } else if (state.selected) {
+        painter.fillRoundedRect(
+            bounds, radius, theme.highlight.withAlpha(.16));
+    } else if (state.hovered) {
+        painter.fillRoundedRect(
+            bounds, radius, theme.text.withAlpha(.07));
+    }
+
+    if (state.focused || state.selected) {
+        painter.strokeRoundedRect(
+            bounds, radius, theme.highlight);
+    }
+}
+
+void paintSoftGlassContentTile(
+    Painter& painter,
+    const RectF& bounds,
+    const ContentTileRenderState& state,
+    const ColorProvider& colors)
+{
+    if (bounds.width <= 0 || bounds.height <= 0)
+        return;
+
+    const auto& theme = colors.theme();
+    const double radius =
+        std::min(bounds.width, bounds.height) * .22;
+
+    auto material = SoftGlassMaterial::Resin;
+
+    if (!state.enabled)
+        material = SoftGlassMaterial::Disabled;
+    else if (state.pressed)
+        material = SoftGlassMaterial::Pressed;
+    else if (state.selected)
+        material = SoftGlassMaterial::Engaged;
+    else if (state.hovered)
+        material = SoftGlassMaterial::Hovered;
+
+    paintSoftGlassMaterial(
+        painter,
+        bounds,
+        radius,
+        material,
+        theme,
+        SoftGlassProfile::Automatic,
+        state.enabled
+            ? state.pigment
+            : std::optional<Color>{});
+
+    if (state.focused) {
+        paintSoftGlassFocus(
+            painter, bounds, radius, theme);
+    }
+}
+
 const ControlRenderers cutefishRenderers{
     paintCutefishButton,
     false,
@@ -2437,7 +2542,10 @@ const ControlRenderers cutefishRenderers{
     paintCutefishTextAreaSelection,
     paintCutefishFloatingPanelShadow,
     FloatingPanelBackdropStyle{false, 24., 8.},
-    paintCutefishWindowPerimeter
+    paintCutefishWindowPerimeter,
+    nullptr,
+    nullptr,
+    paintCutefishContentTile
 };
 
 const ControlRenderers softGlassRenderers{
@@ -2486,7 +2594,10 @@ const ControlRenderers softGlassRenderers{
     paintSoftGlassTextAreaSelection,
     paintSoftGlassFloatingPanelShadow,
     FloatingPanelBackdropStyle{true, 24., 8.},
-    paintSoftGlassWindowPerimeter
+    paintSoftGlassWindowPerimeter,
+    nullptr,
+    nullptr,
+    paintSoftGlassContentTile
 };
 
 std::array<std::optional<ControlRenderers>, 4>
@@ -2562,7 +2673,8 @@ bool completeControlRenderers(
         !renderers.paintTextAreaSelection &&
         !renderers.paintFloatingPanelShadow &&
         !renderers.floatingPanelBackdropStyle.has_value() &&
-        !renderers.paintWindowPerimeter)
+        !renderers.paintWindowPerimeter &&
+        !renderers.paintContentTile)
         return false;
 
     if (renderers.floatingPanelBackdropStyle) {
@@ -2762,6 +2874,10 @@ bool completeControlRenderers(
     if (!renderers.paintWindowPerimeter)
         renderers.paintWindowPerimeter =
             fallback.paintWindowPerimeter;
+
+    if (!renderers.paintContentTile)
+        renderers.paintContentTile =
+            fallback.paintContentTile;
 
     return true;
 }

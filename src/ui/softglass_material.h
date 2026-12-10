@@ -52,6 +52,16 @@ void paintSoftGlassMaterial(
     const Theme& theme,
     SoftGlassProfile profile);
 
+// Individually pigmented optical resin.
+void paintSoftGlassMaterial(
+    Painter& painter,
+    RectF rect,
+    double radius,
+    SoftGlassMaterial material,
+    const Theme& theme,
+    SoftGlassProfile profile,
+    std::optional<Color> pigment);
+
 // Vertical displacement relative to the resting optical body.
 double softGlassContentOffset(
     RectF rect, double radius,

@@ -27,6 +27,12 @@ public:
     // built-in ones; the SVG's contents, not a file name.
     static void registerGlyph(const std::string& name, std::string svg);
 
+    void setRecessed(bool recessed)
+    {
+        m_recessed = recessed;
+        requestPaint();
+    }
+
     void setIconName(std::string name);
     const std::string& iconName() const { return m_name; }
     // Unset is the theme's text colour.
@@ -42,6 +48,7 @@ private:
     std::string m_name;
     std::optional<ColorRecipe> m_color;
     double m_size;
+    bool m_recessed = false;
 };
 
 // An icon from the user's icon theme, by its freedesktop name, such as an
