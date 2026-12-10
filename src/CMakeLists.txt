@@ -71,6 +71,8 @@ set(CUTEFISH_TOOLKIT_PUBLIC_HEADERS
     ui/fast_blur.h
     ui/bubble_shape.h
     ui/button.h
+    ui/content_tile.h
+    ui/content_grid.h
     ui/control_renderer.h
     ui/check_box.h
     ui/clipboard.h
@@ -182,6 +184,8 @@ add_library(nord-toolkit SHARED
     ui/application.cpp
     ui/bubble_shape.cpp
     ui/button.cpp
+    ui/content_tile.cpp
+    ui/content_grid.cpp
     ui/control_renderer.cpp
     ui/check_box.cpp
     ui/clipboard.cpp

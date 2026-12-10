@@ -23,12 +23,14 @@ public:
     enum class Style {
         Segmented,
         Tabs,
+        Options,
     };
 
     explicit SegmentedControl(std::vector<std::string> items = {}, Style style = Style::Segmented);
     ~SegmentedControl() override;
 
     void setItems(std::vector<std::string> items);
+    void setItemIcons(std::vector<std::string> icons);
     size_t count() const { return m_segments.size(); }
     int currentIndex() const { return m_current; }
     // Does not call onCurrentChanged.
@@ -63,6 +65,7 @@ protected:
 private:
     class Segment;
 
+    double itemSpacing() const;
     RectF itemRect(size_t index) const;
     int itemAt(PointF point) const;
     void pick(int index);

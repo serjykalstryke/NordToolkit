@@ -11,6 +11,7 @@
 #include "include/core/SkColorFilter.h"
 
 #include "ui/icon_loader.h"
+#include "ui/control_renderer.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
 
@@ -64,8 +65,25 @@ void Icon::paint(Painter& painter)
     const Theme& theme = Theme::current();
     const Color color = isEnabled() ? (m_color ? m_color->resolve() : theme.text) : theme.disabledText;
     const Rect rect = iconRect(painter, localRect(), m_size);
-    if (sk_sp<SkImage> image = IconLoader::instance().glyph(m_name, rect.width, color, painter.scale()))
-        painter.drawImage(image.get(), rect.x, rect.y);
+    const auto draw = [&](Color pigment, int offset) {
+        if (auto image = IconLoader::instance().glyph(
+                m_name, rect.width, pigment, painter.scale())) {
+            painter.drawImage(
+                image.get(), rect.x, rect.y + offset);
+        }
+    };
+
+    if (m_recessed && isEnabled()) {
+        const auto style =
+            controlRenderersFor(theme).recessedLabelStyle(theme);
+
+        if (style) {
+            draw(style->lowerEdge, 1);
+            draw(style->upperEdge, -1);
+        }
+    }
+
+    draw(color, 0);
 }
 
 ThemeIcon::ThemeIcon(std::string name, double size)

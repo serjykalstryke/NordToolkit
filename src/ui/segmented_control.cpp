@@ -11,6 +11,7 @@
 #include "base/event_loop.h"
 #include "ui/application.h"
 #include "ui/keys.h"
+#include "ui/icon.h"
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
@@ -37,10 +38,27 @@ public:
         m_label->setFadesWhenDisabled(false);
         m_label->setTextAlignment(Label::TextAlignment::Center);
         m_label->setVerticallyCentered(true);
+        m_icon = addChild<Icon>("", 18.);
+        m_icon->setVisible(false);
+
+        if (m_control->m_style == Style::Options) {
+            m_label->setWeight(600);
+            m_label->setElide(Label::Elide::Right);
+        }
+
         setTracksHover(true);
     }
 
     Label* label() const { return m_label; }
+    Icon* icon() const { return m_icon; }
+
+    double contentWidth() const
+    {
+        return m_label->sizeHint().width +
+            (m_icon->isVisible()
+                ? 18. + Theme::current().smallSpacing
+                : 0.);
+    }
     bool acceptsFocus() const override { return true; }
 
     void updateLabelGeometry()
@@ -61,12 +79,46 @@ public:
         const auto face =
             localRect().adjusted(2, 2, -2, -2);
 
-        const double dy = softGlassContentOffset(
-            face, theme.mediumRadius,
-            material, theme);
+        const double radius =
+            m_control->m_style == Style::Options
+                ? face.height / 2.
+                : theme.mediumRadius;
 
-        m_label->setGeometry(
-            localRect().adjusted(0, dy, 0, dy));
+        const double dy = softGlassContentOffset(
+            face, radius, material, theme);
+
+        if (m_icon->isVisible()) {
+            const double gap = theme.smallSpacing;
+
+            const double available =
+                std::max(0., localRect().width - 16.);
+
+            const double textWidth = std::min(
+                m_label->sizeHint().width,
+                std::max(0., available - 18. - gap));
+
+            const double total =
+                18. + gap + textWidth;
+
+            const double x =
+                (localRect().width - total) / 2.;
+
+            m_icon->setGeometry({
+                x,
+                (localRect().height - 18.) / 2. + dy,
+                18., 18.
+            });
+
+            m_label->setGeometry({
+                x + 18. + gap,
+                dy,
+                textWidth,
+                localRect().height
+            });
+        } else {
+            m_label->setGeometry(
+                localRect().adjusted(0, dy, 0, dy));
+        }
     }
 
 protected:
@@ -118,11 +170,15 @@ private:
 
     SegmentedControl* m_control;
     Label* m_label;
+    Icon* m_icon = nullptr;
 };
 
 SegmentedControl::SegmentedControl(std::vector<std::string> items, Style style)
     : m_style(style)
-    , m_contentHeight(style == Style::Segmented ? kSegmentedHeight : kTabHeight)
+    , m_contentHeight(
+        style == Style::Options ? 44. :
+        style == Style::Segmented ? kSegmentedHeight :
+        kTabHeight)
 {
     setItems(std::move(items));
 }
@@ -147,6 +203,24 @@ void SegmentedControl::setItems(std::vector<std::string> items)
     m_pressed = -1;
     updateColors();
     requestLayout();
+}
+
+void SegmentedControl::setItemIcons(
+    std::vector<std::string> icons)
+{
+    for (size_t i = 0; i < m_segments.size(); ++i) {
+        auto* icon = m_segments[i]->icon();
+
+        const std::string name =
+            i < icons.size() ? icons[i] : std::string{};
+
+        icon->setIconName(name);
+        icon->setVisible(!name.empty());
+    }
+
+    updateColors();
+    requestLayout();
+    requestPaint();
 }
 
 void SegmentedControl::setCurrentIndex(int index)
@@ -184,12 +258,15 @@ void SegmentedControl::setTrackColor(std::optional<ColorRecipe> color)
 
 double SegmentedControl::padding() const
 {
-    return m_style == Style::Segmented ? kSegmentedPadding : 0;
+    return m_style == Style::Options ? 6. :
+        m_style == Style::Segmented ? kSegmentedPadding : 0.;
 }
 
 double SegmentedControl::implicitItemWidth(size_t index) const
 {
-    return index < m_segments.size() ? m_segments[index]->label()->sizeHint().width : 0;
+    return index < m_segments.size()
+        ? m_segments[index]->contentWidth()
+        : 0.;
 }
 
 SizeF SegmentedControl::sizeHint() const
@@ -197,15 +274,55 @@ SizeF SegmentedControl::sizeHint() const
     double width = 0;
     for (size_t i = 0; i < m_segments.size(); ++i)
         width += implicitItemWidth(i);
-    return {width + 2 * padding() + Theme::current().smallSpacing, m_contentHeight + 2 * padding()};
+    if (m_style == Style::Options &&
+        !m_segments.empty()) {
+
+        double largest = 0.;
+
+        for (size_t i = 0; i < m_segments.size(); ++i)
+            largest = std::max(
+                largest, implicitItemWidth(i));
+
+        width = (largest + 24.) * m_segments.size()
+            + itemSpacing() * (m_segments.size() - 1);
+    }
+
+    return {
+        width + 2 * padding() +
+            Theme::current().smallSpacing,
+        m_contentHeight + 2 * padding()
+    };
+}
+
+double SegmentedControl::itemSpacing() const
+{
+    return m_style == Style::Options
+        ? Theme::current().mediumSpacing
+        : 0.;
 }
 
 // Buttons without a width of their own get equal shares.
 RectF SegmentedControl::itemRect(size_t index) const
 {
     const RectF inner = localRect().adjusted(padding(), padding(), -padding(), -padding());
-    const double width = m_segments.empty() ? 0 : inner.width / double(m_segments.size());
-    return {inner.x + width * double(index), inner.y, width, inner.height};
+    if (m_segments.empty())
+        return {};
+
+    const double count = double(m_segments.size());
+
+    const double gap = std::min(
+        itemSpacing(),
+        std::max(0., inner.width / (2. * count)));
+
+    const double width = std::max(
+        0., (inner.width - gap * (count - 1.)) / count);
+
+    return {
+        inner.x + (width + gap) * double(index),
+        inner.y,
+        width,
+        inner.height
+    };
 }
 
 int SegmentedControl::itemAt(PointF point) const
@@ -234,7 +351,8 @@ void SegmentedControl::paint(Painter& painter)
         .tabs = m_style == Style::Tabs,
         .trackColor = m_trackColor
             ? std::optional<Color>(m_trackColor->resolve())
-            : std::nullopt
+            : std::nullopt,
+        .options = m_style == Style::Options
     };
 
     std::vector<SegmentRenderItem> items;
@@ -281,6 +399,11 @@ void SegmentedControl::updateColors()
 
         label->setColor(style.color);
         label->setRecessed(style.recessed);
+
+        auto* icon = m_segments[i]->icon();
+
+        icon->setColor(style.color);
+        icon->setRecessed(style.recessed);
 
         m_segments[i]->updateLabelGeometry();
     }
